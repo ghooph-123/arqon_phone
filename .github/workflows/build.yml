@@ -56,14 +56,17 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           wasm-pack build --target web --out-dir pkg -- --target wasm32-unknown-unknown
 
+      
       - name: Prepare website
         run: |
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          PROJECT_DIR="$(dirname "$WEB_DIR")"
           mkdir -p site
-          cp -a "$WEB_DIR"/. site/
+          cp -a "$PROJECT_DIR/site/." site/
           mkdir -p site/pkg
-          cp -a "$WEB_DIR/pkg"/. site/pkg/
+          cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
+
 
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
