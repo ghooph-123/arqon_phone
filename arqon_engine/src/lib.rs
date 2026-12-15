@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -1930,8 +1931,12 @@ fn random_value(values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Va
     if values.is_empty() {
         return Err(error("Argument Error", "random requires at least one argument", line));
     }
-    let seed = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64
-        ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);
+    #[cfg(target_arch = "wasm32")]
+    let clock_seed = js_sys::Date::now() as u64;
+    #[cfg(not(target_arch = "wasm32"))]
+    let clock_seed =
+        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+    let seed = clock_seed ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);
     let mut state = seed.wrapping_add(0x9E3779B97F4A7C15);
     state ^= state >> 30;
     state = state.wrapping_mul(0xBF58476D1CE4E5B9);
