@@ -1300,7 +1300,7 @@ impl<'a> Runtime<'a> {
                         *line,
                     )),
 
-                    _ => unreachable!(),
+                    _ => Err(error("Syntax Error", "Unknown unary operator", *line)),
                 }
             }
 
@@ -1623,7 +1623,16 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::Function(name, params, body, line) => {
-                let current = self.functions.last_mut().unwrap();
+                let current = match self.functions.last_mut() {
+                    Some(current) => current,
+                    None => {
+                        return Err(error(
+                            "Runtime Error",
+                            "Function scope is unavailable",
+                            *line,
+                        ));
+                    }
+                };
 
                 if current.contains_key(name) {
                     return Err(error(
@@ -1852,7 +1861,7 @@ fn evaluate_binary(
                 "/" => a / b,
                 "%" => a % b,
                 "**" => a.powf(b),
-                _ => unreachable!(),
+                _ => return Err(error("Syntax Error", "Unknown arithmetic operator", line)),
             };
 
             if !result.is_finite() {
@@ -1921,7 +1930,10 @@ fn evaluate_binary(
                 }
             };
 
-            let result = match ordering.unwrap() {
+            let ordering = ordering.ok_or_else(|| {
+                error("Runtime Error", "Comparison result is unavailable", line)
+            })?;
+            let result = match ordering {
                 Some(std::cmp::Ordering::Greater) => operator == ">" || operator == ">=",
                 Some(std::cmp::Ordering::Less) => operator == "<" || operator == "<=",
                 Some(std::cmp::Ordering::Equal) => operator == ">=" || operator == "<=",
