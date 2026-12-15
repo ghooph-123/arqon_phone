@@ -30,30 +30,33 @@ pub enum Value {
 
 impl Value {
     pub fn display(&self) -> String {
+        let mut output = String::new();
+        self.write_display(&mut output);
+        output
+    }
+
+    fn write_display(&self, output: &mut String) {
         match self {
             Value::Number(n) => {
                 if n.fract() == 0.0 {
-                    format!("{n:.0}")
+                    output.push_str(&format!("{n:.0}"));
                 } else {
-                    n.to_string()
+                    output.push_str(&n.to_string());
                 }
             }
             Value::FixedNumber(n, digits) => {
-                format!("{n:.digits$}")
+                output.push_str(&format!("{n:.digits$}"));
             }
-            Value::Text(s) => s.clone(),
-            Value::Bool(v) => {
-                if *v {
-                    "True".into()
-                } else {
-                    "False".into()
+            Value::Text(text) => output.push_str(text),
+            Value::Bool(value) => output.push_str(if *value { "True" } else { "False" }),
+            Value::List(items) => {
+                for (index, item) in items.iter().enumerate() {
+                    if index > 0 {
+                        output.push_str(", ");
+                    }
+                    item.write_display(output);
                 }
             }
-            Value::List(items) => items
-                .iter()
-                .map(Value::display)
-                .collect::<Vec<_>>()
-                .join(", "),
         }
     }
 
@@ -77,6 +80,7 @@ impl Value {
         let own_size = std::mem::size_of::<Value>();
         match self {
             Value::Text(text) => own_size.saturating_add(text.len()),
+            Value::FixedNumber(_, precision) => own_size.saturating_add(*precision),
             Value::List(items) => items.iter().fold(own_size, |size, item| {
                 size.saturating_add(item.estimated_size())
             }),
@@ -151,6 +155,22 @@ struct Token {
     line: usize,
 }
 
+fn push_token(
+    tokens: &mut Vec<Token>,
+    kind: TokenKind,
+    line: usize,
+) -> Result<(), ArqonError> {
+    if tokens.len() >= MAX_TOKEN_COUNT {
+        return Err(error(
+            "Resource Limit Error",
+            "Program contains too many tokens",
+            line,
+        ));
+    }
+    tokens.push(Token { kind, line });
+    Ok(())
+}
+
 fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
     let chars: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();
@@ -166,10 +186,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
         }
 
         if c == '\n' {
-            tokens.push(Token {
-                kind: TokenKind::Newline,
-                line,
-            });
+            push_token(&mut tokens, TokenKind::Newline, line)?;
             line += 1;
             pos += 1;
             continue;
@@ -198,10 +215,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             if has_letters {
                 let name: String = chars[start..pos].iter().collect();
                 validate_name(&name, line)?;
-                tokens.push(Token {
-                    kind: TokenKind::Identifier(name),
-                    line,
-                });
+                push_token(&mut tokens, TokenKind::Identifier(name), line)?;
                 continue;
             }
 
@@ -225,10 +239,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Invalid number", line));
             }
 
-            tokens.push(Token {
-                kind: TokenKind::Number(number, precision),
-                line,
-            });
+            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
             continue;
         }
 
@@ -304,10 +315,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Unclosed string", line));
             }
 
-            tokens.push(Token {
-                kind: TokenKind::String(value),
-                line,
-            });
+            push_token(&mut tokens, TokenKind::String(value), line)?;
             continue;
         }
 
@@ -322,10 +330,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             let name: String = chars[start..pos].iter().collect();
             validate_name(&name, line)?;
 
-            tokens.push(Token {
-                kind: TokenKind::Identifier(name),
-                line,
-            });
+            push_token(&mut tokens, TokenKind::Identifier(name), line)?;
             continue;
         }
 
@@ -369,14 +374,11 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             }
         };
 
-        tokens.push(Token { kind, line });
+        push_token(&mut tokens, kind, line)?;
         pos += advance;
     }
 
-    tokens.push(Token {
-        kind: TokenKind::End,
-        line,
-    });
+    push_token(&mut tokens, TokenKind::End, line)?;
 
     Ok(tokens)
 }
@@ -2458,6 +2460,18 @@ say(text)
             .join(",");
         let source = format!("let items = [{items}]");
         assert!(run(&source).unwrap_err().contains("List exceeds the maximum supported"));
+    }
+
+    #[test]
+    fn fixed_number_precision_counts_toward_list_size_limit() {
+        let precision = "1".repeat(900_000);
+        let literal = format!("0.{precision}");
+        let elements = std::iter::repeat("value")
+            .take(19)
+            .collect::<Vec<_>>()
+            .join(", ");
+        let source = format!("let value = {literal} :: let values = [{elements}]");
+        assert!(run(&source).unwrap_err().contains("List exceeds the maximum supported size"));
     }
 
     #[test]
