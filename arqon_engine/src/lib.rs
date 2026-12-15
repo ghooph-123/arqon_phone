@@ -1360,7 +1360,7 @@ impl<'a> Runtime<'a> {
             ));
         }
 
-        if self.call_depth >= 256 {
+        if self.call_depth >= 64 {
             return Err(error(
                 "Runtime Error",
                 "Maximum function call depth exceeded",
