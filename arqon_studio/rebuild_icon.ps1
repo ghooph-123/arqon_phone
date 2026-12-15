@@ -1,6 +1,6 @@
 $ErrorActionPreference = "Stop"
 $iconPath = Join-Path $PSScriptRoot "icons\icon.ico"
-if (!(Test-Path $iconPath)) { throw "Не найден исходный файл icons\icon.ico" }
+if (!(Test-Path $iconPath)) { throw "Source icon file not found: icons\icon.ico" }
 
 Add-Type -AssemblyName System.Drawing
 $sourceIcon = New-Object System.Drawing.Icon($iconPath)
