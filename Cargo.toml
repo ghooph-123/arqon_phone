@@ -2,8 +2,13 @@
 name = "arqon_studio"
 version = "0.1.0"
 edition = "2024"
+build = "build.rs"
 
 [dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
 rfd = "0.15"
-eframe = "0.31"
 arqon_engine = { path = "../arqon_engine" }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
