@@ -2116,7 +2116,7 @@ say(mods nm position)"#;
             "let", "say", "if", "fn", "call", "ret", "break", "add", "ch",
             "[", "]", "(", ")", "{", "}", ":", "::", ",", ";", "+",
             "-", "*", "/", "%", "**", "==", "!=", ">", "<", "and",
-            "or", "not", "True", "False", "0", "1.2", "\\"x\\"", "_bad", "bad_",
+            "or", "not", "True", "False", "0", "1.2", r#""x""#, "_bad", "bad_",
         ];
 
         for first in tokens {
