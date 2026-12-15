@@ -15,6 +15,8 @@ const MAX_POWER_DEPTH: usize = 128;
 const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_LIST_ITEMS: usize = 10_000;
+const MAX_LIST_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -67,6 +69,17 @@ impl Value {
         match self {
             Value::Number(n) | Value::FixedNumber(n, _) => Some(*n),
             _ => None,
+        }
+    }
+
+    fn estimated_size(&self) -> usize {
+        let own_size = std::mem::size_of::<Value>();
+        match self {
+            Value::Text(text) => own_size.saturating_add(text.len()),
+            Value::List(items) => items.iter().fold(own_size, |size, item| {
+                size.saturating_add(item.estimated_size())
+            }),
+            _ => own_size,
         }
     }
 }
@@ -1165,8 +1178,18 @@ impl<'a> Runtime<'a> {
 
             Expr::List(expressions) => {
                 let mut values = Vec::new();
+                let mut total_size = std::mem::size_of::<Value>();
                 for expression in expressions {
-                    values.push(self.evaluate(expression)?);
+                    let value = self.evaluate(expression)?;
+                    total_size = total_size.saturating_add(value.estimated_size());
+                    if values.len() >= MAX_LIST_ITEMS || total_size > MAX_LIST_BYTES {
+                        return Err(error(
+                            "Resource Limit Error",
+                            "List exceeds the maximum supported size",
+                            1,
+                        ));
+                    }
+                    values.push(value);
                 }
                 Ok(Value::List(values))
             }
@@ -1442,6 +1465,19 @@ impl<'a> Runtime<'a> {
                 if index >= items.len() {
                     return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), *line));
                 }
+                let current_size = items.iter().fold(std::mem::size_of::<Value>(), |size, item| {
+                    size.saturating_add(item.estimated_size())
+                });
+                let updated_size = current_size
+                    .saturating_sub(items[index].estimated_size())
+                    .saturating_add(value.estimated_size());
+                if updated_size > MAX_LIST_BYTES {
+                    return Err(error(
+                        "Resource Limit Error",
+                        "List exceeds the maximum supported size",
+                        *line,
+                    ));
+                }
                 items[index] = value;
                 self.change(name, Value::List(items), *line)?;
             }
@@ -1484,6 +1520,24 @@ impl<'a> Runtime<'a> {
                         ));
                     }
                 };
+
+                if items.len() >= MAX_LIST_ITEMS {
+                    return Err(error(
+                        "Resource Limit Error",
+                        "List exceeds the maximum supported item count",
+                        *line,
+                    ));
+                }
+                let current_size = items.iter().fold(std::mem::size_of::<Value>(), |size, item| {
+                    size.saturating_add(item.estimated_size())
+                });
+                if current_size.saturating_add(value.estimated_size()) > MAX_LIST_BYTES {
+                    return Err(error(
+                        "Resource Limit Error",
+                        "List exceeds the maximum supported size",
+                        *line,
+                    ));
+                }
 
                 if let Some(index_expr) = index {
                     let index_value = self.evaluate(index_expr)?;
@@ -2332,6 +2386,26 @@ say(text)
             |_| Ok("x".repeat(MAX_TEXT_BYTES)),
         );
         assert!(result.unwrap_err().message.contains("Maximum interpolated text size"));
+    }
+
+    #[test]
+    fn list_item_count_limit_is_enforced() {
+        let items = std::iter::repeat("0")
+            .take(MAX_LIST_ITEMS + 1)
+            .collect::<Vec<_>>()
+            .join(",");
+        let source = format!("let items = [{items}]");
+        assert!(run(&source).unwrap_err().contains("List exceeds the maximum supported"));
+    }
+
+    #[test]
+    fn list_total_size_limit_is_enforced() {
+        let chunk = "x".repeat(MAX_LIST_BYTES / 2 + 1);
+        let result = run_with_input(
+            "let items = [inp()] :: add items inp()",
+            |_| Ok(chunk.clone()),
+        );
+        assert!(result.unwrap_err().message.contains("List exceeds the maximum supported size"));
     }
 
     #[test]
