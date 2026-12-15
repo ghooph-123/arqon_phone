@@ -219,11 +219,11 @@ jobs:
 
           manifest = Path(sys.argv[1])
           cargo = manifest.read_text(encoding="utf-8")
-          target_deps = '[target.\\'cfg(target_arch = "wasm32")\\'.dependencies]'
+          target_deps = """[target.'cfg(target_arch = "wasm32")'.dependencies]"""
           if target_deps not in cargo:
-              cargo += "\\n" + target_deps + "\\njs-sys = \"0.3\"\\n"
+              cargo += "\n" + target_deps + "\njs-sys = \"0.3\"\n"
           elif 'js-sys = "0.3"' not in cargo[cargo.index(target_deps):]:
-              cargo += '\\njs-sys = "0.3"\\n'
+              cargo += '\njs-sys = "0.3"\n'
           manifest.write_text(cargo, encoding="utf-8")
           PY
 
