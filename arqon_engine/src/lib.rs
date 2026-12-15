@@ -1521,19 +1521,27 @@ impl<'a> Runtime<'a> {
                 if index >= items.len() {
                     return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), *line));
                 }
-                let current_size = items.iter().fold(std::mem::size_of::<Value>(), |size, item| {
-                    size.saturating_add(item.estimated_size())
-                });
-                let updated_size = current_size
-                    .saturating_sub(items[index].estimated_size())
-                    .saturating_add(value.estimated_size());
-                if updated_size > MAX_LIST_BYTES {
-                    return Err(error(
-                        "Resource Limit Error",
-                        "List exceeds the maximum supported size",
-                        *line,
-                    ));
+                let previous_size = items[index].estimated_size();
+                let replacement_size = value.estimated_size();
+
+                if replacement_size > previous_size {
+                    let current_size = items.iter().fold(
+                        std::mem::size_of::<Value>(),
+                        |size, item| size.saturating_add(item.estimated_size()),
+                    );
+                    let updated_size = current_size
+                        .saturating_sub(previous_size)
+                        .saturating_add(replacement_size);
+
+                    if updated_size > MAX_LIST_BYTES {
+                        return Err(error(
+                            "Resource Limit Error",
+                            "List exceeds the maximum supported size",
+                            *line,
+                        ));
+                    }
                 }
+
                 items[index] = value;
                 self.change(name, Value::List(items), *line)?;
             }
@@ -2544,6 +2552,87 @@ call consume(text, text)
             |_| Ok(chunk.clone()),
         );
         assert!(result.unwrap_err().message.contains("Argument values exceed"));
+    }
+
+    #[test]
+    fn common_user_errors_return_controlled_arqon_errors() {
+        let cases = [
+            ("say(missing)", "Name Error"),
+            ("say(1 / 0)", "Zero Division Error"),
+            ("say(1 % 0)", "Zero Division Error"),
+            ("say(1 + True)", "Type Error"),
+            ("say(-True)", "Type Error"),
+            ("say(not 1)", "Type Error"),
+            ("say(True < False)", "Type Error"),
+            ("if 1: {}", "Type Error"),
+            ("break", "Runtime Error"),
+            ("ret 1", "Runtime Error"),
+            ("let x = 1 :: let x = 2", "Name Error"),
+            ("let x = [1] :: say(x nm -1)", "Index Error"),
+            ("let x = [1] :: say(x nm 1)", "Index Error"),
+            ("let x = [1] :: add x 3 \"x\"", "Index Error"),
+            ("let x = 1 :: ch x nm 0 = 2", "Type Error"),
+            ("let x = 1 :: add x \"x\"", "Type Error"),
+            ("lp -1: {}", "Value Error"),
+            ("lp 1.5: {}", "Value Error"),
+            ("fn f(a): { ret a } :: call f()", "Argument Error"),
+            ("fn f(a): { ret a } :: call f(1, 2)", "Argument Error"),
+            ("fn f(a, a): { ret a }", "Name Error"),
+            ("say(random(5, 1))", "Value Error"),
+            ("say(random(\"A\"))", "Argument Error"),
+            ("say(len(True))", "Type Error"),
+            ("say(cnt(\"x\", 1))", "Type Error"),
+            ("say(round(1, 16))", "Argument Error"),
+            ("say(inp(1))", "Type Error"),
+            ("say(1, )", "Syntax Error"),
+        ];
+
+        for (program, expected_kind) in cases {
+            let result = run(program);
+            assert!(
+                result.as_ref().is_err_and(|message| message.contains(expected_kind)),
+                "Expected {expected_kind} for {program:?}, got {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn logical_operators_short_circuit() {
+        assert_eq!(
+            run("say(False and missing) :: say(True or missing)").unwrap(),
+            "False\\nTrue\\n"
+        );
+    }
+
+    #[test]
+    fn runtime_errors_report_the_source_line() {
+        let error = run_with_input("let value = 1\\nsay(missing)", |_| Ok(String::new()))
+            .unwrap_err();
+        assert_eq!(error.line, 2);
+    }
+
+    #[test]
+    fn randomized_source_corpus_never_panics() {
+        let alphabet = [
+            'a', 'Z', '0', '9', '_', ' ', '\\n', '\\r', '\\t', '"', '\\\\', '/',
+            '+', '-', '*', '%', '=', '!', '<', '>', '(', ')', '[', ']', '{', '}',
+            ',', ';', ':', '.', 'и', '🙂',
+        ];
+        let mut state = 0xA7C3_91E5_D42B_680Fu64;
+
+        for case in 0..2_048 {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            let length = (state as usize) % 128;
+            let mut source = String::with_capacity(length * 4);
+
+            for _ in 0..length {
+                state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                source.push(alphabet[(state as usize) % alphabet.len()]);
+            }
+
+            let result = std::panic::catch_unwind(|| run(&source));
+            assert!(result.is_ok(), "Engine panicked on randomized case {case}: {source:?}");
+        }
     }
 
     #[test]
