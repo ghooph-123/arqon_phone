@@ -1072,6 +1072,8 @@ struct Runtime<'a> {
     call_depth: usize,
     loop_depth: usize,
     total_loop_iterations: usize,
+    replay_seed: Option<u64>,
+    replay_random_counter: u64,
 }
 
 impl<'a> Runtime<'a> {
@@ -1090,6 +1092,7 @@ impl<'a> Runtime<'a> {
     fn new(
         input: &'a mut dyn FnMut(&str) -> Result<String, String>,
         on_output: &'a mut dyn FnMut(&str),
+        replay_seed: Option<u64>,
     ) -> Self {
         Self {
             globals: HashMap::new(),
@@ -1101,7 +1104,18 @@ impl<'a> Runtime<'a> {
             call_depth: 0,
             loop_depth: 0,
             total_loop_iterations: 0,
+            replay_seed,
+            replay_random_counter: 0,
         }
+    }
+
+    fn random(&mut self, values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Value, ArqonError> {
+        let deterministic_seed = self.replay_seed.map(|seed| {
+            let counter = self.replay_random_counter;
+            self.replay_random_counter = self.replay_random_counter.saturating_add(1);
+            seed.wrapping_add(counter.wrapping_mul(0x9E3779B97F4A7C15))
+        });
+        random_value(values, line, choice_mode, deterministic_seed)
     }
 
     fn get(&self, name: &str) -> Option<Value> {
@@ -1240,7 +1254,7 @@ impl<'a> Runtime<'a> {
 
             Expr::RandomChoice(expressions, line) => {
                 let values = self.evaluate_arguments(expressions, *line)?;
-                random_value(values, *line, true)
+                self.random(values, *line, true)
             }
 
             Expr::List(expressions, line) => {
@@ -1426,7 +1440,7 @@ impl<'a> Runtime<'a> {
                         Ok(Value::FixedNumber(rounded, digits as usize))
                     }
 
-                    "random" => random_value(values, *line, false),
+                    "random" => self.random(values, *line, false),
 
                     _ => self.call_function(name, values, *line),
                 }
@@ -1997,16 +2011,20 @@ fn evaluate_binary(
     }
 }
 
-fn random_value(values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Value, ArqonError> {
+fn random_value(values: Vec<Value>, line: usize, choice_mode: bool, deterministic_seed: Option<u64>) -> Result<Value, ArqonError> {
     if values.is_empty() {
         return Err(error("Argument Error", "random requires at least one argument", line));
     }
-    #[cfg(target_arch = "wasm32")]
-    let clock_seed = js_sys::Date::now() as u64;
-    #[cfg(not(target_arch = "wasm32"))]
-    let clock_seed =
-        SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
-    let seed = clock_seed ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let seed = if let Some(seed) = deterministic_seed {
+        seed
+    } else {
+        #[cfg(target_arch = "wasm32")]
+        let clock_seed = js_sys::Date::now() as u64;
+        #[cfg(not(target_arch = "wasm32"))]
+        let clock_seed =
+            SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_nanos() as u64;
+        clock_seed ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed)
+    };
     let mut state = seed.wrapping_add(0x9E3779B97F4A7C15);
     state ^= state >> 30;
     state = state.wrapping_mul(0xBF58476D1CE4E5B9);
@@ -2148,8 +2166,21 @@ where
 /// The input callback is called at the exact point where inp() is evaluated.
 pub fn run_with_io<F, O>(
     source: &str,
+    input: F,
+    on_output: O,
+) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    O: FnMut(&str),
+{
+    run_with_io_seeded(source, input, on_output, None)
+}
+
+fn run_with_io_seeded<F, O>(
+    source: &str,
     mut input: F,
     mut on_output: O,
+    replay_seed: Option<u64>,
 ) -> Result<String, ArqonError>
 where
     F: FnMut(&str) -> Result<String, String>,
@@ -2195,10 +2226,55 @@ where
     let mut parser = Parser::new(tokens);
     let statements = parser.parse_program()?;
 
-    let mut runtime = Runtime::new(&mut input, &mut on_output);
+    let mut runtime = Runtime::new(&mut input, &mut on_output, replay_seed);
     runtime.execute_block(&statements)?;
 
     Ok(runtime.output)
+}
+
+/// Result of one browser-editor replay pass. When prompt is Some, collect
+/// that input and call run_with_replay again with the full input list.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ReplayOutcome {
+    pub output: String,
+    pub prompt: Option<String>,
+}
+
+const REPLAY_INPUT_REQUIRED: &str = "__ARQON_BROWSER_INPUT_REQUIRED__";
+const MAX_REPLAY_INPUTS: usize = 16;
+
+/// Browser-only resumable execution. The source is replayed with previously
+/// entered inputs; a fixed random seed keeps random() results stable.
+pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<ReplayOutcome, ArqonError> {
+    if inputs.len() > MAX_REPLAY_INPUTS {
+        return Err(error("Resource Limit Error", "Browser execution supports at most 16 input prompts per run", 1));
+    }
+
+    let mut input_index = 0usize;
+    let mut pending_prompt = None;
+    let mut output = String::new();
+
+    let result = run_with_io_seeded(
+        source,
+        |message| {
+            if let Some(value) = inputs.get(input_index) {
+                input_index += 1;
+                Ok(value.clone())
+            } else {
+                pending_prompt = Some(message.to_string());
+                Err(REPLAY_INPUT_REQUIRED.to_string())
+            }
+        },
+        |chunk| output.push_str(chunk),
+        Some(seed),
+    );
+
+    match result {
+        Ok(_) => Ok(ReplayOutcome { output, prompt: None }),
+        Err(error_value) if error_value.kind == "Runtime Error" && error_value.message == REPLAY_INPUT_REQUIRED =>
+            Ok(ReplayOutcome { output, prompt: pending_prompt }),
+        Err(error_value) => Err(error_value),
+    }
 }
 
 #[cfg(test)]
@@ -2827,4 +2903,50 @@ call consume(text, text)
             }
         }
     }
+    #[test]
+    fn browser_replay_pauses_and_resumes_at_each_input_in_order() {
+        let program = r#"say("Before first")
+let first = inp("First: ")
+say("After first: {first}")
+let second = inp("Second: ")
+say("After second: {second}")"#;
+
+        let first = run_with_replay(program, &[], 123).unwrap();
+        assert_eq!(first.output, "Before first\n");
+        assert_eq!(first.prompt.as_deref(), Some("First: "));
+
+        let second = run_with_replay(program, &["A".into()], 123).unwrap();
+        assert_eq!(second.output, "Before first\nAfter first: A\n");
+        assert_eq!(second.prompt.as_deref(), Some("Second: "));
+
+        let complete = run_with_replay(program, &["A".into(), "B".into()], 123).unwrap();
+        assert_eq!(complete.output, "Before first\nAfter first: A\nAfter second: B\n");
+        assert_eq!(complete.prompt, None);
+    }
+
+    #[test]
+    fn browser_replay_keeps_random_values_stable_between_passes() {
+        let program = r#"let value = random(1, 100000)
+say(value)
+let answer = inp("Answer: ")
+say(value)"#;
+
+        let before_input = run_with_replay(program, &[], 987654).unwrap();
+        let after_input = run_with_replay(program, &["ok".into()], 987654).unwrap();
+
+        assert_eq!(before_input.prompt.as_deref(), Some("Answer: "));
+        assert_eq!(after_input.prompt, None);
+        assert!(after_input.output.starts_with(&before_input.output));
+        let lines: Vec<&str> = after_input.output.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0], lines[1]);
+    }
+
+    #[test]
+    fn browser_replay_rejects_excessive_input_count() {
+        let inputs = vec![String::new(); MAX_REPLAY_INPUTS + 1];
+        let result = run_with_replay("say(1)", &inputs, 1);
+        assert_eq!(result.unwrap_err().kind, "Resource Limit Error");
+    }
+
 }
