@@ -1566,6 +1566,19 @@ impl<'a> Runtime<'a> {
                     line_output.push_str(&part);
                 }
 
+                if self.output
+                    .len()
+                    .saturating_add(line_output.len())
+                    .saturating_add(1)
+                    > MAX_OUTPUT_BYTES
+                {
+                    return Err(error(
+                        "Runtime Error",
+                        "Maximum program output size exceeded",
+                        *line,
+                    ));
+                }
+
                 self.output.push_str(&line_output);
                 self.output.push('\n');
             }
@@ -2538,6 +2551,16 @@ say(call recurse(0))
         let result = run_with_input(
             "let text = inp() :: say(text, text)",
             |_| Ok(chunk.clone()),
+        );
+        assert!(result.unwrap_err().message.contains("Maximum program output size"));
+    }
+
+    #[test]
+    fn empty_say_cannot_exceed_output_limit() {
+        let text = "x".repeat(MAX_OUTPUT_BYTES - 1);
+        let result = run_with_input(
+            "let text = inp() :: say(text) :: say()",
+            |_| Ok(text.clone()),
         );
         assert!(result.unwrap_err().message.contains("Maximum program output size"));
     }
