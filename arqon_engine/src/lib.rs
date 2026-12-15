@@ -466,7 +466,7 @@ impl Parser {
 
     fn identifier(&mut self) -> Result<(String, usize), ArqonError> {
         let token = self.advance();
-        match &token.kind {
+        match token.kind {
             TokenKind::Identifier(name) => Ok((name, token.line)),
             _ => Err(error("Syntax Error", "Expected a name", token.line)),
         }
@@ -1941,7 +1941,7 @@ where
 
     let mut delimiter_depth = 0usize;
     for token in &tokens {
-        match token.kind {
+        match &token.kind {
             TokenKind::LeftParen | TokenKind::LeftBracket | TokenKind::LeftBrace => {
                 delimiter_depth += 1;
                 if delimiter_depth > MAX_DELIMITER_DEPTH {
