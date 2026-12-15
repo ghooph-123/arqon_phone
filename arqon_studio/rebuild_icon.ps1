@@ -68,4 +68,4 @@ try {
     $sourceIcon.Dispose()
 }
 
-Write-Host "Готово: исходный рисунок сохранён, ICO теперь содержит размеры 256, 128, 64, 48, 32 и 16 px."
+Write-Host "Done. Original artwork preserved; ICO now contains 256, 128, 64, 48, 32 and 16 px sizes."
