@@ -38,6 +38,9 @@ jobs:
           }
           "ENGINE_MANIFEST=$($manifest.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+
       - name: Run native Windows Engine tests
         shell: pwsh
         run: |
