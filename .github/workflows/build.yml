@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'Arqon_Phone_Starter.zip'
+      - 'lib.rs.updated.txt'
       - '.github/workflows/build.yml'
       - 'site/index.html'
 
@@ -32,6 +33,20 @@ jobs:
           mkdir extracted
           unzip -q Arqon_Phone_Starter.zip -d extracted
           find extracted -maxdepth 4 -type f | sort
+
+      - name: Sync the latest PC Engine into the phone project
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          test -n "$ENGINE_MANIFEST"
+          ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
+          test -f lib.rs.updated.txt
+          cp lib.rs.updated.txt "$ENGINE_DIR/src/lib.rs"
+          cmp -s lib.rs.updated.txt "$ENGINE_DIR/src/lib.rs"
+
+      - name: Run the Engine unit tests
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          cargo test --manifest-path "$ENGINE_MANIFEST"
 
       - name: Fix WebAssembly random seed source
         run: |
