@@ -8,17 +8,17 @@
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background:#101010; color:#f1f1f1; }
     * { box-sizing:border-box; }
-    body { margin:0; padding: max(14px, env(safe-area-inset-top)) 12px max(22px, env(safe-area-inset-bottom)); width:min(100%, 1180px); margin-inline:auto; }
+    body { margin:0; padding: max(22px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); width:min(100%, 1400px); margin-inline:auto; }
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 14px; }
-    h1 { font-size:23px; margin:0; letter-spacing:-.6px; }
-    .subtitle { color:#929292; font-size:12px; margin-top:3px; }
+    h1 { font-size:28px; margin:0; letter-spacing:-.6px; }
+    .subtitle { color:#929292; font-size:14px; margin-top:4px; }
     .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-    button,.file-label { border:1px solid #444; border-radius:10px; padding:10px 14px; background:#242424; color:#eee; font-size:14px; font-weight:650; cursor:pointer; min-height:42px; display:inline-flex; align-items:center; justify-content:center; }
+    button,.file-label { border:1px solid #444; border-radius:10px; padding:12px 18px; background:#242424; color:#eee; font-size:16px; font-weight:650; cursor:pointer; min-height:48px; display:inline-flex; align-items:center; justify-content:center; }
     button.primary { background:#eee; color:#111; border-color:#eee; }
     button:disabled { opacity:.48; }
     input[type=file] { display:none; }
-    .editor { display:flex; width:100%; height:min(66vh, 680px); min-height:380px; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
-    .gutter { flex:0 0 42px; padding:13px 8px 18px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:15px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
+    .editor { display:flex; width:100%; height:min(72vh, 760px); min-height:420px; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
+    .gutter { flex:0 0 42px; padding:13px 8px 18px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:17px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
     .code-area { position:relative; flex:1; min-width:0; overflow:hidden; }
     .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:15px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
     .code-area pre { pointer-events:none; color:#e7e7e7; scrollbar-width:none; }
@@ -26,11 +26,14 @@
     .code-area textarea { resize:none; outline:none; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#fff; overflow:auto; border-radius:0; }
     .code-area textarea::selection { background:rgba(160,160,160,.35); -webkit-text-fill-color:transparent; }
     .tok-key { color:#d5b8ff; } .tok-bool { color:#e5c28a; } .tok-string { color:#a8c995; } .tok-number { color:#e8bd83; } .tok-comment { color:#777; font-style:italic; } .tok-fn { color:#8fc9dc; }
-    .panel { margin-top:14px; }
+    .panel { margin-top:0; height:230px; min-height:117px; display:flex; flex-direction:column; }
     h2 { font-size:14px; margin:0 0 7px; color:#ddd; }
-    #output { margin:0; min-height:92px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:13px/1.5 ui-monospace,monospace; }
+    #output { margin:0; min-height:90px; max-height:none; height:calc(100% - 27px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:15px/1.55 ui-monospace,monospace; }
     #output.error { color:#ffaaaa; }
 
+    .splitter { height:16px; flex:0 0 16px; cursor:row-resize; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; }
+    .splitter::after { content:""; width:76px; height:4px; border-radius:4px; background:#555; transition:background .15s, width .15s; }
+    .splitter:hover::after, .splitter.dragging::after { background:#aaa; width:104px; }
     .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
     .panel-heading h2 { margin:0; }
     .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
@@ -72,6 +75,9 @@
         font-size:14px;
         border-radius:10px;
       }
+      .splitter { display:none; }
+      .panel { height:auto; min-height:0; display:block; }
+      #output { height:auto; }
       .editor {
         width:100%;
         height:clamp(300px, 54dvh, 560px);
@@ -135,6 +141,7 @@
       <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Код Arqon"></textarea>
     </div>
   </section>
+  <div class="splitter" id="splitter" role="separator" aria-label="Изменить высоту редактора и вывода" aria-orientation="horizontal" tabindex="0"></div>
   <section class="panel">
     <div class="panel-heading"><h2>Вывод программы</h2><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
     <pre id="output"></pre>
@@ -201,6 +208,41 @@
     function hideInput() {
       $("input-modal").hidden = true;
       activeRunId = null;
+    }
+
+    // Desktop: drag the horizontal grip to resize editor and output together.
+    if (desktop) {
+      const splitter = $("splitter"), panel = document.querySelector(".panel");
+      let dragStartY = 0, editorStart = 0, panelStart = 0;
+      splitter.addEventListener("pointerdown", event => {
+        dragStartY = event.clientY;
+        editorStart = source.closest(".editor").getBoundingClientRect().height;
+        panelStart = panel.getBoundingClientRect().height;
+        splitter.classList.add("dragging");
+        splitter.setPointerCapture(event.pointerId);
+      });
+      splitter.addEventListener("pointermove", event => {
+        if (!splitter.hasPointerCapture(event.pointerId)) return;
+        const delta = event.clientY - dragStartY;
+        const available = editorStart + panelStart;
+        const editorHeight = Math.max(300, Math.min(available - 110, editorStart + delta));
+        const panelHeight = available - editorHeight;
+        source.closest(".editor").style.height = editorHeight + "px";
+        panel.style.height = panelHeight + "px";
+      });
+      const endResize = () => splitter.classList.remove("dragging");
+      splitter.addEventListener("pointerup", endResize);
+      splitter.addEventListener("pointercancel", endResize);
+      splitter.addEventListener("keydown", event => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        const editor = source.closest(".editor");
+        const current = editor.getBoundingClientRect().height;
+        const total = current + panel.getBoundingClientRect().height;
+        const next = Math.max(300, Math.min(total - 110, current + (event.key === "ArrowDown" ? 24 : -24)));
+        editor.style.height = next + "px";
+        panel.style.height = (total - next) + "px";
+      });
     }
 
     source.addEventListener("input", paint);
