@@ -1,532 +1,116 @@
-use eframe::egui;
-use egui::text::{LayoutJob, TextFormat};
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::Arc;
-use std::thread;
-use std::time::Duration;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{mpsc, Arc, Mutex};
+use tauri::{AppHandle, Emitter, State};
 
-const BG: egui::Color32 = egui::Color32::from_rgb(16, 16, 16);
-const EDITOR_BG: egui::Color32 = egui::Color32::from_rgb(23, 23, 23);
-const GUTTER_BG: egui::Color32 = egui::Color32::from_rgb(20, 20, 20);
-const BORDER: egui::Color32 = egui::Color32::from_rgb(65, 65, 65);
-const MUTED: egui::Color32 = egui::Color32::from_rgb(120, 120, 120);
-const TEXT: egui::Color32 = egui::Color32::from_rgb(231, 231, 231);
+static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 
-enum WorkerMessage {
-    InputRequested { prompt: String, reply: Sender<String> },
-    Finished(Result<String, String>),
+#[derive(Default)]
+struct StudioState {
+    pending_inputs: Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>,
 }
 
-struct ArqonStudio {
+#[derive(Clone, Serialize)]
+struct InputRequest {
+    run_id: String,
+    prompt: String,
+}
+
+#[tauri::command]
+async fn run_arqon(
+    app: AppHandle,
+    state: State<'_, StudioState>,
     source: String,
-    output: String,
-    input_text: String,
-    waiting_for_input: Option<Sender<String>>,
-    messages: Option<Receiver<WorkerMessage>>,
-    running: bool,
+) -> Result<String, String> {
+    let pending_inputs = Arc::clone(&state.pending_inputs);
+    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
+
+    tauri::async_runtime::spawn_blocking(move || {
+        arqon_engine::run_with_input(&source, |prompt| {
+            let (reply_tx, reply_rx) = mpsc::channel::<String>();
+
+            pending_inputs
+                .lock()
+                .map_err(|_| "Input state is unavailable".to_string())?
+                .insert(run_id.clone(), reply_tx);
+
+            app.emit(
+                "arqon-input-request",
+                InputRequest {
+                    run_id: run_id.clone(),
+                    prompt: prompt.to_string(),
+                },
+            )
+            .map_err(|error| error.to_string())?;
+
+            reply_rx
+                .recv()
+                .map_err(|_| "Input request was interrupted".to_string())
+        })
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
-impl Default for ArqonStudio {
-    fn default() -> Self {
-        Self {
-            source: String::new(),
-            output: String::new(),
-            input_text: String::new(),
-            waiting_for_input: None,
-            messages: None,
-            running: false,
-        }
-    }
+#[tauri::command]
+fn submit_input(
+    state: State<'_, StudioState>,
+    run_id: String,
+    value: String,
+) -> Result<(), String> {
+    let sender = state
+        .pending_inputs
+        .lock()
+        .map_err(|_| "Input state is unavailable".to_string())?
+        .remove(&run_id)
+        .ok_or_else(|| "Input request is no longer active".to_string())?;
+
+    sender
+        .send(value)
+        .map_err(|_| "Program is no longer waiting for input".to_string())
 }
 
-impl ArqonStudio {
-    fn start(&mut self) {
-        if self.running {
-            return;
-        }
-
-        self.output.clear();
-        self.input_text.clear();
-        self.waiting_for_input = None;
-
-        let source = self.source.clone();
-        let (tx, rx) = mpsc::channel::<WorkerMessage>();
-        self.messages = Some(rx);
-        self.running = true;
-
-        thread::spawn(move || {
-            let input_tx = tx.clone();
-            let result = arqon_engine::run_with_input(&source, move |prompt| {
-                let (reply_tx, reply_rx) = mpsc::channel::<String>();
-                input_tx
-                    .send(WorkerMessage::InputRequested {
-                        prompt: prompt.to_string(),
-                        reply: reply_tx,
-                    })
-                    .map_err(|_| "Studio was closed".to_string())?;
-                reply_rx
-                    .recv()
-                    .map_err(|_| "Input channel was closed".to_string())
-            })
-            .map_err(|error| error.to_string());
-
-            let _ = tx.send(WorkerMessage::Finished(result));
-        });
-    }
-
-    fn process_messages(&mut self) {
-        let Some(receiver) = &self.messages else {
-            return;
-        };
-
-        while let Ok(message) = receiver.try_recv() {
-            match message {
-                WorkerMessage::InputRequested { prompt, reply } => {
-                    self.output.push_str(&prompt);
-                    self.waiting_for_input = Some(reply);
-                    self.input_text.clear();
-                }
-                WorkerMessage::Finished(result) => {
-                    match result {
-                        Ok(text) => self.output.push_str(&text),
-                        Err(error) => self.output.push_str(&format!("{error}\n")),
-                    }
-                    self.running = false;
-                    self.waiting_for_input = None;
-                }
-            }
-        }
-    }
-
-    fn submit_input(&mut self) {
-        if let Some(reply) = self.waiting_for_input.take() {
-            let value = std::mem::take(&mut self.input_text);
-            let _ = reply.send(value);
-            self.output.push('\n');
-        }
-    }
-
-    fn new_file(&mut self) {
-        self.source.clear();
-        self.output.clear();
-        self.waiting_for_input = None;
-    }
-
-    fn open_file(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Arqon files", &["arq"])
-            .add_filter("Text files", &["txt"])
-            .pick_file()
-        {
-            match std::fs::read_to_string(&path) {
-                Ok(text) => self.source = text,
-                Err(error) => {
-                    self.output = format!("Не удалось открыть файл:\n{error}");
-                }
-            }
-        }
-    }
-
-    fn save_file(&mut self) {
-        if let Some(path) = rfd::FileDialog::new()
-            .add_filter("Arqon files", &["arq"])
-            .set_file_name("program.arq")
-            .save_file()
-        {
-            if let Err(error) = std::fs::write(path, &self.source) {
-                self.output = format!("Не удалось сохранить файл:\n{error}");
-            }
-        }
-    }
-}
-
-fn syntax_color(word: &str) -> egui::Color32 {
-    match word {
-        "True" | "False" => egui::Color32::from_rgb(229, 194, 138),
-        "let" | "ch" | "fn" | "if" | "elif" | "else" | "while" | "lp"
-        | "break" | "ret" | "add" | "not" | "and" | "or" | "call" => {
-            egui::Color32::from_rgb(213, 184, 255)
-        }
-        "inp" | "say" | "len" | "cnt" | "round" | "random" => {
-            egui::Color32::from_rgb(143, 201, 220)
-        }
-        _ => TEXT,
-    }
-}
-
-fn highlighted_job(code: &str) -> LayoutJob {
-    let mut job = LayoutJob::default();
-    let mut i = 0;
-
-    while i < code.len() {
-        let rest = &code[i..];
-        let (end, color, italics) = if rest.starts_with("//") {
-            (rest.find('\n').unwrap_or(rest.len()), MUTED, true)
-        } else if rest.starts_with('"') {
-            let bytes = rest.as_bytes();
-            let mut end = 1;
-            while end < bytes.len() {
-                if bytes[end] == b'\\' {
-                    end = (end + 2).min(bytes.len());
-                } else if bytes[end] == b'"' {
-                    end += 1;
-                    break;
-                } else {
-                    end += 1;
-                }
-            }
-            (end, egui::Color32::from_rgb(168, 201, 149), false)
-        } else if let Some(ch) = rest.chars().next() {
-            if ch.is_ascii_digit() {
-                let end = rest
-                    .char_indices()
-                    .take_while(|(_, c)| c.is_ascii_digit() || *c == '.')
-                    .last()
-                    .map(|(p, c)| p + c.len_utf8())
-                    .unwrap_or(ch.len_utf8());
-                (end, egui::Color32::from_rgb(232, 189, 131), false)
-            } else if ch.is_ascii_alphabetic() || ch == '_' {
-                let end = rest
-                    .char_indices()
-                    .take_while(|(_, c)| c.is_ascii_alphanumeric() || *c == '_')
-                    .last()
-                    .map(|(p, c)| p + c.len_utf8())
-                    .unwrap_or(ch.len_utf8());
-                let word = &rest[..end];
-                (end, syntax_color(word), false)
-            } else {
-                (ch.len_utf8(), TEXT, false)
-            }
-        } else {
-            break;
-        };
-
-        let end = end.max(1);
-        job.append(
-            &rest[..end],
-            0.0,
-            TextFormat {
-                font_id: egui::FontId::monospace(13.0),
-                color,
-                italics,
-                ..Default::default()
-            },
-        );
-        i += end;
-    }
-
-    job
-}
-
-fn rounded_button(label: &str, primary: bool) -> egui::Button<'_> {
-    let (fill, foreground, stroke) = if primary {
-        (
-            egui::Color32::from_rgb(238, 238, 238),
-            egui::Color32::from_rgb(17, 17, 17),
-            egui::Color32::from_rgb(238, 238, 238),
-        )
-    } else {
-        (
-            egui::Color32::from_rgb(36, 36, 36),
-            egui::Color32::from_rgb(238, 238, 238),
-            egui::Color32::from_rgb(68, 68, 68),
-        )
+#[tauri::command]
+fn open_file() -> Result<Option<String>, String> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("Arqon files", &["arq"])
+        .add_filter("Text files", &["txt"])
+        .pick_file()
+    else {
+        return Ok(None);
     };
 
-    egui::Button::new(egui::RichText::new(label).size(14.0).strong().color(foreground))
-        .fill(fill)
-        .stroke(egui::Stroke::new(1.0, stroke))
-        .corner_radius(10.0)
-        .min_size(egui::vec2(0.0, 42.0))
+    std::fs::read_to_string(path)
+        .map(Some)
+        .map_err(|error| error.to_string())
 }
 
-fn configure_fonts(context: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-
-    // Windows system fonts provide complete Cyrillic glyph coverage.
-    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\segoeui.ttf") {
-        fonts.font_data.insert(
-            "segoe_ui".to_owned(),
-            Arc::new(egui::FontData::from_owned(bytes)),
-        );
-        fonts
-            .families
-            .entry(egui::FontFamily::Proportional)
-            .or_default()
-            .insert(0, "segoe_ui".to_owned());
-    }
-
-    if let Ok(bytes) = std::fs::read(r"C:\Windows\Fonts\consola.ttf") {
-        fonts.font_data.insert(
-            "consolas".to_owned(),
-            Arc::new(egui::FontData::from_owned(bytes)),
-        );
-        fonts
-            .families
-            .entry(egui::FontFamily::Monospace)
-            .or_default()
-            .insert(0, "consolas".to_owned());
-    }
-
-    context.set_fonts(fonts);
-}
-
-impl eframe::App for ArqonStudio {
-    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
-        self.process_messages();
-
-        egui::TopBottomPanel::top("site_header")
-            .frame(
-                egui::Frame::new()
-                    .fill(BG)
-                    .inner_margin(egui::Margin::from(egui::vec2(18.0, 15.0))),
-            )
-            .show(context, |ui| {
-                ui.horizontal(|ui| {
-                    ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new("Arqon Studio")
-                                .size(23.0)
-                                .strong()
-                                .color(TEXT),
-                        );
-                        ui.add_space(1.0);
-                        ui.label(
-                            egui::RichText::new("Редактор и запуск Arqon")
-                                .size(12.0)
-                                .color(egui::Color32::from_rgb(146, 146, 146)),
-                        );
-                    });
-                });
-            });
-
-        egui::TopBottomPanel::top("site_toolbar")
-            .frame(
-                egui::Frame::new()
-                    .fill(BG)
-                    .inner_margin(egui::Margin::symmetric(18, 0)),
-            )
-            .show(context, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    if ui
-                        .add_enabled(!self.running, rounded_button("Запустить", true))
-                        .clicked()
-                    {
-                        self.start();
-                    }
-
-                    if ui.add(rounded_button("Новый", false)).clicked() {
-                        self.new_file();
-                    }
-
-                    if ui.add(rounded_button("Открыть", false)).clicked() {
-                        self.open_file();
-                    }
-
-                    if ui.add(rounded_button("Сохранить", false)).clicked() {
-                        self.save_file();
-                    }
-                });
-            });
-
-        egui::CentralPanel::default()
-            .frame(
-                egui::Frame::new()
-                    .fill(BG)
-                    .inner_margin(egui::Margin::from(egui::vec2(18.0, 10.0))),
-            )
-            .show(context, |ui| {
-                let available_height = ui.available_height();
-                let editor_height = (available_height * 0.62).clamp(280.0, 570.0);
-
-                egui::Frame::new()
-                    .fill(EDITOR_BG)
-                    .stroke(egui::Stroke::new(1.0, BORDER))
-                    .corner_radius(13.0)
-                    .show(ui, |ui| {
-                        ui.set_min_height(editor_height);
-                        ui.set_max_height(editor_height);
-                        ui.horizontal_top(|ui| {
-                            let line_count = self.source.lines().count().max(1);
-                            egui::Frame::new()
-                                .fill(GUTTER_BG)
-                                .inner_margin(egui::Margin {
-                                    left: 0,
-                                    right: 8,
-                                    top: 13,
-                                    bottom: 12,
-                                })
-                                .show(ui, |ui| {
-                                    ui.set_min_width(34.0);
-                                    ui.set_max_width(34.0);
-                                    let numbers = (1..=line_count)
-                                        .map(|n| n.to_string())
-                                        .collect::<Vec<_>>()
-                                        .join("\n");
-                                    ui.label(
-                                        egui::RichText::new(numbers)
-                                            .font(egui::FontId::monospace(13.0))
-                                            .color(egui::Color32::from_rgb(104, 104, 104)),
-                                    );
-                                });
-
-                            ui.separator();
-
-                            ui.scope(|ui| {
-                                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
-                                ui.add_space(9.0);
-                                let mut layouter =
-                                    |ui: &egui::Ui, text: &str, wrap_width: f32| {
-                                        let mut job = highlighted_job(text);
-                                        job.wrap.max_width = wrap_width;
-                                        ui.fonts(|fonts| fonts.layout_job(job))
-                                    };
-
-                                let editor = egui::TextEdit::multiline(&mut self.source)
-                                    .font(egui::FontId::monospace(13.0))
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(18)
-                                    .code_editor()
-                                    .frame(false)
-                                    .layouter(&mut layouter)
-                                    .hint_text("");
-
-                                ui.add_sized(
-                                    [
-                                        ui.available_width() - 10.0,
-                                        editor_height - 18.0,
-                                    ],
-                                    editor,
-                                );
-                            });
-                        });
-                    });
-
-                ui.add_space(14.0);
-
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new("Вывод программы")
-                            .size(14.0)
-                            .strong()
-                            .color(egui::Color32::from_rgb(221, 221, 221)),
-                    );
-
-                    ui.with_layout(
-                        egui::Layout::right_to_left(egui::Align::Center),
-                        |ui| {
-                            if ui
-                                .add(
-                                    egui::Button::new(
-                                        egui::RichText::new("Очистить")
-                                            .size(12.0)
-                                            .color(egui::Color32::from_rgb(190, 190, 190)),
-                                    )
-                                    .fill(BG)
-                                    .stroke(egui::Stroke::NONE),
-                                )
-                                .clicked()
-                            {
-                                self.output.clear();
-                            }
-                        },
-                    );
-                });
-
-                ui.add_space(6.0);
-
-                let output_height = (available_height - editor_height - 70.0).max(92.0);
-                egui::Frame::new()
-                    .fill(EDITOR_BG)
-                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(56, 56, 56)))
-                    .corner_radius(11.0)
-                    .inner_margin(egui::Margin::same(13))
-                    .show(ui, |ui| {
-                        ui.set_min_height(output_height);
-                        ui.set_max_height(output_height);
-                        egui::ScrollArea::vertical()
-                            .stick_to_bottom(true)
-                            .show(ui, |ui| {
-                                let color = if self.output.contains("Error") {
-                                    egui::Color32::from_rgb(255, 170, 170)
-                                } else {
-                                    egui::Color32::from_rgb(230, 230, 230)
-                                };
-
-                                let shown_text = if self.output.is_empty() {
-                                    String::new()
-                                } else {
-                                    self.output.clone()
-                                };
-
-                                ui.label(
-                                    egui::RichText::new(shown_text)
-                                        .font(egui::FontId::monospace(13.0))
-                                        .color(color),
-                                );
-                            });
-                    });
-
-                if self.waiting_for_input.is_some() {
-                    ui.add_space(8.0);
-                    ui.horizontal(|ui| {
-                        let response = ui.add_sized(
-                            [ui.available_width() - 90.0, 36.0],
-                            egui::TextEdit::singleline(&mut self.input_text)
-                                .hint_text("Введите значение…"),
-                        );
-                        let enter =
-                            response.has_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-
-                        if ui
-                            .add_sized([82.0, 36.0], rounded_button("Отправить", false))
-                            .clicked()
-                            || enter
-                        {
-                            self.submit_input();
-                        }
-                    });
-                }
-            });
-
-        if self.running {
-            context.request_repaint_after(Duration::from_millis(30));
-        }
-    }
-}
-
-fn main() -> eframe::Result<()> {
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_inner_size([1120.0, 780.0])
-            .with_min_inner_size([760.0, 560.0]),
-        ..Default::default()
+#[tauri::command]
+fn save_file(content: String) -> Result<bool, String> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("Arqon files", &["arq"])
+        .add_filter("Text files", &["txt"])
+        .set_file_name("program.arq")
+        .save_file()
+    else {
+        return Ok(false);
     };
 
-    eframe::run_native(
-        "Arqon Studio",
-        options,
-        Box::new(|cc| {
-            configure_fonts(&cc.egui_ctx);
+    std::fs::write(path, content).map_err(|error| error.to_string())?;
+    Ok(true)
+}
 
-            let mut visuals = egui::Visuals::dark();
-            visuals.panel_fill = BG;
-            visuals.window_fill = BG;
-            visuals.extreme_bg_color = EDITOR_BG;
-            visuals.faint_bg_color = GUTTER_BG;
-            visuals.widgets.noninteractive.bg_fill = EDITOR_BG;
-            visuals.widgets.noninteractive.fg_stroke =
-                egui::Stroke::new(1.0, TEXT);
-            visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(36, 36, 36);
-            visuals.widgets.inactive.fg_stroke =
-                egui::Stroke::new(1.0, egui::Color32::from_rgb(238, 238, 238));
-            visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(54, 54, 54);
-            visuals.widgets.active.bg_fill = egui::Color32::from_rgb(66, 66, 66);
-            visuals.selection.bg_fill = egui::Color32::from_rgb(100, 100, 100);
-            visuals.window_stroke = egui::Stroke::new(1.0, BORDER);
-            cc.egui_ctx.set_visuals(visuals);
-
-            Ok(Box::new(ArqonStudio::default()))
-        }),
-    )
+fn main() {
+    tauri::Builder::default()
+        .manage(StudioState::default())
+        .invoke_handler(tauri::generate_handler![
+            run_arqon,
+            submit_input,
+            open_file,
+            save_file
+        ])
+        .run(tauri::generate_context!())
+        .expect("failed to run Arqon Studio");
 }
