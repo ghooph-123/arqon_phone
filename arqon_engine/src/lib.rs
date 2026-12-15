@@ -13,7 +13,7 @@ const MAX_DELIMITER_DEPTH: usize = 128;
 const MAX_UNARY_DEPTH: usize = 128;
 const MAX_POWER_DEPTH: usize = 128;
 const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
-const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+const MAX_OUTPUT_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -397,7 +397,7 @@ enum Stmt {
     Let(String, Expr, usize),
     Change(String, Expr, usize),
     ChangeList(String, Expr, Expr, usize),
-    Say(Vec<Expr>),
+    Say(Vec<Expr>, usize),
     Add(String, Option<Expr>, Expr, usize),
     Function(String, Vec<String>, Vec<Stmt>, usize),
     Call(String, Vec<Expr>, usize),
@@ -466,7 +466,7 @@ impl Parser {
 
     fn identifier(&mut self) -> Result<(String, usize), ArqonError> {
         let token = self.advance();
-        match token.kind {
+        match &token.kind {
             TokenKind::Identifier(name) => Ok((name, token.line)),
             _ => Err(error("Syntax Error", "Expected a name", token.line)),
         }
@@ -567,7 +567,7 @@ impl Parser {
                 }
 
                 self.expect(&TokenKind::RightParen, "Expected ')' after say arguments")?;
-                Ok(Stmt::Say(args))
+                Ok(Stmt::Say(args, line))
             }
 
             TokenKind::Identifier(name) if name == "fn" => {
@@ -1437,7 +1437,7 @@ impl<'a> Runtime<'a> {
                 self.change(name, Value::List(items), *line)?;
             }
 
-            Stmt::Say(expressions) => {
+            Stmt::Say(expressions, line) => {
                 let mut parts = Vec::new();
 
                 for expression in expressions {
@@ -1451,7 +1451,7 @@ impl<'a> Runtime<'a> {
                     return Err(error(
                         "Runtime Error",
                         "Maximum program output size exceeded",
-                        1,
+                        *line,
                     ));
                 }
                 self.output.push_str(&line_output);
