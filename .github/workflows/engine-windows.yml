@@ -1,0 +1,55 @@
+name: Arqon Engine Windows Tests
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'arqon_engine/src/lib.rs'
+      - 'Arqon_Phone_Starter.zip'
+      - '.github/workflows/engine-windows.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract project and sync canonical Engine
+        shell: pwsh
+        run: |
+          $destination = Join-Path $PWD 'extracted'
+          Expand-Archive -LiteralPath 'Arqon_Phone_Starter.zip' -DestinationPath $destination
+          $manifest = Get-ChildItem -Path $destination -Filter 'Cargo.toml' -Recurse |
+            Where-Object { $_.Directory.Name -eq 'arqon_engine' } |
+            Select-Object -First 1
+          if ($null -eq $manifest) {
+            throw 'Could not locate the Arqon Engine Cargo.toml in the starter archive'
+          }
+          $engineDirectory = $manifest.Directory.FullName
+          Copy-Item -LiteralPath 'arqon_engine/src/lib.rs' -Destination (Join-Path $engineDirectory 'src/lib.rs') -Force
+          $sourceHash = (Get-FileHash -Algorithm SHA256 'arqon_engine/src/lib.rs').Hash
+          $copiedHash = (Get-FileHash -Algorithm SHA256 (Join-Path $engineDirectory 'src/lib.rs')).Hash
+          if ($sourceHash -ne $copiedHash) {
+            throw 'The Windows test crate does not contain the canonical Engine source'
+          }
+          "ENGINE_MANIFEST=$($manifest.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Run native Windows Engine tests
+        shell: pwsh
+        run: |
+          cargo test --manifest-path "$env:ENGINE_MANIFEST"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Check native Windows Engine build
+        shell: pwsh
+        run: |
+          cargo check --manifest-path "$env:ENGINE_MANIFEST"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
