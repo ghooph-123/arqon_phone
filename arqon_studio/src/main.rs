@@ -17,6 +17,12 @@ struct InputRequest {
     prompt: String,
 }
 
+#[derive(Clone, Serialize)]
+struct OutputChunk {
+    run_id: String,
+    text: String,
+}
+
 #[tauri::command]
 async fn run_arqon(
     app: AppHandle,
@@ -27,7 +33,9 @@ async fn run_arqon(
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
     tauri::async_runtime::spawn_blocking(move || {
-        arqon_engine::run_with_input(&source, |prompt| {
+        arqon_engine::run_with_io(
+            &source,
+            |prompt| {
             let (reply_tx, reply_rx) = mpsc::channel::<String>();
 
             pending_inputs
@@ -47,7 +55,17 @@ async fn run_arqon(
             reply_rx
                 .recv()
                 .map_err(|_| "Input request was interrupted".to_string())
-        })
+            },
+            |text| {
+                let _ = app.emit(
+                    "arqon-output",
+                    OutputChunk {
+                        run_id: run_id.clone(),
+                        text: text.to_string(),
+                    },
+                );
+            },
+        )
         .map_err(|error| error.to_string())
     })
     .await
