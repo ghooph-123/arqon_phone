@@ -251,6 +251,55 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           wasm-pack build --target web --out-dir pkg -- --target wasm32-unknown-unknown
 
+      - name: Test generated WebAssembly runtime
+        run: |
+          cd "${{ steps.locate.outputs.web_dir }}"
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import init, { run_arqon } from "./pkg/arqon_web.js";
+
+          const wasm = await readFile("./pkg/arqon_web_bg.wasm");
+          await init({ module_or_path: wasm });
+
+          const listProgram = [
+            'let mods = ["Fabric", "OptiFine", "Sodium"]',
+            "say(mods nm)",
+            "say(mods nm 1)",
+            'add mods "Iris"',
+            "say(mods)"
+          ].join("\\n");
+          const listOutput = run_arqon(listProgram);
+          const expectedListOutput = "3\\nOptiFine\\nFabric, OptiFine, Sodium, Iris\\n";
+          if (listOutput !== expectedListOutput) {
+            throw new Error("WASM list regression: " + JSON.stringify(listOutput));
+          }
+
+          globalThis.Window = class Window {};
+          globalThis.window = new Window();
+          window.prompt = message => {
+            if (message !== "Название мода: ") {
+              throw new Error("Unexpected input prompt: " + message);
+            }
+            return "Iris";
+          };
+          const inputOutput = run_arqon('let mod = inp("Название мода: ")\\nsay(mod)');
+          if (inputOutput !== "Iris\\n") {
+            throw new Error("WASM input regression: " + JSON.stringify(inputOutput));
+          }
+
+          let zeroDivisionCaught = false;
+          try {
+            run_arqon("say(1 / 0)");
+          } catch (error) {
+            zeroDivisionCaught = String(error).includes("Zero Division Error");
+          }
+          if (!zeroDivisionCaught) {
+            throw new Error("WASM did not return the expected division-by-zero error");
+          }
+
+          console.log("WASM runtime smoke tests passed: list access, add, inp and controlled errors.");
+          JS
+
       - name: Prepare website
         run: |
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
