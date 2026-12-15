@@ -267,9 +267,9 @@ jobs:
             "say(mods nm 1)",
             'add mods "Iris"',
             "say(mods)"
-          ].join("\\n");
+          ].join("\n");
           const listOutput = run_arqon(listProgram);
-          const expectedListOutput = "3\\nOptiFine\\nFabric, OptiFine, Sodium, Iris\\n";
+          const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
           }
@@ -282,8 +282,8 @@ jobs:
             }
             return "Iris";
           };
-          const inputOutput = run_arqon('let mod = inp("Название мода: ")\\nsay(mod)');
-          if (inputOutput !== "Iris\\n") {
+          const inputOutput = run_arqon('let mod = inp("Название мода: ")\nsay(mod)');
+          if (inputOutput !== "Iris\n") {
             throw new Error("WASM input regression: " + JSON.stringify(inputOutput));
           }
 
