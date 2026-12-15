@@ -281,7 +281,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v2";
+          worker = '''const CACHE = "arqon-studio-v3";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
@@ -310,7 +310,7 @@ jobs:
           if 'rel="manifest"' not in html:
             html = re.sub(r"</head>", '<link rel="manifest" href="./manifest.webmanifest">\n<meta name="theme-color" content="#111111">\n<link rel="icon" href="./icon.svg" type="image/svg+xml">\n</head>', html, count=1, flags=re.I)
           if "serviceWorker" not in html:
-            html = re.sub(r"</body>", '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js"));</script>\n</body>', html, count=1, flags=re.I)
+            html = re.sub(r"</body>", '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(registration => registration.update()));</script>\n</body>', html, count=1, flags=re.I)
           index.write_text(html, encoding="utf-8")
           PY
 
