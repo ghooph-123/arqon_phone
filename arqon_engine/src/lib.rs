@@ -12,6 +12,7 @@ const MAX_TOKEN_COUNT: usize = 200_000;
 const MAX_DELIMITER_DEPTH: usize = 128;
 const MAX_UNARY_DEPTH: usize = 128;
 const MAX_POWER_DEPTH: usize = 128;
+const MAX_OPERATOR_CHAIN: usize = 128;
 const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
@@ -765,8 +766,13 @@ impl Parser {
 
     fn logical_or(&mut self) -> Result<Expr, ArqonError> {
         let mut expr = self.logical_and()?;
+        let mut operations = 0usize;
 
         while matches!(&self.current().kind, TokenKind::Identifier(n) if n == "or") {
+            if operations >= MAX_OPERATOR_CHAIN {
+                return Err(error("Syntax Error", "Maximum operator chain length exceeded", self.current().line));
+            }
+            operations += 1;
             let line = self.advance().line;
             let right = self.logical_and()?;
             expr = Expr::Binary(Box::new(expr), "or".into(), Box::new(right), line);
@@ -777,8 +783,13 @@ impl Parser {
 
     fn logical_and(&mut self) -> Result<Expr, ArqonError> {
         let mut expr = self.comparison()?;
+        let mut operations = 0usize;
 
         while matches!(&self.current().kind, TokenKind::Identifier(n) if n == "and") {
+            if operations >= MAX_OPERATOR_CHAIN {
+                return Err(error("Syntax Error", "Maximum operator chain length exceeded", self.current().line));
+            }
+            operations += 1;
             let line = self.advance().line;
             let right = self.comparison()?;
             expr = Expr::Binary(Box::new(expr), "and".into(), Box::new(right), line);
@@ -789,6 +800,7 @@ impl Parser {
 
     fn comparison(&mut self) -> Result<Expr, ArqonError> {
         let mut expr = self.addition()?;
+        let mut operations = 0usize;
 
         loop {
             let op = match self.current().kind {
@@ -801,6 +813,10 @@ impl Parser {
                 _ => break,
             };
 
+            if operations >= MAX_OPERATOR_CHAIN {
+                return Err(error("Syntax Error", "Maximum operator chain length exceeded", self.current().line));
+            }
+            operations += 1;
             let line = self.advance().line;
             let right = self.addition()?;
             expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
@@ -811,6 +827,7 @@ impl Parser {
 
     fn addition(&mut self) -> Result<Expr, ArqonError> {
         let mut expr = self.multiplication()?;
+        let mut operations = 0usize;
 
         loop {
             let op = match self.current().kind {
@@ -819,6 +836,10 @@ impl Parser {
                 _ => break,
             };
 
+            if operations >= MAX_OPERATOR_CHAIN {
+                return Err(error("Syntax Error", "Maximum operator chain length exceeded", self.current().line));
+            }
+            operations += 1;
             let line = self.advance().line;
             let right = self.multiplication()?;
             expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
@@ -829,6 +850,7 @@ impl Parser {
 
     fn multiplication(&mut self) -> Result<Expr, ArqonError> {
         let mut expr = self.unary()?;
+        let mut operations = 0usize;
 
         loop {
             let op = match self.current().kind {
@@ -838,6 +860,10 @@ impl Parser {
                 _ => break,
             };
 
+            if operations >= MAX_OPERATOR_CHAIN {
+                return Err(error("Syntax Error", "Maximum operator chain length exceeded", self.current().line));
+            }
+            operations += 1;
             let line = self.advance().line;
             let right = self.unary()?;
             expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
@@ -2339,6 +2365,12 @@ say(mods nm position)"#;
     fn excessive_unary_nesting_returns_error() {
         let source = format!("say({}1)", "-".repeat(200));
         assert!(run(&source).unwrap_err().contains("Maximum unary operator"));
+    }
+
+    #[test]
+    fn excessive_operator_chain_returns_error() {
+        let source = format!("say({}1)", "1 + ".repeat(200));
+        assert!(run(&source).unwrap_err().contains("Maximum operator chain length"));
     }
 
     #[test]
