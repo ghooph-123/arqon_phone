@@ -2082,7 +2082,7 @@ say(mods nm position)"#;
 
     #[test]
     fn fixed_number_addition_overflow_returns_error() {
-        let result = run("say(10 ** 308 + 0.0)");
+        let result = run("say(10 ** 308 + 0.0 + 10 ** 308)");
         assert!(result.unwrap_err().contains("Overflow Error"));
     }
 
