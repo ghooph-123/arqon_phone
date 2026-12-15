@@ -2241,7 +2241,8 @@ pub struct ReplayOutcome {
 }
 
 const REPLAY_INPUT_REQUIRED: &str = "__ARQON_BROWSER_INPUT_REQUIRED__";
-const MAX_REPLAY_INPUTS: usize = 16;
+const REPLAY_INPUT_LIMIT: &str = "__ARQON_BROWSER_INPUT_LIMIT__";
+const MAX_REPLAY_INPUTS: usize = 64;
 
 /// Browser-only resumable execution. The source is replayed with previously
 /// entered inputs; a fixed random seed keeps random() results stable.
@@ -2260,6 +2261,8 @@ pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<Rep
             if let Some(value) = inputs.get(input_index) {
                 input_index += 1;
                 Ok(value.clone())
+            } else if input_index >= MAX_REPLAY_INPUTS {
+                Err(REPLAY_INPUT_LIMIT.to_string())
             } else {
                 pending_prompt = Some(message.to_string());
                 Err(REPLAY_INPUT_REQUIRED.to_string())
@@ -2273,6 +2276,11 @@ pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<Rep
         Ok(_) => Ok(ReplayOutcome { output, prompt: None }),
         Err(error_value) if error_value.kind == "Runtime Error" && error_value.message == REPLAY_INPUT_REQUIRED =>
             Ok(ReplayOutcome { output, prompt: pending_prompt }),
+        Err(error_value)
+            if error_value.kind == "Runtime Error" && error_value.message == REPLAY_INPUT_LIMIT =>
+        {
+            Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", error_value.line))
+        }
         Err(error_value) => Err(error_value),
     }
 }
@@ -2944,8 +2952,12 @@ say(value)"#;
 
     #[test]
     fn browser_replay_rejects_excessive_input_count() {
-        let inputs = vec![String::new(); MAX_REPLAY_INPUTS + 1];
-        let result = run_with_replay("say(1)", &inputs, 1);
+        let inputs = vec![String::new(); MAX_REPLAY_INPUTS];
+        let program = (0..=MAX_REPLAY_INPUTS)
+            .map(|index| format!("let value{index} = inp()"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let result = run_with_replay(&program, &inputs, 1);
         assert_eq!(result.unwrap_err().kind, "Resource Limit Error");
     }
 
