@@ -1161,6 +1161,40 @@ impl<'a> Runtime<'a> {
         None
     }
 
+    fn evaluate_arguments(
+        &mut self,
+        expressions: &[Expr],
+        line: usize,
+    ) -> Result<Vec<Value>, ArqonError> {
+        if expressions.len() > MAX_LIST_ITEMS {
+            return Err(error(
+                "Resource Limit Error",
+                "Argument list exceeds the maximum supported item count",
+                line,
+            ));
+        }
+
+        let mut values = Vec::with_capacity(expressions.len());
+        let mut total_size = std::mem::size_of::<Value>();
+
+        for expression in expressions {
+            let value = self.evaluate(expression)?;
+            total_size = total_size.saturating_add(value.estimated_size());
+
+            if total_size > MAX_LIST_BYTES {
+                return Err(error(
+                    "Resource Limit Error",
+                    "Argument values exceed the maximum supported size",
+                    line,
+                ));
+            }
+
+            values.push(value);
+        }
+
+        Ok(values)
+    }
+
     fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
         match expr {
             Expr::Value(Value::Text(text)) => {
@@ -1197,8 +1231,7 @@ impl<'a> Runtime<'a> {
             }
 
             Expr::RandomChoice(expressions, line) => {
-                let mut values = Vec::new();
-                for expression in expressions { values.push(self.evaluate(expression)?); }
+                let values = self.evaluate_arguments(expressions, *line)?;
                 random_value(values, *line, true)
             }
 
@@ -1295,10 +1328,7 @@ impl<'a> Runtime<'a> {
             }
 
             Expr::Call(name, args, line) => {
-                let mut values = Vec::new();
-                for arg in args {
-                    values.push(self.evaluate(arg)?);
-                }
+                let values = self.evaluate_arguments(args, *line)?;
 
                 match name.as_str() {
                     "len" => {
@@ -1509,22 +1539,25 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::Say(expressions, line) => {
-                let mut parts = Vec::new();
+                let mut line_output = String::new();
 
                 for expression in expressions {
-                    parts.push(self.evaluate(expression)?.display());
+                    let part = self.evaluate(expression)?.display();
+                    if self.output.len()
+                        .saturating_add(line_output.len())
+                        .saturating_add(part.len())
+                        .saturating_add(1)
+                        > MAX_OUTPUT_BYTES
+                    {
+                        return Err(error(
+                            "Runtime Error",
+                            "Maximum program output size exceeded",
+                            *line,
+                        ));
+                    }
+                    line_output.push_str(&part);
                 }
 
-                let line_output = parts.join("");
-                if self.output.len().saturating_add(line_output.len()).saturating_add(1)
-                    > MAX_OUTPUT_BYTES
-                {
-                    return Err(error(
-                        "Runtime Error",
-                        "Maximum program output size exceeded",
-                        *line,
-                    ));
-                }
                 self.output.push_str(&line_output);
                 self.output.push('\n');
             }
@@ -1602,10 +1635,7 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::Call(name, args, line) => {
-                let mut values = Vec::new();
-                for arg in args {
-                    values.push(self.evaluate(arg)?);
-                }
+                let values = self.evaluate_arguments(args, *line)?;
                 self.call_function(name, values, *line)?;
             }
 
@@ -2464,6 +2494,40 @@ say(call recurse(0))
         let result = std::panic::catch_unwind(|| run(source));
         assert!(result.is_ok());
         assert!(result.unwrap().unwrap_err().contains("Maximum function call depth"));
+    }
+
+    #[test]
+    fn say_checks_output_limit_while_building_the_line() {
+        let chunk = "x".repeat(MAX_OUTPUT_BYTES / 2 + 1);
+        let result = run_with_input(
+            "let text = inp() :: say(text, text)",
+            |_| Ok(chunk.clone()),
+        );
+        assert!(result.unwrap_err().message.contains("Maximum program output size"));
+    }
+
+    #[test]
+    fn function_arguments_obey_aggregate_memory_limit() {
+        let chunk = "x".repeat(MAX_LIST_BYTES / 2 + 1);
+        let program = r#"
+let text = inp()
+fn consume(first, second): {
+    say("unreachable")
+}
+call consume(text, text)
+"#;
+        let result = run_with_input(program, |_| Ok(chunk.clone()));
+        assert!(result.unwrap_err().message.contains("Argument values exceed"));
+    }
+
+    #[test]
+    fn random_choice_arguments_obey_aggregate_memory_limit() {
+        let chunk = "x".repeat(MAX_LIST_BYTES / 2 + 1);
+        let result = run_with_input(
+            "let text = inp() :: say(random(text; text; text))",
+            |_| Ok(chunk.clone()),
+        );
+        assert!(result.unwrap_err().message.contains("Argument values exceed"));
     }
 
     #[test]
