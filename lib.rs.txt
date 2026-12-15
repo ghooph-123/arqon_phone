@@ -1,0 +1,1909 @@
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+static RANDOM_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    Number(f64),
+    FixedNumber(f64, usize),
+    Text(String),
+    Bool(bool),
+    List(Vec<Value>),
+}
+
+impl Value {
+    pub fn display(&self) -> String {
+        match self {
+            Value::Number(n) => {
+                if n.fract() == 0.0 {
+                    format!("{n:.0}")
+                } else {
+                    n.to_string()
+                }
+            }
+            Value::FixedNumber(n, digits) => {
+                format!("{n:.digits$}")
+            }
+            Value::Text(s) => s.clone(),
+            Value::Bool(v) => {
+                if *v {
+                    "True".into()
+                } else {
+                    "False".into()
+                }
+            }
+            Value::List(items) => items
+                .iter()
+                .map(Value::display)
+                .collect::<Vec<_>>()
+                .join(", "),
+        }
+    }
+
+    fn type_name(&self) -> &'static str {
+        match self {
+            Value::Number(_) | Value::FixedNumber(_, _) => "number",
+            Value::Text(_) => "text",
+            Value::Bool(_) => "boolean",
+            Value::List(_) => "list",
+        }
+    }
+
+    fn number(&self) -> Option<f64> {
+        match self {
+            Value::Number(n) | Value::FixedNumber(n, _) => Some(*n),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct ArqonError {
+    pub kind: &'static str,
+    pub message: String,
+    pub line: usize,
+}
+
+impl fmt::Display for ArqonError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {} (line {})", self.kind, self.message, self.line)
+    }
+}
+
+impl std::error::Error for ArqonError {}
+
+fn error(kind: &'static str, message: impl Into<String>, line: usize) -> ArqonError {
+    ArqonError {
+        kind,
+        message: message.into(),
+        line,
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum TokenKind {
+    Number(f64, usize),
+    String(String),
+    Identifier(String),
+
+    Plus,
+    Minus,
+    Star,
+    Slash,
+    Percent,
+    Power,
+
+    Equal,
+    EqualEqual,
+    NotEqual,
+    Greater,
+    Less,
+    GreaterEqual,
+    LessEqual,
+
+    LeftParen,
+    RightParen,
+    LeftBracket,
+    RightBracket,
+    LeftBrace,
+    RightBrace,
+
+    Comma,
+    Semicolon,
+    Colon,
+    DoubleColon,
+    Newline,
+
+    End,
+}
+
+#[derive(Debug, Clone)]
+struct Token {
+    kind: TokenKind,
+    line: usize,
+}
+
+fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
+    let chars: Vec<char> = source.chars().collect();
+    let mut tokens = Vec::new();
+    let mut pos = 0;
+    let mut line = 1;
+
+    while pos < chars.len() {
+        let c = chars[pos];
+
+        if c == ' ' || c == '\t' || c == '\r' {
+            pos += 1;
+            continue;
+        }
+
+        if c == '\n' {
+            tokens.push(Token {
+                kind: TokenKind::Newline,
+                line,
+            });
+            line += 1;
+            pos += 1;
+            continue;
+        }
+
+        if c == '/' && chars.get(pos + 1) == Some(&'/') {
+            while pos < chars.len() && chars[pos] != '\n' {
+                pos += 1;
+            }
+            continue;
+        }
+
+        // Имена могут начинаться с цифры.
+        // Например, 2age — имя, а не число 2 и имя age.
+        if c.is_ascii_digit() {
+            let start = pos;
+
+            while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
+                pos += 1;
+            }
+
+            let has_letters = chars[start..pos]
+                .iter()
+                .any(|ch| ch.is_alphabetic() || *ch == '_');
+
+            if has_letters {
+                let name: String = chars[start..pos].iter().collect();
+                validate_name(&name, line)?;
+                tokens.push(Token {
+                    kind: TokenKind::Identifier(name),
+                    line,
+                });
+                continue;
+            }
+
+            let mut digits_end = pos;
+            let mut precision = 0;
+
+            if pos < chars.len() && chars[pos] == '.' {
+                digits_end = pos + 1;
+                pos += 1;
+
+                while pos < chars.len() && chars[pos].is_ascii_digit() {
+                    precision += 1;
+                    pos += 1;
+                }
+
+                digits_end = pos;
+            }
+
+            let raw: String = chars[start..digits_end].iter().collect();
+            let number = raw
+                .parse::<f64>()
+                .map_err(|_| error("Syntax Error", "Invalid number", line))?;
+
+            if !number.is_finite() {
+                return Err(error("Syntax Error", "Invalid number", line));
+            }
+
+            tokens.push(Token {
+                kind: TokenKind::Number(number, precision),
+                line,
+            });
+            continue;
+        }
+
+        if c == '.' && chars.get(pos + 1).is_some_and(|x| x.is_ascii_digit()) {
+            let start = pos;
+            pos += 1;
+            let mut precision = 0;
+
+            while pos < chars.len() && chars[pos].is_ascii_digit() {
+                precision += 1;
+                pos += 1;
+            }
+
+            let raw: String = chars[start..pos].iter().collect();
+            let number = raw
+                .parse::<f64>()
+                .map_err(|_| error("Syntax Error", "Invalid number", line))?;
+
+            tokens.push(Token {
+                kind: TokenKind::Number(number, precision),
+                line,
+            });
+            continue;
+        }
+
+        if c == '"' {
+            pos += 1;
+            let mut value = String::new();
+            let mut closed = false;
+
+            while pos < chars.len() {
+                let ch = chars[pos];
+
+                if ch == '"' {
+                    pos += 1;
+                    closed = true;
+                    break;
+                }
+
+                if ch == '\n' {
+                    return Err(error("Syntax Error", "String cannot cross a line", line));
+                }
+
+                if ch == '\\' {
+                    pos += 1;
+
+                    if pos >= chars.len() {
+                        break;
+                    }
+
+                    match chars[pos] {
+                        'n' => value.push('\n'),
+                        '"' => value.push('"'),
+                        '\\' => value.push('\\'),
+                        other => {
+                            return Err(error(
+                                "Syntax Error",
+                                format!("Unknown escape sequence '\\{other}'"),
+                                line,
+                            ));
+                        }
+                    }
+
+                    pos += 1;
+                    continue;
+                }
+
+                value.push(ch);
+                pos += 1;
+            }
+
+            if !closed {
+                return Err(error("Syntax Error", "Unclosed string", line));
+            }
+
+            tokens.push(Token {
+                kind: TokenKind::String(value),
+                line,
+            });
+            continue;
+        }
+
+        if c.is_alphabetic() || c == '_' {
+            let start = pos;
+            pos += 1;
+
+            while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
+                pos += 1;
+            }
+
+            let name: String = chars[start..pos].iter().collect();
+            validate_name(&name, line)?;
+
+            tokens.push(Token {
+                kind: TokenKind::Identifier(name),
+                line,
+            });
+            continue;
+        }
+
+        let next = chars.get(pos + 1).copied();
+
+        let (kind, advance) = match (c, next) {
+            (':', Some(':')) => (TokenKind::DoubleColon, 2),
+            ('=', Some('=')) => (TokenKind::EqualEqual, 2),
+            ('!', Some('=')) => (TokenKind::NotEqual, 2),
+            ('>', Some('=')) => (TokenKind::GreaterEqual, 2),
+            ('<', Some('=')) => (TokenKind::LessEqual, 2),
+            ('*', Some('*')) => (TokenKind::Power, 2),
+
+            ('+', _) => (TokenKind::Plus, 1),
+            ('-', _) => (TokenKind::Minus, 1),
+            ('*', _) => (TokenKind::Star, 1),
+            ('/', _) => (TokenKind::Slash, 1),
+            ('%', _) => (TokenKind::Percent, 1),
+
+            ('=', _) => (TokenKind::Equal, 1),
+            ('>', _) => (TokenKind::Greater, 1),
+            ('<', _) => (TokenKind::Less, 1),
+
+            ('(', _) => (TokenKind::LeftParen, 1),
+            (')', _) => (TokenKind::RightParen, 1),
+            ('[', _) => (TokenKind::LeftBracket, 1),
+            (']', _) => (TokenKind::RightBracket, 1),
+            ('{', _) => (TokenKind::LeftBrace, 1),
+            ('}', _) => (TokenKind::RightBrace, 1),
+
+            (',', _) => (TokenKind::Comma, 1),
+            (';', _) => (TokenKind::Semicolon, 1),
+            (':', _) => (TokenKind::Colon, 1),
+
+            _ => {
+                return Err(error(
+                    "Syntax Error",
+                    format!("Unexpected character '{c}'"),
+                    line,
+                ));
+            }
+        };
+
+        tokens.push(Token { kind, line });
+        pos += advance;
+    }
+
+    tokens.push(Token {
+        kind: TokenKind::End,
+        line,
+    });
+
+    Ok(tokens)
+}
+
+fn validate_name(name: &str, line: usize) -> Result<(), ArqonError> {
+    if name.is_empty() || name.starts_with('_') || name.ends_with('_') {
+        return Err(error(
+            "Syntax Error",
+            "Variable and function names cannot start or end with '_'",
+            line,
+        ));
+    }
+
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+enum Expr {
+    Value(Value),
+    Variable(String, usize),
+    Index(String, Box<Expr>, usize),
+    Unary(String, Box<Expr>, usize),
+    Binary(Box<Expr>, String, Box<Expr>, usize),
+    Call(String, Vec<Expr>, usize),
+    Input(Box<Expr>, usize),
+    List(Vec<Expr>),
+}
+
+#[derive(Debug, Clone)]
+enum Stmt {
+    Let(String, Expr, usize),
+    Change(String, Expr, usize),
+    Say(Vec<Expr>, usize),
+    Add(String, Option<Expr>, Expr, usize),
+    Function(String, Vec<String>, Vec<Stmt>, usize),
+    Call(String, Vec<Expr>, usize),
+    If(Vec<(Option<Expr>, Vec<Stmt>)>, usize),
+    While(Expr, Vec<Stmt>, usize),
+    Loop(Expr, Vec<Stmt>, usize),
+    Break(usize),
+    Return(Expr, usize),
+}
+
+struct Parser {
+    tokens: Vec<Token>,
+    pos: usize,
+}
+
+impl Parser {
+    fn new(tokens: Vec<Token>) -> Self {
+        Self { tokens, pos: 0 }
+    }
+
+    fn current(&self) -> &Token {
+        &self.tokens[self.pos]
+    }
+
+    fn advance(&mut self) -> Token {
+        let token = self.tokens[self.pos].clone();
+        if !matches!(token.kind, TokenKind::End) {
+            self.pos += 1;
+        }
+        token
+    }
+
+    fn check(&self, kind: &TokenKind) -> bool {
+        std::mem::discriminant(&self.current().kind) == std::mem::discriminant(kind)
+    }
+
+    fn take(&mut self, kind: &TokenKind) -> bool {
+        if self.check(kind) {
+            self.advance();
+            true
+        } else {
+            false
+        }
+    }
+
+    fn expect(&mut self, kind: &TokenKind, message: &str) -> Result<Token, ArqonError> {
+        if self.check(kind) {
+            Ok(self.advance())
+        } else {
+            Err(error("Syntax Error", message, self.current().line))
+        }
+    }
+
+    fn skip_newlines(&mut self) {
+        while self.check(&TokenKind::Newline) {
+            self.advance();
+        }
+    }
+
+    fn identifier(&mut self) -> Result<(String, usize), ArqonError> {
+        let token = self.advance();
+        match token.kind {
+            TokenKind::Identifier(name) => Ok((name, token.line)),
+            _ => Err(error("Syntax Error", "Expected a name", token.line)),
+        }
+    }
+
+    fn parse_program(&mut self) -> Result<Vec<Stmt>, ArqonError> {
+        self.parse_statements(false)
+    }
+
+    fn parse_statements(&mut self, stop_at_branch: bool) -> Result<Vec<Stmt>, ArqonError> {
+        let mut statements = Vec::new();
+
+        loop {
+            self.skip_newlines();
+
+            if self.check(&TokenKind::End) || self.check(&TokenKind::RightBrace) {
+                break;
+            }
+
+            if stop_at_branch {
+                if let TokenKind::Identifier(name) = &self.current().kind {
+                    if name == "elif" || name == "else" {
+                        break;
+                    }
+                }
+            }
+
+            if self.take(&TokenKind::DoubleColon) {
+                continue;
+            }
+
+            let stmt = self.statement()?;
+            statements.push(stmt);
+
+            if self.check(&TokenKind::Newline) || self.check(&TokenKind::DoubleColon) {
+                while self.take(&TokenKind::Newline) || self.take(&TokenKind::DoubleColon) {}
+            } else if !self.check(&TokenKind::End) && !self.check(&TokenKind::RightBrace) {
+                let name_is_branch = matches!(
+                    &self.current().kind,
+                    TokenKind::Identifier(n) if n == "elif" || n == "else"
+                );
+
+                if !name_is_branch {
+                    return Err(error(
+                        "Syntax Error",
+                        "Expected a new line or '::' between commands",
+                        self.current().line,
+                    ));
+                }
+            }
+        }
+
+        Ok(statements)
+    }
+
+    fn statement(&mut self) -> Result<Stmt, ArqonError> {
+        let token = self.advance();
+        let line = token.line;
+
+        match token.kind {
+            TokenKind::Identifier(name) if name == "let" => {
+                let (variable, _) = self.identifier()?;
+                self.expect(&TokenKind::Equal, "Expected '=' after variable name")?;
+                let value = self.expression()?;
+                Ok(Stmt::Let(variable, value, line))
+            }
+
+            TokenKind::Identifier(name) if name == "ch" => {
+                let (variable, _) = self.identifier()?;
+                self.expect(&TokenKind::Equal, "Expected '=' after variable name")?;
+                let value = self.expression()?;
+                Ok(Stmt::Change(variable, value, line))
+            }
+
+            TokenKind::Identifier(name) if name == "say" => {
+                self.expect(&TokenKind::LeftParen, "Expected '(' after say")?;
+                let mut args = Vec::new();
+
+                if !self.check(&TokenKind::RightParen) {
+                    loop {
+                        args.push(self.expression()?);
+                        if !self.take(&TokenKind::Comma) {
+                            break;
+                        }
+                    }
+                }
+
+                self.expect(&TokenKind::RightParen, "Expected ')' after say arguments")?;
+                Ok(Stmt::Say(args, line))
+            }
+
+            TokenKind::Identifier(name) if name == "fn" => {
+                let (function, _) = self.identifier()?;
+                self.expect(&TokenKind::LeftParen, "Expected '(' after function name")?;
+
+                let mut params = Vec::new();
+
+                if !self.check(&TokenKind::RightParen) {
+                    loop {
+                        let (param, param_line) = self.identifier()?;
+                        if params.contains(&param) {
+                            return Err(error(
+                                "Name Error",
+                                format!("Duplicate parameter '{param}'"),
+                                param_line,
+                            ));
+                        }
+                        params.push(param);
+
+                        if !self.take(&TokenKind::Comma) {
+                            break;
+                        }
+                    }
+                }
+
+                self.expect(&TokenKind::RightParen, "Expected ')' after parameters")?;
+                self.expect(&TokenKind::Colon, "Expected ':' after function declaration")?;
+                self.skip_newlines();
+                self.expect(&TokenKind::LeftBrace, "Expected '{' before function body")?;
+
+                let body = self.parse_statements(false)?;
+                self.expect(&TokenKind::RightBrace, "Expected '}' after function body")?;
+
+                Ok(Stmt::Function(function, params, body, line))
+            }
+
+            TokenKind::Identifier(name) if name == "call" => {
+                let (function, _) = self.identifier()?;
+                let args = self.arguments()?;
+                Ok(Stmt::Call(function, args, line))
+            }
+
+            TokenKind::Identifier(name) if name == "if" => self.parse_if(line),
+
+            TokenKind::Identifier(name) if name == "while" => {
+                let condition = self.expression()?;
+                self.expect(&TokenKind::Colon, "Expected ':' after while condition")?;
+                self.skip_newlines();
+                self.expect(&TokenKind::LeftBrace, "Expected '{' before while body")?;
+                let body = self.parse_statements(false)?;
+                self.expect(&TokenKind::RightBrace, "Expected '}' after while body")?;
+                Ok(Stmt::While(condition, body, line))
+            }
+
+            TokenKind::Identifier(name) if name == "lp" => {
+                let count = self.expression()?;
+                self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
+                self.skip_newlines();
+                self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                let body = self.parse_statements(false)?;
+                self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                Ok(Stmt::Loop(count, body, line))
+            }
+
+            TokenKind::Identifier(name) if name == "break" => Ok(Stmt::Break(line)),
+
+            TokenKind::Identifier(name) if name == "ret" => {
+                let value = self.expression()?;
+                Ok(Stmt::Return(value, line))
+            }
+
+            TokenKind::Identifier(name) if name == "add" => {
+                let (list_name, _) = self.identifier()?;
+
+                let index = if let TokenKind::Number(_, _) = self.current().kind {
+                    Some(self.expression()?)
+                } else {
+                    None
+                };
+
+                let value = self.expression()?;
+                Ok(Stmt::Add(list_name, index, value, line))
+            }
+
+            _ => Err(error("Syntax Error", "Unknown command", line)),
+        }
+    }
+
+    fn parse_if(&mut self, line: usize) -> Result<Stmt, ArqonError> {
+        let condition = self.expression()?;
+        self.expect(&TokenKind::Colon, "Expected ':' after if condition")?;
+        self.skip_newlines();
+        self.expect(&TokenKind::LeftBrace, "Expected '{' after if condition")?;
+
+        let mut branches = Vec::new();
+        let body = self.parse_statements(true)?;
+        branches.push((Some(condition), body));
+
+        loop {
+            self.skip_newlines();
+
+            let branch = match &self.current().kind {
+                TokenKind::Identifier(name) if name == "elif" => 1,
+                TokenKind::Identifier(name) if name == "else" => 2,
+                _ => 0,
+            };
+
+            if branch == 1 {
+                self.advance();
+                let condition = self.expression()?;
+                self.expect(&TokenKind::Colon, "Expected ':' after elif condition")?;
+                self.skip_newlines();
+                let body = self.parse_statements(true)?;
+                branches.push((Some(condition), body));
+            } else if branch == 2 {
+                self.advance();
+                self.expect(&TokenKind::Colon, "Expected ':' after else")?;
+                self.skip_newlines();
+                let body = self.parse_statements(false)?;
+                branches.push((None, body));
+                break;
+            } else {
+                break;
+            }
+        }
+
+        self.expect(&TokenKind::RightBrace, "Expected '}' after if chain")?;
+        Ok(Stmt::If(branches, line))
+    }
+
+    fn arguments(&mut self) -> Result<Vec<Expr>, ArqonError> {
+        self.expect(&TokenKind::LeftParen, "Expected '(' before arguments")?;
+        let mut args = Vec::new();
+
+        if !self.check(&TokenKind::RightParen) {
+            loop {
+                args.push(self.expression()?);
+                if !self.take(&TokenKind::Comma) {
+                    break;
+                }
+            }
+        }
+
+        self.expect(&TokenKind::RightParen, "Expected ')' after arguments")?;
+        Ok(args)
+    }
+
+    fn expression(&mut self) -> Result<Expr, ArqonError> {
+        self.logical_or()
+    }
+
+    fn logical_or(&mut self) -> Result<Expr, ArqonError> {
+        let mut expr = self.logical_and()?;
+
+        while matches!(&self.current().kind, TokenKind::Identifier(n) if n == "or") {
+            let line = self.advance().line;
+            let right = self.logical_and()?;
+            expr = Expr::Binary(Box::new(expr), "or".into(), Box::new(right), line);
+        }
+
+        Ok(expr)
+    }
+
+    fn logical_and(&mut self) -> Result<Expr, ArqonError> {
+        let mut expr = self.comparison()?;
+
+        while matches!(&self.current().kind, TokenKind::Identifier(n) if n == "and") {
+            let line = self.advance().line;
+            let right = self.comparison()?;
+            expr = Expr::Binary(Box::new(expr), "and".into(), Box::new(right), line);
+        }
+
+        Ok(expr)
+    }
+
+    fn comparison(&mut self) -> Result<Expr, ArqonError> {
+        let mut expr = self.addition()?;
+
+        loop {
+            let op = match self.current().kind {
+                TokenKind::EqualEqual => "==",
+                TokenKind::NotEqual => "!=",
+                TokenKind::Greater => ">",
+                TokenKind::Less => "<",
+                TokenKind::GreaterEqual => ">=",
+                TokenKind::LessEqual => "<=",
+                _ => break,
+            };
+
+            let line = self.advance().line;
+            let right = self.addition()?;
+            expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
+        }
+
+        Ok(expr)
+    }
+
+    fn addition(&mut self) -> Result<Expr, ArqonError> {
+        let mut expr = self.multiplication()?;
+
+        loop {
+            let op = match self.current().kind {
+                TokenKind::Plus => "+",
+                TokenKind::Minus => "-",
+                _ => break,
+            };
+
+            let line = self.advance().line;
+            let right = self.multiplication()?;
+            expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
+        }
+
+        Ok(expr)
+    }
+
+    fn multiplication(&mut self) -> Result<Expr, ArqonError> {
+        let mut expr = self.power()?;
+
+        loop {
+            let op = match self.current().kind {
+                TokenKind::Star => "*",
+                TokenKind::Slash => "/",
+                TokenKind::Percent => "%",
+                _ => break,
+            };
+
+            let line = self.advance().line;
+            let right = self.power()?;
+            expr = Expr::Binary(Box::new(expr), op.into(), Box::new(right), line);
+        }
+
+        Ok(expr)
+    }
+
+    fn power(&mut self) -> Result<Expr, ArqonError> {
+        let expr = self.unary()?;
+
+        if self.take(&TokenKind::Power) {
+            let line = self.tokens[self.pos - 1].line;
+            let right = self.power()?;
+            Ok(Expr::Binary(
+                Box::new(expr),
+                "**".into(),
+                Box::new(right),
+                line,
+            ))
+        } else {
+            Ok(expr)
+        }
+    }
+
+    fn unary(&mut self) -> Result<Expr, ArqonError> {
+        if self.check(&TokenKind::Minus) {
+            let line = self.advance().line;
+            return Ok(Expr::Unary("-".into(), Box::new(self.unary()?), line));
+        }
+
+        if matches!(&self.current().kind, TokenKind::Identifier(n) if n == "not") {
+            let line = self.advance().line;
+            return Ok(Expr::Unary("not".into(), Box::new(self.unary()?), line));
+        }
+
+        self.primary()
+    }
+
+    fn primary(&mut self) -> Result<Expr, ArqonError> {
+        let token = self.advance();
+
+        match token.kind {
+            TokenKind::Number(n, precision) => Ok(Expr::Value(Value::Number(n))),
+
+            TokenKind::String(text) => Ok(Expr::Value(Value::Text(text))),
+
+            TokenKind::Identifier(name) if name == "True" => Ok(Expr::Value(Value::Bool(true))),
+
+            TokenKind::Identifier(name) if name == "False" => Ok(Expr::Value(Value::Bool(false))),
+
+            TokenKind::Identifier(name) if name == "call" => {
+                let (function, _) = self.identifier()?;
+                let args = self.arguments()?;
+                Ok(Expr::Call(function, args, token.line))
+            }
+
+            TokenKind::Identifier(name) if name == "inp" => {
+                let args = self.arguments()?;
+
+                if args.len() > 1 {
+                    return Err(error(
+                        "Syntax Error",
+                        "inp accepts only one prompt",
+                        token.line,
+                    ));
+                }
+
+                let prompt = args
+                    .into_iter()
+                    .next()
+                    .unwrap_or(Expr::Value(Value::Text(String::new())));
+
+                Ok(Expr::Input(Box::new(prompt), token.line))
+            }
+
+            TokenKind::Identifier(name)
+                if name == "len" || name == "cnt" || name == "round" || name == "random" =>
+            {
+                let args = self.arguments()?;
+                Ok(Expr::Call(name, args, token.line))
+            }
+
+            TokenKind::Identifier(name) => {
+                if matches!(self.current().kind, TokenKind::Number(_, _)) {
+                    let index = self.primary()?;
+                    Ok(Expr::Index(name, Box::new(index), token.line))
+                } else {
+                    Ok(Expr::Variable(name, token.line))
+                }
+            }
+
+            TokenKind::LeftBracket => {
+                let mut items = Vec::new();
+
+                self.skip_newlines();
+
+                if !self.check(&TokenKind::RightBracket) {
+                    loop {
+                        items.push(self.expression()?);
+                        self.skip_newlines();
+
+                        if self.take(&TokenKind::Comma) || self.take(&TokenKind::Semicolon) {
+                            self.skip_newlines();
+                            if self.check(&TokenKind::RightBracket) {
+                                break;
+                            }
+                            continue;
+                        }
+
+                        break;
+                    }
+                }
+
+                self.expect(&TokenKind::RightBracket, "Expected ']' after list")?;
+                Ok(Expr::List(items))
+            }
+
+            TokenKind::LeftParen => {
+                let expr = self.expression()?;
+                self.expect(&TokenKind::RightParen, "Expected ')'")?;
+                Ok(expr)
+            }
+
+            _ => Err(error("Syntax Error", "Expected an expression", token.line)),
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Function {
+    params: Vec<String>,
+    body: Vec<Stmt>,
+}
+
+enum Flow {
+    Normal,
+    Break,
+    Return(Value),
+}
+
+struct Runtime<'a> {
+    globals: HashMap<String, Value>,
+    locals: Vec<HashMap<String, Value>>,
+    functions: Vec<HashMap<String, Function>>,
+    output: String,
+    input: &'a mut dyn FnMut(&str) -> Result<String, String>,
+    call_depth: usize,
+}
+
+impl<'a> Runtime<'a> {
+    fn new(input: &'a mut dyn FnMut(&str) -> Result<String, String>) -> Self {
+        Self {
+            globals: HashMap::new(),
+            locals: Vec::new(),
+            functions: vec![HashMap::new()],
+            output: String::new(),
+            input,
+            call_depth: 0,
+        }
+    }
+
+    fn get(&self, name: &str) -> Option<Value> {
+        for scope in self.locals.iter().rev() {
+            if let Some(value) = scope.get(name) {
+                return Some(value.clone());
+            }
+        }
+
+        self.globals.get(name).cloned()
+    }
+
+    fn declare(&mut self, name: String, value: Value, line: usize) -> Result<(), ArqonError> {
+        if let Some(scope) = self.locals.last_mut() {
+            if scope.contains_key(&name) {
+                return Err(error(
+                    "Name Error",
+                    format!("'{name}' is already declared in this function"),
+                    line,
+                ));
+            }
+
+            scope.insert(name, value);
+        } else {
+            if self.globals.contains_key(&name) {
+                return Err(error(
+                    "Name Error",
+                    format!("'{name}' is already declared"),
+                    line,
+                ));
+            }
+
+            self.globals.insert(name, value);
+        }
+
+        Ok(())
+    }
+
+    fn change(&mut self, name: &str, value: Value, line: usize) -> Result<(), ArqonError> {
+        for scope in self.locals.iter_mut().rev() {
+            if let Some(old) = scope.get_mut(name) {
+                *old = value;
+                return Ok(());
+            }
+        }
+
+        if let Some(old) = self.globals.get_mut(name) {
+            *old = value;
+            return Ok(());
+        }
+
+        Err(error(
+            "Name Error",
+            format!("'{name}' is not declared"),
+            line,
+        ))
+    }
+
+    fn get_function(&self, name: &str) -> Option<Function> {
+        for scope in self.functions.iter().rev() {
+            if let Some(function) = scope.get(name) {
+                return Some(function.clone());
+            }
+        }
+        None
+    }
+
+    fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
+        match expr {
+            Expr::Value(Value::Text(text)) => {
+                Ok(Value::Text(interpolate(text, self)))
+            }
+
+            Expr::Value(value) => Ok(value.clone()),
+
+            Expr::Variable(name, line) => self
+                .get(name)
+                .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line)),
+
+            Expr::Index(name, index, line) => {
+                let list = self
+                    .get(name)
+                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
+
+                let index_value = self.evaluate(index)?;
+                let index_number = index_value
+                    .number()
+                    .ok_or_else(|| error("Type Error", "List index must be a number", *line))?;
+
+                if index_number < 0.0 || index_number.fract() != 0.0 {
+                    return Err(error(
+                        "Index Error",
+                        "List index must be a non-negative integer",
+                        *line,
+                    ));
+                }
+
+                match list {
+                    Value::List(items) => items
+                        .get(index_number as usize)
+                        .cloned()
+                        .ok_or_else(|| error("Index Error", "List index is out of range", *line)),
+                    other => Err(error(
+                        "Type Error",
+                        format!("Expected list, got {}", other.type_name()),
+                        *line,
+                    )),
+                }
+            }
+
+            Expr::List(expressions) => {
+                let mut values = Vec::new();
+                for expression in expressions {
+                    values.push(self.evaluate(expression)?);
+                }
+                Ok(Value::List(values))
+            }
+
+            Expr::Input(prompt, line) => {
+                let prompt_value = self.evaluate(prompt)?;
+                let prompt_text = match prompt_value {
+                    Value::Text(text) => text,
+                    other => {
+                        return Err(error(
+                            "Type Error",
+                            format!("inp prompt must be text, got {}", other.type_name()),
+                            *line,
+                        ));
+                    }
+                };
+
+                let entered = (self.input)(&prompt_text)
+                    .map_err(|message| error("Runtime Error", message, *line))?;
+
+                if entered.is_empty() {
+                    Ok(Value::Text(String::new()))
+                } else if let Ok(number) = entered.parse::<f64>() {
+                    Ok(Value::Number(number))
+                } else {
+                    Ok(Value::Text(entered))
+                }
+            }
+
+            Expr::Unary(operator, expression, line) => {
+                let value = self.evaluate(expression)?;
+
+                match (operator.as_str(), value) {
+                    ("-", Value::Number(n)) => Ok(Value::Number(-n)),
+                    ("-", Value::FixedNumber(n, p)) => Ok(Value::FixedNumber(-n, p)),
+                    ("not", Value::Bool(value)) => Ok(Value::Bool(!value)),
+
+                    ("-", other) => Err(error(
+                        "Type Error",
+                        format!("Unary minus requires a number, got {}", other.type_name()),
+                        *line,
+                    )),
+
+                    ("not", other) => Err(error(
+                        "Type Error",
+                        format!("not requires a boolean, got {}", other.type_name()),
+                        *line,
+                    )),
+
+                    _ => unreachable!(),
+                }
+            }
+
+            Expr::Binary(left, operator, right, line) => {
+                let a = self.evaluate(left)?;
+
+                if operator == "and" {
+                    let left_bool = expect_bool(a, *line)?;
+                    if !left_bool {
+                        return Ok(Value::Bool(false));
+                    }
+                    return Ok(Value::Bool(expect_bool(self.evaluate(right)?, *line)?));
+                }
+
+                if operator == "or" {
+                    let left_bool = expect_bool(a, *line)?;
+                    if left_bool {
+                        return Ok(Value::Bool(true));
+                    }
+                    return Ok(Value::Bool(expect_bool(self.evaluate(right)?, *line)?));
+                }
+
+                let b = self.evaluate(right)?;
+                evaluate_binary(a, b, operator, *line)
+            }
+
+            Expr::Call(name, args, line) => {
+                let mut values = Vec::new();
+                for arg in args {
+                    values.push(self.evaluate(arg)?);
+                }
+
+                match name.as_str() {
+                    "len" => {
+                        if values.len() != 1 {
+                            return Err(error("Argument Error", "len expects one argument", *line));
+                        }
+
+                        match &values[0] {
+                            Value::Text(text) => Ok(Value::Number(text.chars().count() as f64)),
+                            Value::List(items) => Ok(Value::Number(items.len() as f64)),
+                            other => Err(error(
+                                "Type Error",
+                                format!("len expects text or list, got {}", other.type_name()),
+                                *line,
+                            )),
+                        }
+                    }
+
+                    "cnt" => {
+                        if values.len() != 2 {
+                            return Err(error(
+                                "Argument Error",
+                                "cnt expects two arguments",
+                                *line,
+                            ));
+                        }
+
+                        let text = match &values[0] {
+                            Value::Text(s) => s,
+                            other => {
+                                return Err(error(
+                                    "Type Error",
+                                    format!("cnt expects text, got {}", other.type_name()),
+                                    *line,
+                                ));
+                            }
+                        };
+
+                        let part = match &values[1] {
+                            Value::Text(s) => s,
+                            other => {
+                                return Err(error(
+                                    "Type Error",
+                                    format!("cnt expects text, got {}", other.type_name()),
+                                    *line,
+                                ));
+                            }
+                        };
+
+                        Ok(Value::Bool(text.contains(part)))
+                    }
+
+                    "round" => {
+                        if values.len() != 2 {
+                            return Err(error(
+                                "Argument Error",
+                                "round expects two arguments",
+                                *line,
+                            ));
+                        }
+
+                        let number = values[0].number().ok_or_else(|| {
+                            error(
+                                "Type Error",
+                                "round expects a number as its first argument",
+                                *line,
+                            )
+                        })?;
+
+                        let digits = values[1].number().ok_or_else(|| {
+                            error("Type Error", "round expects a number of digits", *line)
+                        })?;
+
+                        if digits < 0.0 || digits > 15.0 || digits.fract() != 0.0 {
+                            return Err(error(
+                                "Argument Error",
+                                "round digits must be an integer from 0 to 15",
+                                *line,
+                            ));
+                        }
+
+                        let factor = 10_f64.powi(digits as i32);
+                        Ok(Value::FixedNumber(
+                            (number * factor).round() / factor,
+                            digits as usize,
+                        ))
+                    }
+
+                    "random" => random_value(values, *line),
+
+                    _ => self.call_function(name, values, *line),
+                }
+            }
+        }
+    }
+
+    fn call_function(
+        &mut self,
+        name: &str,
+        args: Vec<Value>,
+        line: usize,
+    ) -> Result<Value, ArqonError> {
+        let function = self
+            .get_function(name)
+            .ok_or_else(|| error("Name Error", format!("Unknown function '{name}'"), line))?;
+
+        if args.len() != function.params.len() {
+            return Err(error(
+                "Argument Error",
+                format!(
+                    "Function '{name}' expects {} arguments, got {}",
+                    function.params.len(),
+                    args.len()
+                ),
+                line,
+            ));
+        }
+
+        if self.call_depth >= 256 {
+            return Err(error(
+                "Runtime Error",
+                "Maximum function call depth exceeded",
+                line,
+            ));
+        }
+
+        let mut scope = HashMap::new();
+
+        for (param, value) in function.params.iter().zip(args) {
+            scope.insert(param.clone(), value);
+        }
+
+        self.locals.push(scope);
+        self.functions.push(HashMap::new());
+        self.call_depth += 1;
+
+        let result = self.execute_block(&function.body);
+
+        self.call_depth -= 1;
+        self.functions.pop();
+        self.locals.pop();
+
+        match result? {
+            Flow::Return(value) => Ok(value),
+            Flow::Normal => Ok(Value::Text(String::new())),
+            Flow::Break => Err(error(
+                "Runtime Error",
+                "break cannot leave a function",
+                line,
+            )),
+        }
+    }
+
+    fn execute_block(&mut self, statements: &[Stmt]) -> Result<Flow, ArqonError> {
+        for statement in statements {
+            match self.execute(statement)? {
+                Flow::Normal => {}
+                other => return Ok(other),
+            }
+        }
+
+        Ok(Flow::Normal)
+    }
+
+    fn execute(&mut self, statement: &Stmt) -> Result<Flow, ArqonError> {
+        match statement {
+            Stmt::Let(name, expression, line) => {
+                let value = self.evaluate(expression)?;
+                self.declare(name.clone(), value, *line)?;
+            }
+
+            Stmt::Change(name, expression, line) => {
+                let value = self.evaluate(expression)?;
+                self.change(name, value, *line)?;
+            }
+
+            Stmt::Say(expressions, _) => {
+                let mut parts = Vec::new();
+
+                for expression in expressions {
+                    parts.push(self.evaluate(expression)?.display());
+                }
+
+                self.output.push_str(&parts.join(""));
+                self.output.push('\n');
+            }
+
+            Stmt::Add(name, index, expression, line) => {
+                let value = self.evaluate(expression)?;
+
+                let list_value = self
+                    .get(name)
+                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
+
+                let mut items = match list_value {
+                    Value::List(items) => items,
+                    other => {
+                        return Err(error(
+                            "Type Error",
+                            format!("add expects a list, got {}", other.type_name()),
+                            *line,
+                        ));
+                    }
+                };
+
+                if let Some(index_expr) = index {
+                    let index_value = self.evaluate(index_expr)?;
+                    let index_number = index_value
+                        .number()
+                        .ok_or_else(|| error("Type Error", "List index must be a number", *line))?;
+
+                    if index_number < 0.0
+                        || index_number.fract() != 0.0
+                        || index_number as usize > items.len()
+                    {
+                        return Err(error("Index Error", "Invalid insertion index", *line));
+                    }
+
+                    items.insert(index_number as usize, value);
+                } else {
+                    items.push(value);
+                }
+
+                self.change(name, Value::List(items), *line)?;
+            }
+
+            Stmt::Function(name, params, body, line) => {
+                let current = self.functions.last_mut().unwrap();
+
+                if current.contains_key(name) {
+                    return Err(error(
+                        "Name Error",
+                        format!("Function '{name}' is already declared"),
+                        *line,
+                    ));
+                }
+
+                current.insert(
+                    name.clone(),
+                    Function {
+                        params: params.clone(),
+                        body: body.clone(),
+                    },
+                );
+            }
+
+            Stmt::Call(name, args, line) => {
+                let mut values = Vec::new();
+                for arg in args {
+                    values.push(self.evaluate(arg)?);
+                }
+                self.call_function(name, values, *line)?;
+            }
+
+            Stmt::If(branches, line) => {
+                for (condition, body) in branches {
+                    let should_run = if let Some(condition) = condition {
+                        expect_bool(self.evaluate(condition)?, *line)?
+                    } else {
+                        true
+                    };
+
+                    if should_run {
+                        match self.execute_block(body)? {
+                            Flow::Normal => {}
+                            other => return Ok(other),
+                        }
+                        break;
+                    }
+                }
+            }
+
+            Stmt::While(condition, body, line) => {
+                let mut iterations = 0usize;
+
+                loop {
+                    let value = self.evaluate(condition)?;
+                    if !expect_bool(value, *line)? {
+                        break;
+                    }
+
+                    iterations += 1;
+                    if iterations > 1_000_000 {
+                        return Err(error(
+                            "Runtime Error",
+                            "Maximum loop iteration limit exceeded",
+                            *line,
+                        ));
+                    }
+
+                    match self.execute_block(body)? {
+                        Flow::Normal => {}
+                        Flow::Break => break,
+                        Flow::Return(value) => return Ok(Flow::Return(value)),
+                    }
+                }
+            }
+
+            Stmt::Loop(count, body, line) => {
+                let value = self.evaluate(count)?;
+                let number = value
+                    .number()
+                    .ok_or_else(|| error("Type Error", "lp requires a number", *line))?;
+
+                if number < 0.0 || number.fract() != 0.0 {
+                    return Err(error(
+                        "Value Error",
+                        "lp requires a non-negative integer",
+                        *line,
+                    ));
+                }
+
+                if number > 1_000_000.0 {
+                    return Err(error("Value Error", "lp count is too large", *line));
+                }
+
+                for _ in 0..(number as usize) {
+                    match self.execute_block(body)? {
+                        Flow::Normal => {}
+                        Flow::Break => break,
+                        Flow::Return(value) => return Ok(Flow::Return(value)),
+                    }
+                }
+            }
+
+            Stmt::Break(line) => {
+                let _ = line;
+                return Ok(Flow::Break);
+            }
+
+            Stmt::Return(expression, _) => {
+                return Ok(Flow::Return(self.evaluate(expression)?));
+            }
+        }
+
+        Ok(Flow::Normal)
+    }
+}
+
+fn expect_bool(value: Value, line: usize) -> Result<bool, ArqonError> {
+    match value {
+        Value::Bool(value) => Ok(value),
+        other => Err(error(
+            "Type Error",
+            format!("Expected boolean, got {}", other.type_name()),
+            line,
+        )),
+    }
+}
+
+fn evaluate_binary(
+    left: Value,
+    right: Value,
+    operator: &str,
+    line: usize,
+) -> Result<Value, ArqonError> {
+    match operator {
+        "+" => match (left, right) {
+            (Value::Number(a), Value::Number(b)) => Ok(Value::Number(a + b)),
+            (Value::FixedNumber(a, p), Value::Number(b))
+            | (Value::Number(a), Value::FixedNumber(b, p)) => Ok(Value::FixedNumber(a + b, p)),
+            (Value::FixedNumber(a, p), Value::FixedNumber(b, q)) => {
+                Ok(Value::FixedNumber(a + b, p.max(q)))
+            }
+            (Value::Text(a), Value::Text(b)) => Ok(Value::Text(a + &b)),
+            (a, b) => Err(error(
+                "Type Error",
+                format!("Cannot add {} and {}", a.type_name(), b.type_name()),
+                line,
+            )),
+        },
+
+        "-" | "*" | "/" | "%" | "**" => {
+            let a = left
+                .number()
+                .ok_or_else(|| error("Type Error", "Expected numbers", line))?;
+
+            let b = right
+                .number()
+                .ok_or_else(|| error("Type Error", "Expected numbers", line))?;
+
+            if (operator == "/" || operator == "%") && b == 0.0 {
+                return Err(error("Zero Division Error", "Division by zero", line));
+            }
+
+            let result = match operator {
+                "-" => a - b,
+                "*" => a * b,
+                "/" => a / b,
+                "%" => a % b,
+                "**" => a.powf(b),
+                _ => unreachable!(),
+            };
+
+            if !result.is_finite() {
+                return Err(error(
+                    "Overflow Error",
+                    "Numeric result is not finite",
+                    line,
+                ));
+            }
+
+            Ok(Value::Number(result))
+        }
+
+        "==" | "!=" => {
+            let equal = match (&left, &right) {
+                (Value::Number(a), Value::Number(b)) => a == b,
+                (Value::FixedNumber(a, _), Value::Number(b))
+                | (Value::Number(a), Value::FixedNumber(b, _))
+                | (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => a == b,
+                (Value::Text(a), Value::Text(b)) => a == b,
+                (Value::Bool(a), Value::Bool(b)) => a == b,
+                (Value::List(a), Value::List(b)) => a == b,
+                _ => {
+                    return Err(error(
+                        "Type Error",
+                        format!(
+                            "Cannot compare {} and {}",
+                            left.type_name(),
+                            right.type_name()
+                        ),
+                        line,
+                    ));
+                }
+            };
+
+            Ok(Value::Bool(if operator == "==" { equal } else { !equal }))
+        }
+
+        ">" | "<" | ">=" | "<=" => {
+            let ordering = match (&left, &right) {
+                (Value::Number(a), Value::Number(b))
+                | (Value::FixedNumber(a, _), Value::Number(b))
+                | (Value::Number(a), Value::FixedNumber(b, _))
+                | (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => Some(a.partial_cmp(b)),
+
+                (Value::Text(a), Value::Text(b)) => Some(a.cmp(b).into()),
+
+                (Value::Bool(_), Value::Bool(_)) => {
+                    return Err(error(
+                        "Type Error",
+                        "Boolean values can only be compared using == and !=",
+                        line,
+                    ));
+                }
+
+                _ => {
+                    return Err(error(
+                        "Type Error",
+                        format!(
+                            "Cannot compare {} and {}",
+                            left.type_name(),
+                            right.type_name()
+                        ),
+                        line,
+                    ));
+                }
+            };
+
+            let result = match ordering.unwrap() {
+                Some(std::cmp::Ordering::Greater) => operator == ">" || operator == ">=",
+                Some(std::cmp::Ordering::Less) => operator == "<" || operator == "<=",
+                Some(std::cmp::Ordering::Equal) => operator == ">=" || operator == "<=",
+                None => false,
+            };
+
+            Ok(Value::Bool(result))
+        }
+
+        _ => Err(error("Syntax Error", "Unknown operator", line)),
+    }
+}
+
+fn random_value(values: Vec<Value>, line: usize) -> Result<Value, ArqonError> {
+    if values.is_empty() {
+        return Err(error(
+            "Argument Error",
+            "random requires at least one argument",
+            line,
+        ));
+    }
+
+    let seed = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos() as u64
+        ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);
+
+    let mut state = seed.wrapping_add(0x9E3779B97F4A7C15);
+    state ^= state >> 30;
+    state = state.wrapping_mul(0xBF58476D1CE4E5B9);
+    state ^= state >> 27;
+    state = state.wrapping_mul(0x94D049BB133111EB);
+    state ^= state >> 31;
+
+    if values.len() == 1 {
+        return Ok(values[0].clone());
+    }
+
+    if values.len() == 2 {
+        if let (Some(min), Some(max)) = (values[0].number(), values[1].number()) {
+            if min > max {
+                return Err(error(
+                    "Value Error",
+                    "random minimum cannot be greater than maximum",
+                    line,
+                ));
+            }
+
+            let precision = match (&values[0], &values[1]) {
+                (Value::FixedNumber(_, a), Value::FixedNumber(_, b)) => (*a).max(*b),
+                (Value::FixedNumber(_, a), _) => *a,
+                (_, Value::FixedNumber(_, b)) => *b,
+                _ => 0,
+            };
+
+            let precision = precision.min(10);
+            let scale = 10_f64.powi(precision as i32);
+            let low = (min * scale).ceil() as i64;
+            let high = (max * scale).floor() as i64;
+
+            if low > high {
+                return Err(error(
+                    "Value Error",
+                    "No values fit the requested random precision",
+                    line,
+                ));
+            }
+
+            let range = (high - low + 1) as u64;
+            let result = low + (state % range) as i64;
+
+            if precision == 0 {
+                return Ok(Value::Number(result as f64));
+            }
+
+            return Ok(Value::FixedNumber(result as f64 / scale, precision));
+        }
+    }
+
+    let index = (state as usize) % values.len();
+    Ok(values[index].clone())
+}
+
+fn interpolate(text: &str, runtime: &Runtime<'_>) -> String {
+    let mut result = String::new();
+    let mut chars = text.chars().peekable();
+
+    while let Some(character) = chars.next() {
+        if character == '{' {
+            let mut name = String::new();
+            let mut closed = false;
+
+            while let Some(next) = chars.next() {
+                if next == '}' {
+                    closed = true;
+                    break;
+                }
+                name.push(next);
+            }
+
+            if closed {
+                if let Some(value) = runtime.get(&name) {
+                    result.push_str(&value.display());
+                } else {
+                    result.push('{');
+                    result.push_str(&name);
+                    result.push('}');
+                }
+            } else {
+                result.push('{');
+                result.push_str(&name);
+            }
+        } else {
+            result.push(character);
+        }
+    }
+
+    result
+}
+
+fn prepare_strings(statements: &mut [Stmt], runtime: &Runtime<'_>) {
+    // Строковая интерполяция выполняется во время вычисления выражения.
+    // Эта функция оставлена для единой точки расширения.
+    let _ = (statements, runtime);
+}
+
+pub fn run(source: &str) -> Result<String, String> {
+    run_with_input(source, |_| {
+        Err("Input is not available in this execution mode".into())
+    })
+    .map_err(|e| e.to_string())
+}
+
+pub fn run_with_input<F>(source: &str, mut input: F) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+{
+    let tokens = tokenize(source)?;
+    let mut parser = Parser::new(tokens);
+    let statements = parser.parse_program()?;
+
+    let mut runtime = Runtime::new(&mut input);
+    runtime.execute_block(&statements)?;
+
+    Ok(runtime.output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn version_exists() {
+        assert_eq!(VERSION, "0.1.0");
+    }
+
+    #[test]
+    fn prints_text() {
+        assert_eq!(run("say(\"Hello\")").unwrap(), "Hello\n");
+    }
+
+    #[test]
+    fn calculates_numbers() {
+        assert_eq!(run("say(5 + 3)").unwrap(), "8\n");
+    }
+
+    #[test]
+    fn concatenates_strings() {
+        assert_eq!(run("say(\"ABV\" + \"BGDE\")").unwrap(), "ABVBGDE\n");
+    }
+
+    #[test]
+    fn variables_work() {
+        let program = r#"
+let name = "Alex"
+say("Hello, {name}!")
+"#;
+        assert_eq!(run(program).unwrap(), "Hello, Alex!\n");
+    }
+
+    #[test]
+    fn input_callback_is_called() {
+        let mut received = String::new();
+
+        run_with_input(
+            r#"let name = inp("Name: ")
+say(name)"#,
+            |prompt| {
+                received = prompt.to_string();
+                Ok("Alex".into())
+            },
+        )
+        .unwrap();
+
+        assert_eq!(received, "Name: ");
+    }
+
+    #[test]
+    fn lists_work() {
+        let program = r#"
+let mods = ["Iris", "Sodium", "OptiFine"]
+say(mods)
+say(mods 0)
+"#;
+
+        assert_eq!(run(program).unwrap(), "Iris, Sodium, OptiFine\nIris\n");
+    }
+
+    #[test]
+    fn list_add_works() {
+        let program = r#"
+let mods = ["Iris", "Sodium"]
+add mods "OptiFine"
+add mods 1 "Lithium"
+say(mods)
+"#;
+
+        assert_eq!(run(program).unwrap(), "Iris, Lithium, Sodium, OptiFine\n");
+    }
+
+    #[test]
+    fn if_works() {
+        let program = r#"
+let age = 20
+if age >= 18: {
+    say("Adult")
+else:
+    say("Child")
+}
+"#;
+
+        assert_eq!(run(program).unwrap(), "Adult\n");
+    }
+
+    #[test]
+    fn while_works() {
+        let program = r#"
+let age = 15
+while age < 18: {
+    ch age = age + 1
+}
+say(age)
+"#;
+
+        assert_eq!(run(program).unwrap(), "18\n");
+    }
+
+    #[test]
+    fn lp_works() {
+        let program = r#"
+lp 3: {
+    say("Hi")
+}
+"#;
+
+        assert_eq!(run(program).unwrap(), "Hi\nHi\nHi\n");
+    }
+
+    #[test]
+    fn functions_and_return_work() {
+        let program = r#"
+fn double(num): {
+    let result = num * 2
+    ret result
+}
+let answer = call double(5)
+say(answer)
+"#;
+
+        assert_eq!(run(program).unwrap(), "10\n");
+    }
+
+    #[test]
+    fn local_variable_shadows_global() {
+        let program = r#"
+let a = 20
+fn test(): {
+    let a = 15
+    say(a)
+}
+say(a)
+call test()
+say(a)
+"#;
+
+        assert_eq!(run(program).unwrap(), "20\n15\n20\n");
+    }
+
+    #[test]
+    fn inline_separator_works() {
+        assert_eq!(
+            run(r#"let a = 5 :: let b = 10 :: say(a + b)"#).unwrap(),
+            "15\n"
+        );
+    }
+
+    #[test]
+    fn logical_operators_work() {
+        let program = r#"
+let age = 20
+if age >= 18 and age < 30: {
+    say("OK")
+else:
+    say("No")
+}
+"#;
+
+        assert_eq!(run(program).unwrap(), "OK\n");
+    }
+
+    #[test]
+    fn builtins_work() {
+        let program = r#"
+say(len("Arqon"))
+say(cnt("Hello Arqon", "Arqon"))
+say(round(3.14159, 2))
+"#;
+
+        assert_eq!(run(program).unwrap(), "5\nTrue\n3.14\n");
+    }
+}
