@@ -21,7 +21,7 @@
     .editor { display:flex; width:100%; height:min(58vh, 570px); min-height:280px; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 42px; padding:13px 8px 18px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:13px/1.58 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
     .code-area { position:relative; flex:1; min-width:0; overflow:hidden; }
-    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:13px/1.58 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
+    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:15px/1.62 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
     .code-area pre { pointer-events:none; color:#e7e7e7; scrollbar-width:none; }
     .code-area pre::-webkit-scrollbar { display:none; }
     .code-area textarea { resize:none; outline:none; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#fff; overflow:auto; border-radius:0; }
@@ -29,7 +29,7 @@
     .tok-key { color:#d5b8ff; } .tok-bool { color:#e5c28a; } .tok-string { color:#a8c995; } .tok-number { color:#e8bd83; } .tok-comment { color:#777; font-style:italic; } .tok-fn { color:#8fc9dc; }
     .panel { margin-top:14px; }
     h2 { font-size:14px; margin:0 0 7px; color:#ddd; }
-    #output { margin:0; min-height:92px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:13px/1.5 ui-monospace,monospace; }
+    #output { margin:0; min-height:92px; max-height:220px; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:14px/1.55 ui-monospace,monospace; }
     #output.error { color:#ffaaaa; }
     .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
     @media (max-width:600px) {
@@ -58,43 +58,43 @@
       }
       .editor {
         width:100%;
-        height:52dvh;
-        min-height:270px;
-        max-height:560px;
+        height:64dvh;
+        min-height:360px;
+        max-height:720px;
         border-radius:11px;
       }
       .gutter {
         flex:0 0 32px;
         padding:12px 5px 16px 0;
-        font-size:12px;
-        line-height:1.55;
+        font-size:14px;
+        line-height:1.65;
       }
       .code-area { min-width:0; }
       .code-area pre,.code-area textarea {
         padding:12px 9px 16px;
-        font-size:14px;
-        line-height:1.55;
+        font-size:17px;
+        line-height:1.65;
         -webkit-text-size-adjust:100%;
       }
       .panel { margin-top:10px; }
-      h2 { font-size:13px; }
+      h2 { font-size:15px; }
       #output {
         min-height:64px;
-        max-height:18dvh;
-        padding:10px;
-        font-size:12px;
+        max-height:22dvh;
+        padding:12px;
+        font-size:14px;
       }
       .hint { font-size:10px; }
     }
     @media (max-width:380px) {
       body { padding-left:6px; padding-right:6px; }
-      .gutter { flex-basis:28px; font-size:11px; }
-      .code-area pre,.code-area textarea { padding-left:7px; padding-right:7px; font-size:13px; }
-      button,.file-label { font-size:13px; }
+      .gutter { flex-basis:30px; font-size:12px; }
+      .code-area pre,.code-area textarea { padding-left:8px; padding-right:8px; font-size:16px; }
+      button,.file-label { font-size:14px; }
     }
     @media (max-height:650px) and (max-width:600px) {
-      .editor { height:46dvh; min-height:210px; }
-      #output { max-height:15dvh; }
+      .editor { height:56dvh; min-height:300px; }
+      #output { max-height:18dvh; }
     }
   </style>
 </head>
@@ -119,7 +119,6 @@
   <section class="panel">
     <h2>Вывод программы</h2>
     <pre id="output"></pre>
-    <div class="hint">inp("Текст") откроет окно ввода. Введённое значение вернётся в программу как текст.</div>
   </section>
   <script type="module">
     import init, { run_arqon } from "./pkg/arqon_web.js";
