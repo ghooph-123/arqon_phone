@@ -1584,6 +1584,11 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::Add(name, index, expression, line) => {
+                let index = if let Some(index_expr) = index {
+                    Some(expect_list_index(self.evaluate(index_expr)?, *line)?)
+                } else {
+                    None
+                };
                 let value = self.evaluate(expression)?;
 
                 let list_value = self
@@ -1600,6 +1605,14 @@ impl<'a> Runtime<'a> {
                         ));
                     }
                 };
+
+                if let Some(index_number) = index {
+                    if index_number > items.len() {
+                        return Err(error("Index Error", format!(
+                            "Insertion index {index_number} is out of range. List contains {} elements", items.len()
+                        ), *line));
+                    }
+                }
 
                 if items.len() >= MAX_LIST_ITEMS {
                     return Err(error(
@@ -1619,14 +1632,7 @@ impl<'a> Runtime<'a> {
                     ));
                 }
 
-                if let Some(index_expr) = index {
-                    let index_value = self.evaluate(index_expr)?;
-                    let index_number = expect_list_index(index_value, *line)?;
-                    if index_number > items.len() {
-                        return Err(error("Index Error", format!(
-                            "Insertion index {index_number} is out of range. List contains {} elements", items.len()
-                        ), *line));
-                    }
+                if let Some(index_number) = index {
                     items.insert(index_number, value);
                 } else {
                     items.push(value);
@@ -2441,6 +2447,25 @@ say(mods nm position)"#;
             run("let a = [[1]] :: let b = [[1.0]] :: say(a == b)").unwrap(),
             "True\n"
         );
+    }
+
+    #[test]
+    fn add_evaluates_index_before_value() {
+        let program = r#"
+let order = 0
+fn index(): {
+    ch order = order * 10 + 1
+    ret 0
+}
+fn value(): {
+    ch order = order * 10 + 2
+    ret "X"
+}
+let items = ["A"]
+add items call index() call value()
+say(order)
+"#;
+        assert_eq!(run(program).unwrap(), "12\n");
     }
 
     #[test]
