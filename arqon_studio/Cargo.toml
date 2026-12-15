@@ -12,3 +12,4 @@ arqon_engine = { path = "../arqon_engine" }
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+winres = "0.1"
