@@ -14,6 +14,7 @@ const MAX_UNARY_DEPTH: usize = 128;
 const MAX_POWER_DEPTH: usize = 128;
 const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
 const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
+const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -1124,7 +1125,7 @@ impl<'a> Runtime<'a> {
     fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
         match expr {
             Expr::Value(Value::Text(text)) => {
-                Ok(Value::Text(interpolate(text, self)))
+                Ok(Value::Text(interpolate(text, self)?))
             }
 
             Expr::Value(value) => Ok(value.clone()),
@@ -1185,6 +1186,14 @@ impl<'a> Runtime<'a> {
 
                 let entered = (self.input)(&prompt_text)
                     .map_err(|message| error("Runtime Error", message, *line))?;
+
+                if entered.len() > MAX_TEXT_BYTES {
+                    return Err(error(
+                        "Resource Limit Error",
+                        "Maximum text value size exceeded",
+                        *line,
+                    ));
+                }
 
                 Ok(Value::Text(entered))
             }
@@ -1689,7 +1698,16 @@ fn evaluate_binary(
             (Value::FixedNumber(a, p), Value::FixedNumber(b, q)) => {
                 checked_add(a, b, Some(p.max(q)), line)
             }
-            (Value::Text(a), Value::Text(b)) => Ok(Value::Text(a + &b)),
+            (Value::Text(a), Value::Text(b)) => {
+                if a.len().saturating_add(b.len()) > MAX_TEXT_BYTES {
+                    return Err(error(
+                        "Resource Limit Error",
+                        "Maximum text value size exceeded",
+                        line,
+                    ));
+                }
+                Ok(Value::Text(a + &b))
+            }
             (a, b) => Err(error(
                 "Type Error",
                 format!("Cannot add {} and {}", a.type_name(), b.type_name()),
@@ -1874,7 +1892,22 @@ fn random_value(values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Va
     else { Ok(Value::FixedNumber(result as f64 / scale, precision)) }
 }
 
-fn interpolate(text: &str, runtime: &Runtime<'_>) -> String {
+fn append_interpolated(
+    output: &mut String,
+    value: &str,
+) -> Result<(), ArqonError> {
+    if output.len().saturating_add(value.len()) > MAX_TEXT_BYTES {
+        return Err(error(
+            "Resource Limit Error",
+            "Maximum interpolated text size exceeded",
+            1,
+        ));
+    }
+    output.push_str(value);
+    Ok(())
+}
+
+fn interpolate(text: &str, runtime: &Runtime<'_>) -> Result<String, ArqonError> {
     let mut result = String::new();
     let mut chars = text.chars().peekable();
 
@@ -1893,22 +1926,23 @@ fn interpolate(text: &str, runtime: &Runtime<'_>) -> String {
 
             if closed {
                 if let Some(value) = runtime.get(&name) {
-                    result.push_str(&value.display());
+                    append_interpolated(&mut result, &value.display())?;
                 } else {
-                    result.push('{');
-                    result.push_str(&name);
-                    result.push('}');
+                    append_interpolated(&mut result, "{")?;
+                    append_interpolated(&mut result, &name)?;
+                    append_interpolated(&mut result, "}")?;
                 }
             } else {
-                result.push('{');
-                result.push_str(&name);
+                append_interpolated(&mut result, "{")?;
+                append_interpolated(&mut result, &name)?;
             }
         } else {
-            result.push(character);
+            let mut buffer = [0; 4];
+            append_interpolated(&mut result, character.encode_utf8(&mut buffer))?;
         }
     }
 
-    result
+    Ok(result)
 }
 
 pub fn run(source: &str) -> Result<String, String> {
@@ -2269,6 +2303,35 @@ say(mods nm position)"#;
     fn nested_loops_obey_global_iteration_budget() {
         let source = "lp 1001: { lp 1001: {} }";
         assert!(run(source).unwrap_err().contains("Maximum total loop iteration"));
+    }
+
+    #[test]
+    fn text_concatenation_obeys_size_limit() {
+        let source = r#"
+let text = "x"
+let counter = 0
+while counter < 25: {
+    ch text = text + text
+    ch counter = counter + 1
+}
+say(text)
+"#;
+        assert!(run(source).unwrap_err().contains("Maximum text value size"));
+    }
+
+    #[test]
+    fn oversized_input_text_returns_error() {
+        let result = run_with_input("say(inp())", |_| Ok("x".repeat(MAX_TEXT_BYTES + 1)));
+        assert!(result.unwrap_err().message.contains("Maximum text value size"));
+    }
+
+    #[test]
+    fn interpolation_expansion_obeys_size_limit() {
+        let result = run_with_input(
+            "let text = inp() :: say(\"{text}{text}\")",
+            |_| Ok("x".repeat(MAX_TEXT_BYTES)),
+        );
+        assert!(result.unwrap_err().message.contains("Maximum interpolated text size"));
     }
 
     #[test]
