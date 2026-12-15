@@ -2600,13 +2600,13 @@ call consume(text, text)
     fn logical_operators_short_circuit() {
         assert_eq!(
             run("say(False and missing) :: say(True or missing)").unwrap(),
-            "False\\nTrue\\n"
+            "False\nTrue\n"
         );
     }
 
     #[test]
     fn runtime_errors_report_the_source_line() {
-        let error = run_with_input("let value = 1\\nsay(missing)", |_| Ok(String::new()))
+        let error = run_with_input("let value = 1\nsay(missing)", |_| Ok(String::new()))
             .unwrap_err();
         assert_eq!(error.line, 2);
     }
@@ -2614,7 +2614,7 @@ call consume(text, text)
     #[test]
     fn randomized_source_corpus_never_panics() {
         let alphabet = [
-            'a', 'Z', '0', '9', '_', ' ', '\\n', '\\r', '\\t', '"', '\\\\', '/',
+            'a', 'Z', '0', '9', '_', ' ', '\n', '\r', '\t', '"', '\\', '/',
             '+', '-', '*', '%', '=', '!', '<', '>', '(', ')', '[', ']', '{', '}',
             ',', ';', ':', '.', 'и', '🙂',
         ];
