@@ -7,6 +7,14 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 static RANDOM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
+const MAX_SOURCE_BYTES: usize = 1_000_000;
+const MAX_TOKEN_COUNT: usize = 200_000;
+const MAX_DELIMITER_DEPTH: usize = 128;
+const MAX_UNARY_DEPTH: usize = 128;
+const MAX_POWER_DEPTH: usize = 128;
+const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
+const MAX_OUTPUT_BYTES: usize = 32 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
@@ -403,11 +411,18 @@ enum Stmt {
 struct Parser {
     tokens: Vec<Token>,
     pos: usize,
+    unary_depth: usize,
+    power_depth: usize,
 }
 
 impl Parser {
     fn new(tokens: Vec<Token>) -> Self {
-        Self { tokens, pos: 0 }
+        Self {
+            tokens,
+            pos: 0,
+            unary_depth: 0,
+            power_depth: 0,
+        }
     }
 
     fn current(&self) -> &Token {
@@ -820,9 +835,22 @@ impl Parser {
     fn power(&mut self) -> Result<Expr, ArqonError> {
         let expr = self.primary()?;
 
-        if self.take(&TokenKind::Power) {
+        if self.check(&TokenKind::Power) {
+            if self.power_depth >= MAX_POWER_DEPTH {
+                return Err(error(
+                    "Syntax Error",
+                    "Maximum exponentiation nesting depth exceeded",
+                    self.current().line,
+                ));
+            }
+
+            self.advance();
             let line = self.tokens[self.pos - 1].line;
-            let right = self.unary()?;
+            self.power_depth += 1;
+            let right = self.unary();
+            self.power_depth -= 1;
+            let right = right?;
+
             Ok(Expr::Binary(
                 Box::new(expr),
                 "**".into(),
@@ -835,14 +863,28 @@ impl Parser {
     }
 
     fn unary(&mut self) -> Result<Expr, ArqonError> {
-        if self.check(&TokenKind::Minus) {
-            let line = self.advance().line;
-            return Ok(Expr::Unary("-".into(), Box::new(self.unary()?), line));
-        }
+        let operator = if self.check(&TokenKind::Minus) {
+            Some("-")
+        } else if matches!(&self.current().kind, TokenKind::Identifier(n) if n == "not") {
+            Some("not")
+        } else {
+            None
+        };
 
-        if matches!(&self.current().kind, TokenKind::Identifier(n) if n == "not") {
+        if let Some(operator) = operator {
+            if self.unary_depth >= MAX_UNARY_DEPTH {
+                return Err(error(
+                    "Syntax Error",
+                    "Maximum unary operator nesting depth exceeded",
+                    self.current().line,
+                ));
+            }
+
             let line = self.advance().line;
-            return Ok(Expr::Unary("not".into(), Box::new(self.unary()?), line));
+            self.unary_depth += 1;
+            let expression = self.unary();
+            self.unary_depth -= 1;
+            return Ok(Expr::Unary(operator.into(), Box::new(expression?), line));
         }
 
         self.power()
@@ -985,9 +1027,22 @@ struct Runtime<'a> {
     input: &'a mut dyn FnMut(&str) -> Result<String, String>,
     call_depth: usize,
     loop_depth: usize,
+    total_loop_iterations: usize,
 }
 
 impl<'a> Runtime<'a> {
+    fn consume_loop_iteration(&mut self, line: usize) -> Result<(), ArqonError> {
+        self.total_loop_iterations += 1;
+        if self.total_loop_iterations > MAX_TOTAL_LOOP_ITERATIONS {
+            return Err(error(
+                "Runtime Error",
+                "Maximum total loop iteration limit exceeded",
+                line,
+            ));
+        }
+        Ok(())
+    }
+
     fn new(input: &'a mut dyn FnMut(&str) -> Result<String, String>) -> Self {
         Self {
             globals: HashMap::new(),
@@ -997,6 +1052,7 @@ impl<'a> Runtime<'a> {
             input,
             call_depth: 0,
             loop_depth: 0,
+            total_loop_iterations: 0,
         }
     }
 
@@ -1388,7 +1444,17 @@ impl<'a> Runtime<'a> {
                     parts.push(self.evaluate(expression)?.display());
                 }
 
-                self.output.push_str(&parts.join(""));
+                let line_output = parts.join("");
+                if self.output.len().saturating_add(line_output.len()).saturating_add(1)
+                    > MAX_OUTPUT_BYTES
+                {
+                    return Err(error(
+                        "Runtime Error",
+                        "Maximum program output size exceeded",
+                        1,
+                    ));
+                }
+                self.output.push_str(&line_output);
                 self.output.push('\n');
             }
 
@@ -1481,6 +1547,7 @@ impl<'a> Runtime<'a> {
                         break;
                     }
 
+                    self.consume_loop_iteration(*line)?;
                     iterations += 1;
                     if iterations > 1_000_000 {
                         return Err(error(
@@ -1520,6 +1587,7 @@ impl<'a> Runtime<'a> {
                 }
 
                 for _ in 0..(number as usize) {
+                    self.consume_loop_iteration(*line)?;
                     self.loop_depth += 1;
                     let body_result = self.execute_block(body);
                     self.loop_depth -= 1;
@@ -1593,6 +1661,20 @@ fn checked_add(
     })
 }
 
+fn list_values_equal(left: &[Value], right: &[Value]) -> bool {
+    left.len() == right.len()
+        && left.iter().zip(right).all(|(a, b)| match (a, b) {
+            (Value::Number(x), Value::Number(y))
+            | (Value::FixedNumber(x, _), Value::Number(y))
+            | (Value::Number(x), Value::FixedNumber(y, _))
+            | (Value::FixedNumber(x, _), Value::FixedNumber(y, _)) => x == y,
+            (Value::Text(x), Value::Text(y)) => x == y,
+            (Value::Bool(x), Value::Bool(y)) => x == y,
+            (Value::List(x), Value::List(y)) => list_values_equal(x, y),
+            _ => false,
+        })
+}
+
 fn evaluate_binary(
     left: Value,
     right: Value,
@@ -1656,7 +1738,7 @@ fn evaluate_binary(
                 | (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => a == b,
                 (Value::Text(a), Value::Text(b)) => a == b,
                 (Value::Bool(a), Value::Bool(b)) => a == b,
-                (Value::List(a), Value::List(b)) => a == b,
+                (Value::List(a), Value::List(b)) => list_values_equal(a, b),
                 _ => {
                     return Err(error(
                         "Type Error",
@@ -1840,7 +1922,43 @@ pub fn run_with_input<F>(source: &str, mut input: F) -> Result<String, ArqonErro
 where
     F: FnMut(&str) -> Result<String, String>,
 {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(error(
+            "Resource Limit Error",
+            "Program source exceeds the maximum supported size",
+            1,
+        ));
+    }
+
     let tokens = tokenize(source)?;
+    if tokens.len() > MAX_TOKEN_COUNT {
+        return Err(error(
+            "Resource Limit Error",
+            "Program contains too many tokens",
+            1,
+        ));
+    }
+
+    let mut delimiter_depth = 0usize;
+    for token in &tokens {
+        match token.kind {
+            TokenKind::LeftParen | TokenKind::LeftBracket | TokenKind::LeftBrace => {
+                delimiter_depth += 1;
+                if delimiter_depth > MAX_DELIMITER_DEPTH {
+                    return Err(error(
+                        "Syntax Error",
+                        "Maximum nesting depth exceeded",
+                        token.line,
+                    ));
+                }
+            }
+            TokenKind::RightParen | TokenKind::RightBracket | TokenKind::RightBrace => {
+                delimiter_depth = delimiter_depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+
     let mut parser = Parser::new(tokens);
     let statements = parser.parse_program()?;
 
@@ -2108,6 +2226,68 @@ say(mods nm position)"#;
         });
         assert!(result.is_ok());
         assert!(result.unwrap().is_err());
+    }
+
+    #[test]
+    fn numeric_values_inside_lists_compare_by_value() {
+        assert_eq!(run("let a = [1] :: let b = [1.0] :: say(a == b)").unwrap(), "True\n");
+    }
+
+    #[test]
+    fn nested_list_numeric_values_compare_by_value() {
+        assert_eq!(
+            run("let a = [[1]] :: let b = [[1.0]] :: say(a == b)").unwrap(),
+            "True\n"
+        );
+    }
+
+    #[test]
+    fn excessive_delimiter_nesting_returns_error() {
+        let source = format!("say({}1{})", "(".repeat(200), ")".repeat(200));
+        assert!(run(&source).unwrap_err().contains("Maximum nesting depth"));
+    }
+
+    #[test]
+    fn excessive_unary_nesting_returns_error() {
+        let source = format!("say({}1)", "-".repeat(200));
+        assert!(run(&source).unwrap_err().contains("Maximum unary operator"));
+    }
+
+    #[test]
+    fn excessive_power_nesting_returns_error() {
+        let source = format!("say({}1)", "1 ** ".repeat(200));
+        assert!(run(&source).unwrap_err().contains("Maximum exponentiation"));
+    }
+
+    #[test]
+    fn oversized_source_returns_error() {
+        let source = " ".repeat(MAX_SOURCE_BYTES + 1);
+        assert!(run(&source).unwrap_err().contains("Resource Limit Error"));
+    }
+
+    #[test]
+    fn nested_loops_obey_global_iteration_budget() {
+        let source = "lp 1001: { lp 1001: {} }";
+        assert!(run(source).unwrap_err().contains("Maximum total loop iteration"));
+    }
+
+    #[test]
+    fn oversized_output_returns_error() {
+        let source = format!("say(\"{}\")", "x".repeat(MAX_OUTPUT_BYTES));
+        assert!(run(&source).unwrap_err().contains("Maximum program output size"));
+    }
+
+    #[test]
+    fn recursive_function_depth_returns_error() {
+        let source = r#"
+fn recurse(n): {
+    ret call recurse(n + 1)
+}
+say(call recurse(0))
+"#;
+        let result = std::panic::catch_unwind(|| run(source));
+        assert!(result.is_ok());
+        assert!(result.unwrap().unwrap_err().contains("Maximum function call depth"));
     }
 
     #[test]
