@@ -258,10 +258,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 .parse::<f64>()
                 .map_err(|_| error("Syntax Error", "Invalid number", line))?;
 
-            tokens.push(Token {
-                kind: TokenKind::Number(number, precision),
-                line,
-            });
+            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
             continue;
         }
 
