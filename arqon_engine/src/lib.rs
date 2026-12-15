@@ -182,22 +182,18 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 continue;
             }
 
-            let mut digits_end = pos;
             let mut precision = 0;
 
             if pos < chars.len() && chars[pos] == '.' {
-                digits_end = pos + 1;
                 pos += 1;
 
                 while pos < chars.len() && chars[pos].is_ascii_digit() {
                     precision += 1;
                     pos += 1;
                 }
-
-                digits_end = pos;
             }
 
-            let raw: String = chars[start..digits_end].iter().collect();
+            let raw: String = chars[start..pos].iter().collect();
             let number = raw
                 .parse::<f64>()
                 .map_err(|_| error("Syntax Error", "Invalid number", line))?;
@@ -393,7 +389,7 @@ enum Stmt {
     Let(String, Expr, usize),
     Change(String, Expr, usize),
     ChangeList(String, Expr, Expr, usize),
-    Say(Vec<Expr>, usize),
+    Say(Vec<Expr>),
     Add(String, Option<Expr>, Expr, usize),
     Function(String, Vec<String>, Vec<Stmt>, usize),
     Call(String, Vec<Expr>, usize),
@@ -556,7 +552,7 @@ impl Parser {
                 }
 
                 self.expect(&TokenKind::RightParen, "Expected ')' after say arguments")?;
-                Ok(Stmt::Say(args, line))
+                Ok(Stmt::Say(args))
             }
 
             TokenKind::Identifier(name) if name == "fn" => {
@@ -1271,10 +1267,11 @@ impl<'a> Runtime<'a> {
                         }
 
                         let factor = 10_f64.powi(digits as i32);
-                        Ok(Value::FixedNumber(
-                            (number * factor).round() / factor,
-                            digits as usize,
-                        ))
+                        let rounded = (number * factor).round() / factor;
+                        if !rounded.is_finite() {
+                            return Err(error("Overflow Error", "round result is not finite", *line));
+                        }
+                        Ok(Value::FixedNumber(rounded, digits as usize))
                     }
 
                     "random" => random_value(values, *line, false),
@@ -1384,7 +1381,7 @@ impl<'a> Runtime<'a> {
                 self.change(name, Value::List(items), *line)?;
             }
 
-            Stmt::Say(expressions, _) => {
+            Stmt::Say(expressions) => {
                 let mut parts = Vec::new();
 
                 for expression in expressions {
@@ -1579,6 +1576,23 @@ fn expect_list_index(value: Value, line: usize) -> Result<usize, ArqonError> {
     }
 }
 
+fn checked_add(
+    left: f64,
+    right: f64,
+    precision: Option<usize>,
+    line: usize,
+) -> Result<Value, ArqonError> {
+    let result = left + right;
+    if !result.is_finite() {
+        return Err(error("Overflow Error", "Numeric result is not finite", line));
+    }
+
+    Ok(match precision {
+        Some(digits) => Value::FixedNumber(result, digits),
+        None => Value::Number(result),
+    })
+}
+
 fn evaluate_binary(
     left: Value,
     right: Value,
@@ -1587,11 +1601,11 @@ fn evaluate_binary(
 ) -> Result<Value, ArqonError> {
     match operator {
         "+" => match (left, right) {
-            (Value::Number(a), Value::Number(b)) => Ok(Value::Number(a + b)),
+            (Value::Number(a), Value::Number(b)) => checked_add(a, b, None, line),
             (Value::FixedNumber(a, p), Value::Number(b))
-            | (Value::Number(a), Value::FixedNumber(b, p)) => Ok(Value::FixedNumber(a + b, p)),
+            | (Value::Number(a), Value::FixedNumber(b, p)) => checked_add(a, b, Some(p), line),
             (Value::FixedNumber(a, p), Value::FixedNumber(b, q)) => {
-                Ok(Value::FixedNumber(a + b, p.max(q)))
+                checked_add(a, b, Some(p.max(q)), line)
             }
             (Value::Text(a), Value::Text(b)) => Ok(Value::Text(a + &b)),
             (a, b) => Err(error(
@@ -1739,13 +1753,41 @@ fn random_value(values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Va
         _ => 0,
     }.min(10);
     let scale = 10_f64.powi(precision as i32);
-    let low = (min * scale).ceil() as i64;
-    let high = (max * scale).floor() as i64;
-    if low > high {
+    let scaled_min = min * scale;
+    let scaled_max = max * scale;
+    let i64_min = i64::MIN as f64;
+    let i64_max_exclusive = -(i64::MIN as f64);
+
+    if !scaled_min.is_finite()
+        || !scaled_max.is_finite()
+        || scaled_min < i64_min
+        || scaled_min >= i64_max_exclusive
+        || scaled_max < i64_min
+        || scaled_max >= i64_max_exclusive
+    {
+        return Err(error("Value Error", "Random range exceeds the supported numeric range", line));
+    }
+
+    let low_float = scaled_min.ceil();
+    let high_float = scaled_max.floor();
+
+    if low_float > high_float {
         return Err(error("Value Error", "No values fit the requested random precision", line));
     }
-    let range = (high - low + 1) as u64;
-    let result = low + (state % range) as i64;
+
+    if low_float < i64_min
+        || low_float >= i64_max_exclusive
+        || high_float < i64_min
+        || high_float >= i64_max_exclusive
+    {
+        return Err(error("Value Error", "Random range exceeds the supported numeric range", line));
+    }
+
+    let low = low_float as i64;
+    let high = high_float as i64;
+    let range = (high as i128 - low as i128 + 1) as u128;
+    let offset = (state as u128) % range;
+    let result = (low as i128 + offset as i128) as i64;
     if precision == 0 { Ok(Value::Number(result as f64)) }
     else { Ok(Value::FixedNumber(result as f64 / scale, precision)) }
 }
@@ -1785,12 +1827,6 @@ fn interpolate(text: &str, runtime: &Runtime<'_>) -> String {
     }
 
     result
-}
-
-fn prepare_strings(statements: &mut [Stmt], runtime: &Runtime<'_>) {
-    // Строковая интерполяция выполняется во время вычисления выражения.
-    // Эта функция оставлена для единой точки расширения.
-    let _ = (statements, runtime);
 }
 
 pub fn run(source: &str) -> Result<String, String> {
@@ -2036,5 +2072,61 @@ say(mods nm position)"#;
     #[test]
     fn random_rejects_mixed_separators() {
         assert!(run("say(random(1, 2; 3))").is_err());
+    }
+
+    #[test]
+    fn addition_overflow_returns_error() {
+        let result = run("say(10 ** 308 + 10 ** 308)");
+        assert!(result.unwrap_err().contains("Overflow Error"));
+    }
+
+    #[test]
+    fn fixed_number_addition_overflow_returns_error() {
+        let result = run("say(10 ** 308 + 0.0)");
+        assert!(result.unwrap_err().contains("Overflow Error"));
+    }
+
+    #[test]
+    fn round_overflow_returns_error() {
+        let result = run("say(round(10 ** 308, 15))");
+        assert!(result.unwrap_err().contains("Overflow Error"));
+    }
+
+    #[test]
+    fn random_rejects_unrepresentable_range_without_panicking() {
+        let result = std::panic::catch_unwind(|| {
+            run("say(random(-9223372036854775808, 9223372036854775807))")
+        });
+        assert!(result.is_ok());
+        assert!(result.unwrap().is_err());
+    }
+
+    #[test]
+    fn random_rejects_scaled_overflow_without_panicking() {
+        let result = std::panic::catch_unwind(|| {
+            run("say(random(10 ** 308, 10 ** 308))")
+        });
+        assert!(result.is_ok());
+        assert!(result.unwrap().is_err());
+    }
+
+    #[test]
+    fn invalid_programs_never_panic_for_token_triples() {
+        let tokens = [
+            "let", "say", "if", "fn", "call", "ret", "break", "add", "ch",
+            "[", "]", "(", ")", "{", "}", ":", "::", ",", ";", "+",
+            "-", "*", "/", "%", "**", "==", "!=", ">", "<", "and",
+            "or", "not", "True", "False", "0", "1.2", "\\"x\\"", "_bad", "bad_",
+        ];
+
+        for first in tokens {
+            for second in tokens {
+                for third in tokens {
+                    let source = format!("{first} {second} {third}");
+                    let result = std::panic::catch_unwind(|| run(&source));
+                    assert!(result.is_ok(), "Engine panicked on: {source}");
+                }
+            }
+        }
     }
 }
