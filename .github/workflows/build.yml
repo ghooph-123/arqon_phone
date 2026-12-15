@@ -53,9 +53,8 @@ jobs:
 
       - name: Build WebAssembly
         run: |
-          wasm-pack build "${{ steps.locate.outputs.web_dir }}" \
-            --manifest-path "${{ steps.locate.outputs.manifest }}" \
-            --target web --out-dir pkg
+          cd "${{ steps.locate.outputs.web_dir }}"
+          wasm-pack build --target web --out-dir pkg -- --target wasm32-unknown-unknown
 
       - name: Prepare website
         run: |
