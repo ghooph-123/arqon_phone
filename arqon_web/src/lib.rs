@@ -28,7 +28,7 @@ pub fn run_arqon_step(
 
     let done = outcome.prompt.is_none();
     let prompt = outcome.prompt
-        .map(JsValue::from_str)
+        .map(|value| JsValue::from_str(&value))
         .unwrap_or(JsValue::NULL);
 
     let result = Object::new();
