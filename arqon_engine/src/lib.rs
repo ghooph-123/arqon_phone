@@ -2248,7 +2248,7 @@ const MAX_REPLAY_INPUTS: usize = 64;
 /// entered inputs; a fixed random seed keeps random() results stable.
 pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<ReplayOutcome, ArqonError> {
     if inputs.len() > MAX_REPLAY_INPUTS {
-        return Err(error("Resource Limit Error", "Browser execution supports at most 16 input prompts per run", 1));
+        return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
     }
 
     let mut input_index = 0usize;
