@@ -1,0 +1,204 @@
+use eframe::egui;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::Duration;
+
+enum WorkerMessage {
+    InputRequested {
+        prompt: String,
+        reply: Sender<String>,
+    },
+
+    Finished(Result<String, String>),
+}
+
+struct ArqonStudio {
+    source: String,
+    output: String,
+    input_text: String,
+
+    waiting_for_input: Option<Sender<String>>,
+    messages: Option<Receiver<WorkerMessage>>,
+
+    running: bool,
+}
+
+impl Default for ArqonStudio {
+    fn default() -> Self {
+        Self {
+            source: String::new(),
+            output: String::new(),
+            input_text: String::new(),
+            waiting_for_input: None,
+            messages: None,
+            running: false,
+        }
+    }
+}
+
+impl ArqonStudio {
+    fn start(&mut self) {
+        if self.running {
+            return;
+        }
+
+        self.output.clear();
+        self.input_text.clear();
+        self.waiting_for_input = None;
+
+        let source = self.source.clone();
+
+        let (message_sender, message_receiver) = mpsc::channel::<WorkerMessage>();
+
+        self.messages = Some(message_receiver);
+        self.running = true;
+
+        thread::spawn(move || {
+            let sender_for_input = message_sender.clone();
+
+            let result = arqon_engine::run_with_input(&source, move |prompt| {
+                let (reply_sender, reply_receiver) = mpsc::channel::<String>();
+
+                sender_for_input
+                    .send(WorkerMessage::InputRequested {
+                        prompt: prompt.to_string(),
+                        reply: reply_sender,
+                    })
+                    .map_err(|_| "Studio was closed".to_string())?;
+
+                reply_receiver
+                    .recv()
+                    .map_err(|_| "Input channel was closed".to_string())
+            })
+            .map_err(|error| error.to_string());
+
+            let _ = message_sender.send(WorkerMessage::Finished(result));
+        });
+    }
+
+    fn process_messages(&mut self) {
+        let Some(receiver) = &self.messages else {
+            return;
+        };
+
+        while let Ok(message) = receiver.try_recv() {
+            match message {
+                WorkerMessage::InputRequested { prompt, reply } => {
+                    self.output.push_str(&prompt);
+                    self.waiting_for_input = Some(reply);
+                    self.input_text.clear();
+                }
+
+                WorkerMessage::Finished(result) => {
+                    match result {
+                        Ok(text) => {
+                            self.output.push_str(&text);
+                        }
+
+                        Err(error) => {
+                            self.output.push_str(&format!("{error}\n"));
+                        }
+                    }
+
+                    self.running = false;
+                    self.waiting_for_input = None;
+                }
+            }
+        }
+    }
+
+    fn submit_input(&mut self) {
+        if let Some(reply) = self.waiting_for_input.take() {
+            let value = std::mem::take(&mut self.input_text);
+
+            let _ = reply.send(value);
+
+            self.output.push('\n');
+        }
+    }
+}
+
+impl eframe::App for ArqonStudio {
+    fn update(&mut self, context: &egui::Context, _frame: &mut eframe::Frame) {
+        self.process_messages();
+
+        egui::TopBottomPanel::top("toolbar").show(context, |ui| {
+            ui.horizontal(|ui| {
+                ui.heading("Arqon Studio");
+
+                ui.separator();
+
+                if ui
+                    .add_enabled(!self.running, egui::Button::new("▶ Запустить"))
+                    .clicked()
+                {
+                    self.start();
+                }
+
+                if ui.button("Очистить консоль").clicked() {
+                    self.output.clear();
+                }
+            });
+        });
+
+        egui::CentralPanel::default().show(context, |ui| {
+            ui.columns(2, |columns| {
+                columns[0].heading("Код");
+
+                columns[0].add(
+                    egui::TextEdit::multiline(&mut self.source)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(28)
+                        .font(egui::TextStyle::Monospace)
+                        .hint_text("Напиши здесь программу на Arqon..."),
+                );
+
+                columns[1].heading("Консоль");
+
+                columns[1].add(
+                    egui::TextEdit::multiline(&mut self.output)
+                        .desired_width(f32::INFINITY)
+                        .desired_rows(24)
+                        .font(egui::TextStyle::Monospace)
+                        .interactive(false),
+                );
+
+                if self.waiting_for_input.is_some() {
+                    columns[1].separator();
+
+                    columns[1].label("Ожидание ввода:");
+
+                    let response = columns[1].text_edit_singleline(&mut self.input_text);
+
+                    let enter_pressed = response.has_focus()
+                        && columns[1].input(|input| input.key_pressed(egui::Key::Enter));
+
+                    let button_pressed = columns[1].button("Enter").clicked();
+
+                    if enter_pressed || button_pressed {
+                        self.submit_input();
+                    }
+                }
+            });
+        });
+
+        if self.running {
+            context.request_repaint_after(Duration::from_millis(30));
+        }
+    }
+}
+
+fn main() -> eframe::Result<()> {
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_inner_size([1000.0, 680.0])
+            .with_min_inner_size([760.0, 500.0]),
+        ..Default::default()
+    };
+
+    eframe::run_native(
+        "Arqon Studio",
+        options,
+        Box::new(|_creation_context| Ok(Box::new(ArqonStudio::default()))),
+    )
+}
