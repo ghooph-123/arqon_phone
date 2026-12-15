@@ -32,6 +32,14 @@ jobs:
           unzip -q Arqon_Phone_Starter.zip -d extracted
           find extracted -maxdepth 4 -type f | sort
 
+      - name: Upload source for editor work
+        uses: actions/upload-artifact@v4
+        with:
+          name: arqon-source
+          path: extracted/
+          if-no-files-found: error
+          retention-days: 2
+
       - name: Locate browser project
         id: locate
         run: |
