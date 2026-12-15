@@ -1,0 +1,86 @@
+
+name: Build Arqon for browser
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Arqon_Phone_Starter.zip'
+      - '.github/workflows/build.yml'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Check archive
+        run: test -f Arqon_Phone_Starter.zip
+
+      - name: Extract archive
+        run: |
+          mkdir extracted
+          unzip -q Arqon_Phone_Starter.zip -d extracted
+          find extracted -maxdepth 4 -type f | sort
+
+      - name: Locate browser project
+        id: locate
+        run: |
+          WEB_DIR="$(find extracted -type d -name web -print -quit)"
+          test -n "$WEB_DIR"
+          MANIFEST="$(find "$WEB_DIR" -maxdepth 2 -name Cargo.toml -print -quit)"
+          test -n "$MANIFEST"
+          echo "web_dir=$WEB_DIR" >> "$GITHUB_OUTPUT"
+          echo "manifest=$MANIFEST" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack --locked
+
+      - name: Build WebAssembly
+        run: |
+          wasm-pack build "${{ steps.locate.outputs.web_dir }}" \
+            --manifest-path "${{ steps.locate.outputs.manifest }}" \
+            --target web --out-dir pkg
+
+      - name: Prepare website
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          mkdir -p site
+          cp -a "$WEB_DIR"/. site/
+          mkdir -p site/pkg
+          cp -a "$WEB_DIR/pkg"/. site/pkg/
+          test -f site/index.html
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
