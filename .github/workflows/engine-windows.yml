@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - 'arqon_engine/src/lib.rs'
+      - 'arqon_engine/Cargo.toml'
+      - 'arqon_studio/**'
       - 'Arqon_Phone_Starter.zip'
       - '.github/workflows/engine-windows.yml'
 
@@ -53,6 +55,22 @@ jobs:
         shell: pwsh
         run: |
           cargo check --manifest-path "$env:ENGINE_MANIFEST"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Test canonical repository Engine crate
+        shell: pwsh
+        run: |
+          cargo test --manifest-path "arqon_engine/Cargo.toml"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Check Arqon Studio integration
+        shell: pwsh
+        run: |
+          cargo check --manifest-path "arqon_studio/Cargo.toml"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
