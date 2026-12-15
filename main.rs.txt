@@ -264,7 +264,7 @@ impl eframe::App for ArqonStudio {
                         .inner_margin(egui::Margin::same(10))
                         .show(ui, |ui| {
                             let mut layouter = |ui: &egui::Ui, text: &str, wrap_width: f32| {
-                                let mut job = highlighted_job(text.as_str());
+                                let mut job = highlighted_job(text);
                                 job.wrap.max_width = wrap_width;
                                 ui.fonts(|fonts| fonts.layout_job(job))
                             };
