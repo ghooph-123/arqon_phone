@@ -2445,7 +2445,7 @@ say(mods nm position)"#;
 
     #[test]
     fn list_equality_rejects_incompatible_element_types() {
-        let result = run("let a = [1] :: let b = [\\"1\\"] :: say(a == b)");
+        let result = run(r#"let a = [1] :: let b = ["1"] :: say(a == b)"#);
         assert!(result.unwrap_err().contains("Type Error"));
     }
 
@@ -2459,7 +2459,7 @@ say(mods nm position)"#;
     fn lists_with_different_lengths_are_not_equal() {
         assert_eq!(
             run("let a = [1, 2] :: let b = [1] :: say(a == b)").unwrap(),
-            "False\\n"
+            "False\n"
         );
     }
 
