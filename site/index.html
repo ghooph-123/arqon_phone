@@ -225,6 +225,7 @@
         const state = wasmStep(program, inputs, seed);
         output.textContent = state.output;
         if (state.done) {
+          if (!state.output) output.textContent = "Программа выполнена без вывода.";
           return state.output || "Программа выполнена без вывода.";
         }
         inputs.push(await requestBrowserInput(state.prompt));
