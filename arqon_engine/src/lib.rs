@@ -13,7 +13,7 @@ const MAX_DELIMITER_DEPTH: usize = 128;
 const MAX_UNARY_DEPTH: usize = 128;
 const MAX_POWER_DEPTH: usize = 128;
 const MAX_TOTAL_LOOP_ITERATIONS: usize = 1_000_000;
-const MAX_OUTPUT_BYTES: usize = 256 * 1024;
+const MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -2273,8 +2273,15 @@ say(mods nm position)"#;
 
     #[test]
     fn oversized_output_returns_error() {
-        let source = format!("say(\"{}\")", "x".repeat(MAX_OUTPUT_BYTES));
+        let text = "x".repeat(200);
+        let source = format!("let text = \"{text}\" :: lp 100000: {{ say(text) }}");
         assert!(run(&source).unwrap_err().contains("Maximum program output size"));
+    }
+
+    #[test]
+    fn excessive_token_count_returns_error() {
+        let source = "say(0)::".repeat(MAX_TOKEN_COUNT / 5 + 1);
+        assert!(run(&source).unwrap_err().contains("too many tokens"));
     }
 
     #[test]
