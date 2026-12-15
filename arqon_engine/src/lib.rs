@@ -1810,18 +1810,39 @@ fn checked_add(
     })
 }
 
-fn list_values_equal(left: &[Value], right: &[Value]) -> bool {
-    left.len() == right.len()
-        && left.iter().zip(right).all(|(a, b)| match (a, b) {
+fn list_values_equal(
+    left: &[Value],
+    right: &[Value],
+    line: usize,
+) -> Result<bool, ArqonError> {
+    if left.len() != right.len() {
+        return Ok(false);
+    }
+
+    for (a, b) in left.iter().zip(right) {
+        let equal = match (a, b) {
             (Value::Number(x), Value::Number(y))
             | (Value::FixedNumber(x, _), Value::Number(y))
             | (Value::Number(x), Value::FixedNumber(y, _))
             | (Value::FixedNumber(x, _), Value::FixedNumber(y, _)) => x == y,
             (Value::Text(x), Value::Text(y)) => x == y,
             (Value::Bool(x), Value::Bool(y)) => x == y,
-            (Value::List(x), Value::List(y)) => list_values_equal(x, y),
-            _ => false,
-        })
+            (Value::List(x), Value::List(y)) => list_values_equal(x, y, line)?,
+            _ => {
+                return Err(error(
+                    "Type Error",
+                    format!("Cannot compare {} and {}", a.type_name(), b.type_name()),
+                    line,
+                ));
+            }
+        };
+
+        if !equal {
+            return Ok(false);
+        }
+    }
+
+    Ok(true)
 }
 
 fn evaluate_binary(
@@ -1896,7 +1917,7 @@ fn evaluate_binary(
                 | (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => a == b,
                 (Value::Text(a), Value::Text(b)) => a == b,
                 (Value::Bool(a), Value::Bool(b)) => a == b,
-                (Value::List(a), Value::List(b)) => list_values_equal(a, b),
+                (Value::List(a), Value::List(b)) => list_values_equal(a, b, line)?,
                 _ => {
                     return Err(error(
                         "Type Error",
@@ -2419,6 +2440,26 @@ say(mods nm position)"#;
         assert_eq!(
             run("let a = [[1]] :: let b = [[1.0]] :: say(a == b)").unwrap(),
             "True\n"
+        );
+    }
+
+    #[test]
+    fn list_equality_rejects_incompatible_element_types() {
+        let result = run("let a = [1] :: let b = [\\"1\\"] :: say(a == b)");
+        assert!(result.unwrap_err().contains("Type Error"));
+    }
+
+    #[test]
+    fn nested_list_equality_rejects_incompatible_element_types() {
+        let result = run("let a = [[True]] :: let b = [[1]] :: say(a == b)");
+        assert!(result.unwrap_err().contains("Type Error"));
+    }
+
+    #[test]
+    fn lists_with_different_lengths_are_not_equal() {
+        assert_eq!(
+            run("let a = [1, 2] :: let b = [1] :: say(a == b)").unwrap(),
+            "False\\n"
         );
     }
 
