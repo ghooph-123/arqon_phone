@@ -33,6 +33,142 @@ jobs:
           unzip -q Arqon_Phone_Starter.zip -d extracted
           find extracted -maxdepth 4 -type f | sort
 
+      - name: Test full user program against Rust Engine
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
+          LIB="$ENGINE_DIR/src/lib.rs"
+          cat >> "$LIB" <<'RS'
+
+          #[cfg(test)]
+          mod user_supplied_regression {
+              use super::*;
+
+              #[test]
+              fn complete_user_program_does_not_trap() {
+                  let program = r###"
+          // 1. Переменные
+          let name = "Макар"
+          let age = 15
+          let active = True
+
+          say("Имя: {name}")
+          say("Возраст: ", age)
+          say("Активен: ", active)
+
+          // 2. Изменение переменных
+          ch age = 16
+          ch active = False
+          say("Новый возраст: ", age)
+          say("Активен: ", active)
+
+          // 3. Математика
+          say(5 + 3)
+          say(10 - 4)
+          say(6 * 7)
+          say(20 / 4)
+          say(2 ** 3 ** 2)
+          say(10 % 3)
+
+          // 4. Приоритет операций
+          say(2 + 3 * 4)
+          say((2 + 3) * 4)
+
+          // 5. Строки
+          let first = "Ar"
+          let second = "qon"
+          say(first + second)
+          say("Привет, \\"мир\\"!")
+          say("Первая строка\\nВторая строка")
+
+          // 6. Сравнения
+          say(5 == 5)
+          say(5 != 3)
+          say(5 > 3)
+          say(5 < 3)
+          say(5 >= 5)
+          say(4 <= 5)
+
+          say("abc" < "abd")
+          say("Apple" != "apple")
+          say(True == True)
+          say(False != True)
+
+          // 7. Логика
+          say(True and True)
+          say(True and False)
+          say(True or False)
+          say(not False)
+
+          // 8. Условия
+          if age == 16 and active == False: {
+              say("Условие 1 работает")
+          elif age == 15:
+              say("Условие 2 работает")
+          else:
+              say("Ошибка условия")
+          }
+
+          // 9. Списки
+          let mods = ["Iris", "Sodium", "OptiFine"]
+          say(mods)
+          say(mods 0)
+          say(mods 1)
+          say(len(mods))
+
+          add mods "Fabric"
+          add mods 1 "Lithium"
+
+          say(mods)
+          say(len(mods))
+
+          // 10. Функции
+          fn double(number): {
+              ret number * 2
+          }
+
+          let result = call double(12)
+          say("Результат: ", result)
+
+          // 11. Встроенные функции
+          say(len("Arqon"))
+          say(cnt("Hello Arqon", "Arqon"))
+          say(round(3.14159, 2))
+
+          // 12. Цикл lp
+          lp 3: {
+              say("Повтор")
+          }
+
+          // 13. Цикл while
+          let counter = 0
+
+          while counter < 3: {
+              say(counter)
+              ch counter = counter + 1
+          }
+
+          // 14. Разделитель команд
+          let x = 10 :: ch x = x + 5 :: say(x)
+
+          // 15. Случайные
+          say(random(1, 10))
+          say(random(1.5, 2.5))
+
+          say("Проверка завершена")
+          "###;
+
+                  let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(program)));
+                  match result {
+                      Ok(Ok(output)) => println!("PROGRAM_OUTPUT_BEGIN\\n{}PROGRAM_OUTPUT_END", output),
+                      Ok(Err(error)) => panic!("Arqon returned an error: {}", error),
+                      Err(_) => panic!("Rust Engine panicked while running supplied program"),
+                  }
+              }
+          }
+          RS
+          cargo test --manifest-path "$ENGINE_MANIFEST" user_supplied_regression::complete_user_program_does_not_trap -- --nocapture
+
       - name: Upload source for editor work
         uses: actions/upload-artifact@v4
         with:
