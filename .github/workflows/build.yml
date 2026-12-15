@@ -33,6 +33,48 @@ jobs:
           unzip -q Arqon_Phone_Starter.zip -d extracted
           find extracted -maxdepth 4 -type f | sort
 
+      - name: Fix WebAssembly random seed source
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
+          python3 - "$ENGINE_DIR" <<'PY'
+          from pathlib import Path
+          import sys
+
+          engine = Path(sys.argv[1])
+          manifest = engine / "Cargo.toml"
+          cargo = manifest.read_text()
+          target_deps = '[target.\'cfg(target_arch = "wasm32")\'.dependencies]'
+          if target_deps not in cargo:
+              cargo += '\n' + target_deps + '\njs-sys = "0.3"\n'
+          manifest.write_text(cargo)
+
+          source = engine / "src/lib.rs"
+          code = source.read_text()
+          code = code.replace(
+              'use std::time::{SystemTime, UNIX_EPOCH};',
+              '#[cfg(not(target_arch = "wasm32"))]\nuse std::time::{SystemTime, UNIX_EPOCH};'
+          )
+          old_seed = '''let seed = SystemTime::now()
+                  .duration_since(UNIX_EPOCH)
+                  .unwrap_or_default()
+                  .as_nanos() as u64
+                  ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);'''
+          new_seed = '''#[cfg(target_arch = "wasm32")]
+              let clock_seed = js_sys::Date::now() as u64;
+              #[cfg(not(target_arch = "wasm32"))]
+              let clock_seed = SystemTime::now()
+                  .duration_since(UNIX_EPOCH)
+                  .unwrap_or_default()
+                  .as_nanos() as u64;
+              let seed = clock_seed
+                  ^ RANDOM_COUNTER.fetch_add(1, Ordering::Relaxed);'''
+          if old_seed not in code:
+              raise SystemExit("Could not locate random seed implementation")
+          code = code.replace(old_seed, new_seed, 1)
+          source.write_text(code)
+          PY
+
       - name: Test full user program against Rust Engine
         run: |
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
