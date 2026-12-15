@@ -80,7 +80,7 @@ lp 3: {
     function paint() {
       const code = source.value;
       let html = "", i = 0;
-      const keywords = new Set(["let","say","fn","if","else","while","lp","break","ret","add","not","and","or","True","False","call","inp","len","cnt","round","random"]);
+      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","not","and","or","True","False","call"]);
       while (i < code.length) {
         const rest = code.slice(i);
         let m, cls = "";
