@@ -1068,6 +1068,7 @@ struct Runtime<'a> {
     functions: Vec<HashMap<String, Function>>,
     output: String,
     input: &'a mut dyn FnMut(&str) -> Result<String, String>,
+    on_output: &'a mut dyn FnMut(&str),
     call_depth: usize,
     loop_depth: usize,
     total_loop_iterations: usize,
@@ -1086,13 +1087,17 @@ impl<'a> Runtime<'a> {
         Ok(())
     }
 
-    fn new(input: &'a mut dyn FnMut(&str) -> Result<String, String>) -> Self {
+    fn new(
+        input: &'a mut dyn FnMut(&str) -> Result<String, String>,
+        on_output: &'a mut dyn FnMut(&str),
+    ) -> Self {
         Self {
             globals: HashMap::new(),
             locals: Vec::new(),
             functions: vec![HashMap::new()],
             output: String::new(),
             input,
+            on_output,
             call_depth: 0,
             loop_depth: 0,
             total_loop_iterations: 0,
@@ -1584,6 +1589,8 @@ impl<'a> Runtime<'a> {
 
                 self.output.push_str(&line_output);
                 self.output.push('\n');
+                line_output.push('\n');
+                (self.on_output)(&line_output);
             }
 
             Stmt::Add(name, index, expression, line) => {
@@ -2130,9 +2137,23 @@ pub fn run(source: &str) -> Result<String, String> {
     .map_err(|e| e.to_string())
 }
 
-pub fn run_with_input<F>(source: &str, mut input: F) -> Result<String, ArqonError>
+pub fn run_with_input<F>(source: &str, input: F) -> Result<String, ArqonError>
 where
     F: FnMut(&str) -> Result<String, String>,
+{
+    run_with_io(source, input, |_| {})
+}
+
+/// Executes Arqon and reports each completed say() line immediately.
+/// The input callback is called at the exact point where inp() is evaluated.
+pub fn run_with_io<F, O>(
+    source: &str,
+    mut input: F,
+    mut on_output: O,
+) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    O: FnMut(&str),
 {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(error(
@@ -2174,7 +2195,7 @@ where
     let mut parser = Parser::new(tokens);
     let statements = parser.parse_program()?;
 
-    let mut runtime = Runtime::new(&mut input);
+    let mut runtime = Runtime::new(&mut input, &mut on_output);
     runtime.execute_block(&statements)?;
 
     Ok(runtime.output)
@@ -2211,6 +2232,41 @@ let name = "Alex"
 say("Hello, {name}!")
 "#;
         assert_eq!(run(program).unwrap(), "Hello, Alex!\n");
+    }
+
+    #[test]
+    fn output_is_emitted_in_execution_order_around_multiple_inputs() {
+        use std::cell::RefCell;
+
+        let events = RefCell::new(Vec::<String>::new());
+        let program = r#"
+say("Before first input")
+let first = inp("First: ")
+say("After first: {first}")
+let second = inp("Second: ")
+say("After second: {second}")
+"#;
+
+        let result = run_with_io(
+            program,
+            |prompt| {
+                events.borrow_mut().push(format!("input:{prompt}"));
+                Ok(if prompt == "First: " { "A" } else { "B" }.into())
+            },
+            |chunk| events.borrow_mut().push(format!("output:{}", chunk.trim_end())),
+        ).unwrap();
+
+        assert_eq!(result, "Before first input\nAfter first: A\nAfter second: B\n");
+        assert_eq!(
+            *events.borrow(),
+            vec![
+                "output:Before first input",
+                "input:First: ",
+                "output:After first: A",
+                "input:Second: ",
+                "output:After second: B",
+            ].into_iter().map(str::to_string).collect::<Vec<_>>()
+        );
     }
 
     #[test]
