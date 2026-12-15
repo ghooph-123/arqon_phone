@@ -6,6 +6,7 @@ on:
     paths:
       - 'Arqon_Phone_Starter.zip'
       - '.github/workflows/build.yml'
+      - 'site/index.html'
 
 permissions:
   contents: read
@@ -129,9 +130,9 @@ jobs:
           index = site / "index.html"
           html = index.read_text(encoding="utf-8")
           if 'rel="manifest"' not in html:
-            html = re.sub(r"</head>", '<link rel="manifest" href="./manifest.webmanifest">\\n<meta name="theme-color" content="#111111">\\n<link rel="icon" href="./icon.svg" type="image/svg+xml">\\n</head>', html, count=1, flags=re.I)
+            html = re.sub(r"</head>", '<link rel="manifest" href="./manifest.webmanifest">\n<meta name="theme-color" content="#111111">\n<link rel="icon" href="./icon.svg" type="image/svg+xml">\n</head>', html, count=1, flags=re.I)
           if "serviceWorker" not in html:
-            html = re.sub(r"</body>", '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js"));</script>\\n</body>', html, count=1, flags=re.I)
+            html = re.sub(r"</body>", '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js"));</script>\n</body>', html, count=1, flags=re.I)
           index.write_text(html, encoding="utf-8")
           PY
 
