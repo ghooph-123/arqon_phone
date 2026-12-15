@@ -6,6 +6,7 @@ on:
     paths:
       - 'Arqon_Phone_Starter.zip'
       - 'arqon_engine/src/lib.rs'
+      - 'arqon_web/**'
       - '.github/workflows/build.yml'
       - 'site/index.html'
 
@@ -202,6 +203,14 @@ jobs:
           echo "web_dir=$WEB_DIR" >> "$GITHUB_OUTPUT"
           echo "manifest=$MANIFEST" >> "$GITHUB_OUTPUT"
 
+      - name: Sync canonical browser WASM wrapper
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          cp arqon_web/Cargo.toml "$WEB_DIR/Cargo.toml"
+          mkdir -p "$WEB_DIR/src"
+          cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
+          cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -237,7 +246,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -266,6 +275,33 @@ jobs:
           const inputOutput = run_arqon('let mod = inp("Название мода: ")\nsay(mod)');
           if (inputOutput !== "Iris\n") {
             throw new Error("WASM input regression: " + JSON.stringify(inputOutput));
+          }
+
+          const steppedProgram = [
+            'say("Before first")',
+            'let first = inp("First: ")',
+            'say("After first: " + first)',
+            'let second = inp("Second: ")',
+            'say("After second: " + second)'
+          ].join("\n");
+          const firstStep = run_arqon_step(steppedProgram, [], 123);
+          if (firstStep.output !== "Before first\n" || firstStep.prompt !== "First: " || firstStep.done) {
+            throw new Error("WASM first input step regression: " + JSON.stringify(firstStep));
+          }
+          const secondStep = run_arqon_step(steppedProgram, ["A"], 123);
+          if (secondStep.output !== "Before first\nAfter first: A\n" || secondStep.prompt !== "Second: " || secondStep.done) {
+            throw new Error("WASM second input step regression: " + JSON.stringify(secondStep));
+          }
+          const finalStep = run_arqon_step(steppedProgram, ["A", "B"], 123);
+          if (finalStep.output !== "Before first\nAfter first: A\nAfter second: B\n" || finalStep.prompt !== null || !finalStep.done) {
+            throw new Error("WASM final input step regression: " + JSON.stringify(finalStep));
+          }
+
+          const randomProgram = 'let value = random(1, 100000)\nsay(value)\nlet answer = inp("Answer: ")\nsay(value)';
+          const randomBeforeInput = run_arqon_step(randomProgram, [], 987654);
+          const randomAfterInput = run_arqon_step(randomProgram, ["ok"], 987654);
+          if (!randomAfterInput.output.startsWith(randomBeforeInput.output)) {
+            throw new Error("WASM replay changed output before input");
           }
 
           const randomOutput = Number(run_arqon("say(random(1, 10))").trim());
