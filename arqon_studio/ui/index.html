@@ -166,9 +166,9 @@
       while (i < code.length) {
         const rest = code.slice(i);
         let m, cls = "";
-        if ((m = rest.match(/^\\/\\/[^\\n]*/))) cls = "comment";
-        else if ((m = rest.match(/^"(?:\\\\.|[^"\\\\])*"?/))) cls = "string";
-        else if ((m = rest.match(/^(?:\\d+\\.\\d*|\\.\\d+|\\d+)/))) cls = "number";
+        if ((m = rest.match(/^\/\/[^\n]*/))) cls = "comment";
+        else if ((m = rest.match(/^"(?:\\.|[^"\\])*"?/))) cls = "string";
+        else if ((m = rest.match(/^(?:\d+\.\d*|\.\d+|\d+)/))) cls = "number";
         else if ((m = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/))) {
           cls = keywords.has(m[0]) ? (["True","False"].includes(m[0]) ? "bool" : "key") : "";
           if (!cls && ["inp","say","len","cnt","round","random"].includes(m[0])) cls = "fn";
@@ -181,8 +181,8 @@
           html += escapeHtml(code[i]); i++;
         }
       }
-      highlight.innerHTML = html + (code.endsWith("\\n") ? " " : "");
-      const count = Math.max(1, code.split("\\n").length);
+      highlight.innerHTML = html + (code.endsWith("\n") ? " " : "");
+      const count = Math.max(1, code.split("\n").length);
       gutter.textContent = Array.from({length:count}, (_,n)=>n+1).join("\\n");
       syncScroll();
     }
