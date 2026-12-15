@@ -395,7 +395,7 @@ fn validate_name(name: &str, line: usize) -> Result<(), ArqonError> {
 
 #[derive(Debug, Clone)]
 enum Expr {
-    Value(Value),
+    Value(Value, usize),
     Variable(String, usize),
     Index(String, Box<Expr>, usize),
     ListSize(String, usize),
@@ -404,7 +404,7 @@ enum Expr {
     Binary(Box<Expr>, String, Box<Expr>, usize),
     Call(String, Vec<Expr>, usize),
     Input(Box<Expr>, usize),
-    List(Vec<Expr>),
+    List(Vec<Expr>, usize),
 }
 
 #[derive(Debug, Clone)]
@@ -935,15 +935,18 @@ impl Parser {
 
         match token.kind {
             TokenKind::Number(n, precision) => {
-                if precision == 0 { Ok(Expr::Value(Value::Number(n))) }
-                else { Ok(Expr::Value(Value::FixedNumber(n, precision))) }
+                if precision == 0 {
+                    Ok(Expr::Value(Value::Number(n), token.line))
+                } else {
+                    Ok(Expr::Value(Value::FixedNumber(n, precision), token.line))
+                }
             }
 
-            TokenKind::String(text) => Ok(Expr::Value(Value::Text(text))),
+            TokenKind::String(text) => Ok(Expr::Value(Value::Text(text), token.line)),
 
-            TokenKind::Identifier(name) if name == "True" => Ok(Expr::Value(Value::Bool(true))),
+            TokenKind::Identifier(name) if name == "True" => Ok(Expr::Value(Value::Bool(true), token.line)),
 
-            TokenKind::Identifier(name) if name == "False" => Ok(Expr::Value(Value::Bool(false))),
+            TokenKind::Identifier(name) if name == "False" => Ok(Expr::Value(Value::Bool(false), token.line)),
 
             TokenKind::Identifier(name) if name == "call" => {
                 let (function, _) = self.identifier()?;
@@ -969,7 +972,7 @@ impl Parser {
                 let prompt = args
                     .into_iter()
                     .next()
-                    .unwrap_or(Expr::Value(Value::Text(String::new())));
+                    .unwrap_or(Expr::Value(Value::Text(String::new()), token.line));
 
                 Ok(Expr::Input(Box::new(prompt), token.line))
             }
@@ -1033,7 +1036,7 @@ impl Parser {
                 }
 
                 self.expect(&TokenKind::RightBracket, "Expected ']' after list")?;
-                Ok(Expr::List(items))
+                Ok(Expr::List(items, token.line))
             }
 
             TokenKind::LeftParen => {
@@ -1197,11 +1200,11 @@ impl<'a> Runtime<'a> {
 
     fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
         match expr {
-            Expr::Value(Value::Text(text)) => {
-                Ok(Value::Text(interpolate(text, self)?))
+            Expr::Value(Value::Text(text), line) => {
+                Ok(Value::Text(interpolate(text, self, *line)?))
             }
 
-            Expr::Value(value) => Ok(value.clone()),
+            Expr::Value(value, _) => Ok(value.clone()),
 
             Expr::Variable(name, line) => self
                 .get(name)
@@ -1235,7 +1238,7 @@ impl<'a> Runtime<'a> {
                 random_value(values, *line, true)
             }
 
-            Expr::List(expressions) => {
+            Expr::List(expressions, line) => {
                 let mut values = Vec::new();
                 let mut total_size = std::mem::size_of::<Value>();
                 for expression in expressions {
@@ -1245,7 +1248,7 @@ impl<'a> Runtime<'a> {
                         return Err(error(
                             "Resource Limit Error",
                             "List exceeds the maximum supported size",
-                            1,
+                            *line,
                         ));
                     }
                     values.push(value);
@@ -2069,19 +2072,20 @@ fn random_value(values: Vec<Value>, line: usize, choice_mode: bool) -> Result<Va
 fn append_interpolated(
     output: &mut String,
     value: &str,
+    line: usize,
 ) -> Result<(), ArqonError> {
     if output.len().saturating_add(value.len()) > MAX_TEXT_BYTES {
         return Err(error(
             "Resource Limit Error",
             "Maximum interpolated text size exceeded",
-            1,
+            line,
         ));
     }
     output.push_str(value);
     Ok(())
 }
 
-fn interpolate(text: &str, runtime: &Runtime<'_>) -> Result<String, ArqonError> {
+fn interpolate(text: &str, runtime: &Runtime<'_>, line: usize) -> Result<String, ArqonError> {
     let mut result = String::new();
     let mut chars = text.chars().peekable();
 
@@ -2100,19 +2104,19 @@ fn interpolate(text: &str, runtime: &Runtime<'_>) -> Result<String, ArqonError> 
 
             if closed {
                 if let Some(value) = runtime.get(&name) {
-                    append_interpolated(&mut result, &value.display())?;
+                    append_interpolated(&mut result, &value.display(), line)?;
                 } else {
-                    append_interpolated(&mut result, "{")?;
-                    append_interpolated(&mut result, &name)?;
-                    append_interpolated(&mut result, "}")?;
+                    append_interpolated(&mut result, "{", line)?;
+                    append_interpolated(&mut result, &name, line)?;
+                    append_interpolated(&mut result, "}", line)?;
                 }
             } else {
-                append_interpolated(&mut result, "{")?;
-                append_interpolated(&mut result, &name)?;
+                append_interpolated(&mut result, "{", line)?;
+                append_interpolated(&mut result, &name, line)?;
             }
         } else {
             let mut buffer = [0; 4];
-            append_interpolated(&mut result, character.encode_utf8(&mut buffer))?;
+            append_interpolated(&mut result, character.encode_utf8(&mut buffer), line)?;
         }
     }
 
@@ -2571,8 +2575,10 @@ say(text)
             .take(19)
             .collect::<Vec<_>>()
             .join(", ");
-        let source = format!("let value = {literal} :: let values = [{elements}]");
-        assert!(run(&source).unwrap_err().contains("List exceeds the maximum supported size"));
+        let source = format!("\\nlet value = {literal} :: let values = [{elements}]");
+        let error = run_with_input(&source, |_| Ok(String::new())).unwrap_err();
+        assert_eq!(error.line, 2);
+        assert!(error.message.contains("List exceeds the maximum supported size"));
     }
 
     #[test]
@@ -2609,6 +2615,15 @@ say(call recurse(0))
         let result = std::panic::catch_unwind(|| run(source));
         assert!(result.is_ok());
         assert!(result.unwrap().unwrap_err().contains("Maximum function call depth"));
+    }
+
+    #[test]
+    fn interpolation_size_error_reports_the_literal_line() {
+        let chunk = "x".repeat(MAX_TEXT_BYTES / 2 + 1);
+        let program = "let big = inp()\\nsay(\\"{big}{big}\\")";
+        let error = run_with_input(program, |_| Ok(chunk.clone())).unwrap_err();
+        assert_eq!(error.line, 2);
+        assert!(error.message.contains("Maximum interpolated text size"));
     }
 
     #[test]
