@@ -26,6 +26,11 @@ pub fn run_arqon_step(
     let outcome = arqon_engine::run_with_replay(source, &inputs, seed as u64)
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
 
+    let done = outcome.prompt.is_none();
+    let prompt = outcome.prompt
+        .map(JsValue::from_str)
+        .unwrap_or(JsValue::NULL);
+
     let result = Object::new();
     js_sys::Reflect::set(
         &result,
@@ -35,14 +40,12 @@ pub fn run_arqon_step(
     js_sys::Reflect::set(
         &result,
         &JsValue::from_str("prompt"),
-        &outcome.prompt
-            .map(JsValue::from_str)
-            .unwrap_or(JsValue::NULL),
+        &prompt,
     )?;
     js_sys::Reflect::set(
         &result,
         &JsValue::from_str("done"),
-        &JsValue::from_bool(outcome.prompt.is_none()),
+        &JsValue::from_bool(done),
     )?;
 
     Ok(result.into())
