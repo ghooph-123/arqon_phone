@@ -12,7 +12,6 @@
     header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 14px; }
     h1 { font-size:23px; margin:0; letter-spacing:-.6px; }
     .subtitle { color:#929292; font-size:12px; margin-top:3px; }
-    .status { color:#aaa; font-size:12px; text-align:right; }
     .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
     button,.file-label { border:1px solid #444; border-radius:10px; padding:10px 14px; background:#242424; color:#eee; font-size:14px; font-weight:650; cursor:pointer; min-height:42px; display:inline-flex; align-items:center; justify-content:center; }
     button.primary { background:#eee; color:#111; border-color:#eee; }
@@ -59,7 +58,6 @@
       header { gap:10px; margin:0 2px 12px; align-items:center; }
       h1 { font-size:clamp(20px, 5.2vw, 23px); }
       .subtitle { font-size:12px; }
-      .status { max-width:42%; font-size:12px; }
       .toolbar {
         display:grid;
         grid-template-columns:repeat(2,minmax(0,1fr));
@@ -146,7 +144,7 @@
       <h2>Ввод данных</h2>
       <div class="input-prompt" id="input-prompt"></div>
       <input id="program-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ввод для программы">
-      <div class="input-actions"><button type="button" id="cancel-input">Отмена</button><button class="primary" type="submit">Продолжить</button></div>
+      <div class="input-actions"><button class="primary" type="submit">Продолжить</button></div>
     </form>
   </div>
   <script type="module">
@@ -262,18 +260,6 @@
       hideInput();
       try { await invoke("submit_input", { runId, value }); }
       catch (error) { output.textContent = String(error); output.classList.add("error"); }
-    });
-
-    $("cancel-input").addEventListener("click", async () => {
-      if (!desktop || activeRunId === null) return;
-      const runId = activeRunId;
-      hideInput();
-      try { await invoke("submit_input", { runId, value: "" }); }
-      catch (error) { output.textContent = String(error); output.classList.add("error"); }
-    });
-
-    $("program-input").addEventListener("keydown", event => {
-      if (event.key === "Escape") $("cancel-input").click();
     });
 
     button.addEventListener("click", async () => {
