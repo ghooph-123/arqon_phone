@@ -2575,7 +2575,7 @@ say(text)
             .take(19)
             .collect::<Vec<_>>()
             .join(", ");
-        let source = format!("\\nlet value = {literal} :: let values = [{elements}]");
+        let source = format!("\nlet value = {literal} :: let values = [{elements}]");
         let error = run_with_input(&source, |_| Ok(String::new())).unwrap_err();
         assert_eq!(error.line, 2);
         assert!(error.message.contains("List exceeds the maximum supported size"));
@@ -2620,7 +2620,8 @@ say(call recurse(0))
     #[test]
     fn interpolation_size_error_reports_the_literal_line() {
         let chunk = "x".repeat(MAX_TEXT_BYTES / 2 + 1);
-        let program = "let big = inp()\\nsay(\\"{big}{big}\\")";
+        let program = r#"let big = inp()
+say("{big}{big}")"#;
         let error = run_with_input(program, |_| Ok(chunk.clone())).unwrap_err();
         assert_eq!(error.line, 2);
         assert!(error.message.contains("Maximum interpolated text size"));
