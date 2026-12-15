@@ -596,7 +596,11 @@ impl Parser {
 
             TokenKind::Identifier(name) if name == "call" => {
                 let (function, _) = self.identifier()?;
-                let args = self.arguments()?;
+                let args = if self.check(&TokenKind::LeftParen) {
+                    self.arguments()?
+                } else {
+                    Vec::new()
+                };
                 Ok(Stmt::Call(function, args, line))
             }
 
@@ -865,7 +869,11 @@ impl Parser {
 
             TokenKind::Identifier(name) if name == "call" => {
                 let (function, _) = self.identifier()?;
-                let args = self.arguments()?;
+                let args = if self.check(&TokenKind::LeftParen) {
+                    self.arguments()?
+                } else {
+                    Vec::new()
+                };
                 Ok(Expr::Call(function, args, token.line))
             }
 
