@@ -5,7 +5,7 @@ on:
   push:
     paths:
       - 'Arqon_Phone_Starter.zip'
-      - 'lib.rs.updated.txt'
+      - 'arqon_engine/src/lib.rs'
       - '.github/workflows/build.yml'
       - 'site/index.html'
 
@@ -39,9 +39,9 @@ jobs:
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
           test -n "$ENGINE_MANIFEST"
           ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
-          test -f lib.rs.updated.txt
-          cp lib.rs.updated.txt "$ENGINE_DIR/src/lib.rs"
-          cmp -s lib.rs.updated.txt "$ENGINE_DIR/src/lib.rs"
+          test -f arqon_engine/src/lib.rs
+          cp arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
+          cmp -s arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
 
       - name: Run the Engine unit tests
         run: |
