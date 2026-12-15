@@ -8,32 +8,32 @@
   <style>
     :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background:#101010; color:#f1f1f1; }
     * { box-sizing:border-box; }
-    body { margin:0; padding: max(22px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); width:min(100%, 1400px); margin-inline:auto; }
-    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 14px; }
-    h1 { font-size:28px; margin:0; letter-spacing:-.6px; }
-    .subtitle { color:#929292; font-size:14px; margin-top:4px; }
-    .toolbar { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:10px; }
-    button,.file-label { border:1px solid #444; border-radius:10px; padding:12px 18px; background:#242424; color:#eee; font-size:16px; font-weight:650; cursor:pointer; min-height:48px; display:inline-flex; align-items:center; justify-content:center; }
+    body { margin:0; padding: max(22px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); width:min(100%, 1800px); margin-inline:auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 20px; }
+    h1 { font-size:34px; margin:0; letter-spacing:-.6px; }
+    .subtitle { color:#929292; font-size:16px; margin-top:5px; }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    button,.file-label { border:1px solid #444; border-radius:10px; padding:14px 22px; background:#242424; color:#eee; font-size:18px; font-weight:650; cursor:pointer; min-height:56px; display:inline-flex; align-items:center; justify-content:center; }
     button.primary { background:#eee; color:#111; border-color:#eee; }
     button:disabled { opacity:.48; }
     input[type=file] { display:none; }
-    .editor { display:flex; width:100%; height:min(72vh, 760px); min-height:420px; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
-    .gutter { flex:0 0 42px; padding:13px 8px 18px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:17px/1.65 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
+    .editor { display:flex; width:100%; height:min(66vh, 820px); min-height:360px; flex:0 0 auto; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
+    .gutter { flex:0 0 50px; padding:16px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:19px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
     .code-area { position:relative; flex:1; min-width:0; overflow:hidden; }
-    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:15px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
+    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
     .code-area pre { pointer-events:none; color:#e7e7e7; scrollbar-width:none; }
     .code-area pre::-webkit-scrollbar { display:none; }
     .code-area textarea { resize:none; outline:none; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#fff; overflow:auto; border-radius:0; }
     .code-area textarea::selection { background:rgba(160,160,160,.35); -webkit-text-fill-color:transparent; }
     .tok-key { color:#d5b8ff; } .tok-bool { color:#e5c28a; } .tok-string { color:#a8c995; } .tok-number { color:#e8bd83; } .tok-comment { color:#777; font-style:italic; } .tok-fn { color:#8fc9dc; }
-    .panel { margin-top:0; height:230px; min-height:117px; display:flex; flex-direction:column; }
+    .panel { margin-top:0; height:280px; min-height:130px; flex:0 0 auto; display:flex; flex-direction:column; }
     h2 { font-size:14px; margin:0 0 7px; color:#ddd; }
-    #output { margin:0; min-height:90px; max-height:none; height:calc(100% - 27px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:15px/1.55 ui-monospace,monospace; }
+    #output { margin:0; min-height:90px; max-height:none; height:calc(100% - 27px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:11px; background:#171717; color:#e6e6e6; font:17px/1.6 ui-monospace,monospace; }
     #output.error { color:#ffaaaa; }
 
-    .splitter { height:16px; flex:0 0 16px; cursor:row-resize; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; }
-    .splitter::after { content:""; width:76px; height:4px; border-radius:4px; background:#555; transition:background .15s, width .15s; }
-    .splitter:hover::after, .splitter.dragging::after { background:#aaa; width:104px; }
+    .splitter { height:30px; flex:0 0 30px; cursor:row-resize; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; border-top:1px solid #292929; border-bottom:1px solid #292929; }
+    .splitter::after { content:""; width:140px; height:6px; border-radius:6px; background:#777; box-shadow:0 0 0 1px #333; transition:background .15s, width .15s, height .15s; }
+    .splitter:hover::after, .splitter.dragging::after { background:#ddd; width:190px; height:8px; }
     .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
     .panel-heading h2 { margin:0; }
     .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
@@ -225,7 +225,7 @@
         if (!splitter.hasPointerCapture(event.pointerId)) return;
         const delta = event.clientY - dragStartY;
         const available = editorStart + panelStart;
-        const editorHeight = Math.max(300, Math.min(available - 110, editorStart + delta));
+        const editorHeight = Math.max(360, Math.min(available - 130, editorStart + delta));
         const panelHeight = available - editorHeight;
         source.closest(".editor").style.height = editorHeight + "px";
         panel.style.height = panelHeight + "px";
@@ -239,7 +239,7 @@
         const editor = source.closest(".editor");
         const current = editor.getBoundingClientRect().height;
         const total = current + panel.getBoundingClientRect().height;
-        const next = Math.max(300, Math.min(total - 110, current + (event.key === "ArrowDown" ? 24 : -24)));
+        const next = Math.max(360, Math.min(total - 130, current + (event.key === "ArrowDown" ? 32 : -32)));
         editor.style.height = next + "px";
         panel.style.height = (total - next) + "px";
       });
