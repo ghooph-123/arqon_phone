@@ -207,7 +207,7 @@ impl eframe::App for ArqonStudio {
         self.process_messages();
 
         egui::TopBottomPanel::top("header")
-            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::from([24, 17])))
+            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::from(egui::vec2(24.0, 17.0))))
             .show(context, |ui| {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
@@ -230,13 +230,13 @@ impl eframe::App for ArqonStudio {
                 ui.horizontal_wrapped(|ui| {
                     let run = egui::Button::new(egui::RichText::new("▶  Запустить").strong().color(BG))
                         .fill(egui::Color32::from_rgb(235, 235, 235))
-                        .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(235, 235, 235)))
+                        .stroke(egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(235, 235, 235)))
                         .corner_radius(9.0);
                     if ui.add_enabled(!self.running, run).clicked() { self.start(); }
 
                     let button = |label: &str| egui::Button::new(egui::RichText::new(label).color(TEXT))
                         .fill(egui::Color32::from_rgb(36, 36, 36))
-                        .stroke(egui::Stroke::new(1.0, BORDER))
+                        .stroke(egui::Stroke::new(1.0_f32, BORDER))
                         .corner_radius(9.0);
                     if ui.add(button("Новый")).clicked() { self.new_file(); }
                     if ui.add(button("Открыть")).clicked() { self.open_file(); }
@@ -248,7 +248,7 @@ impl eframe::App for ArqonStudio {
             });
 
         egui::CentralPanel::default()
-            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::from([24, 13])))
+            .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::from(egui::vec2(24.0, 13.0))))
             .show(context, |ui| {
                 let available = ui.available_height();
                 let output_height = (available * 0.29).clamp(145.0, 230.0);
@@ -259,14 +259,14 @@ impl eframe::App for ArqonStudio {
                     ui.add_space(7.0);
                     egui::Frame::new()
                         .fill(PANEL)
-                        .stroke(egui::Stroke::new(1.0, BORDER))
+                        .stroke(egui::Stroke::new(1.0_f32, BORDER))
                         .corner_radius(12.0)
                         .inner_margin(egui::Margin::same(10))
                         .show(ui, |ui| {
                             let mut layouter = |ui: &egui::Ui, text: &dyn egui::TextBuffer, wrap_width: f32| {
                                 let mut job = highlighted_job(text.as_str());
                                 job.wrap.max_width = wrap_width;
-                                ui.fonts_mut(|fonts| fonts.layout_job(job))
+                                ui.fonts(|fonts| fonts.layout_job(job))
                             };
                             let editor = egui::TextEdit::multiline(&mut self.source)
                                 .font(egui::FontId::monospace(14.0))
@@ -286,7 +286,7 @@ impl eframe::App for ArqonStudio {
                     ui.add_space(7.0);
                     egui::Frame::new()
                         .fill(PANEL)
-                        .stroke(egui::Stroke::new(1.0, BORDER))
+                        .stroke(egui::Stroke::new(1.0_f32, BORDER))
                         .corner_radius(11.0)
                         .inner_margin(egui::Margin::same(11))
                         .show(ui, |ui| {
@@ -327,14 +327,14 @@ fn main() -> eframe::Result<()> {
     visuals.extreme_bg_color = PANEL_DARK;
     visuals.faint_bg_color = PANEL_DARK;
     visuals.widgets.noninteractive.bg_fill = PANEL;
-    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0, TEXT);
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
     visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(34, 34, 34);
-    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0, TEXT);
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, TEXT);
     visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(48, 48, 48);
     visuals.widgets.active.bg_fill = egui::Color32::from_rgb(58, 58, 58);
     visuals.selection.bg_fill = egui::Color32::from_rgb(83, 83, 83);
-    visuals.selection.stroke = egui::Stroke::new(1.0, TEXT);
-    visuals.window_stroke = egui::Stroke::new(1.0, BORDER);
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, TEXT);
+    visuals.window_stroke = egui::Stroke::new(1.0_f32, BORDER);
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
