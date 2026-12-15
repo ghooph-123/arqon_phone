@@ -11,10 +11,10 @@
     "windows": [
       {
         "title": "Arqon Studio",
-        "width": 1180,
-        "height": 820,
-        "minWidth": 900,
-        "minHeight": 650,
+        "width": 1440,
+        "height": 960,
+        "minWidth": 1100,
+        "minHeight": 760,
         "resizable": true
       }
     ],
