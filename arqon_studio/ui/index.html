@@ -312,7 +312,13 @@
         const result = desktop
           ? await invoke("run_arqon", { source: source.value })
           : wasmRun(source.value);
-        output.textContent = result || "Программа выполнена без вывода.";
+        if (!desktop) {
+          output.textContent = result || "Программа выполнена без вывода.";
+        } else if (!output.textContent && result) {
+          output.textContent = result;
+        } else if (!output.textContent) {
+          output.textContent = "Программа выполнена без вывода.";
+        }
       } catch (error) {
         output.textContent = String(error); output.classList.add("error");
       } finally {
@@ -323,6 +329,10 @@
     paint();
     try {
       if (desktop) {
+        await window.__TAURI__.event.listen("arqon-output", event => {
+          output.textContent += event.payload.text;
+          output.scrollTop = output.scrollHeight;
+        });
         await window.__TAURI__.event.listen("arqon-input-request", event => {
           showInput(event.payload.prompt, event.payload.run_id);
         });
