@@ -217,6 +217,9 @@ jobs:
           cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
 
+      - name: Copy mobile graphics smoke-test program
+        run: cp examples/10_forest_lights_mobile.arq "${{ steps.locate.outputs.web_dir }}/forest_lights_mobile.arq"
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -265,6 +268,14 @@ jobs:
             "say(mods)"
           ].join("\n");
           const listOutput = run_arqon(listProgram);
+
+          const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
+          const forestOutput = run_arqon(forestSource);
+          if (!forestOutput.includes("@ARQON_TOUCH|world|Лесные огни|800|600|8") ||
+              (forestOutput.match(/@ARQON_TOUCH\\|crystal\\|/g) || []).length !== 8 ||
+              !forestOutput.includes("@ARQON_TOUCH|start")) {
+            throw new Error("WASM mobile graphics program regression: " + JSON.stringify(forestOutput));
+          }
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
@@ -382,7 +393,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v15";
+          worker = '''const CACHE = "arqon-studio-v16";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
