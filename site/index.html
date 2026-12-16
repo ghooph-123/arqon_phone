@@ -406,6 +406,7 @@
       };
       if (typeof wasmGameStep !== "function") throw new Error("Rust Game Runtime не загружен.");
       touchGame=game;
+      $("touch-dash").textContent = "РЫВОК";
       $("touch-controls").classList.add("active");
       $("game-log").textContent=game.message;
       $("output-panel").classList.add("graphics-active");
@@ -429,6 +430,7 @@
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
       const session = JSON.parse(wasmPlatformerCreate(seed, canvas.width, canvas.height));
+      $("touch-dash").textContent = "ПРЫЖОК";
       touchGame = { platformer:true, title, session, ctx, width:canvas.width, height:canvas.height, input:{x:0,y:0}, last:0 };
       $("touch-controls").classList.add("active");
       $("game-log").textContent = "A/D или ←/→ — движение; Space или кнопка — прыжок.";
@@ -753,8 +755,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=26");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=26", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=27");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=27", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
