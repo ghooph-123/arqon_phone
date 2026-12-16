@@ -307,8 +307,17 @@ jobs:
             exit: { x: 170, y: 60 }, collected: 0, won: false
           };
           const movedWorld = JSON.parse(step_game_world(JSON.stringify(runtimeWorld), 1, 0, false, 0.05));
-          if (!(movedWorld.player.x > 20 && movedWorld.player.x < 43)) {
+          if (!(movedWorld.world.player.x > 20 && movedWorld.world.player.x < 43)) {
             throw new Error("Rust game runtime movement/collision regression: " + JSON.stringify(movedWorld));
+          }
+          const collectWorld = {
+            ...runtimeWorld,
+            player: { x: 82, y: 60, radius: 8, speed: 100, dash_speed: 200 },
+            walls: []
+          };
+          const collectedStep = JSON.parse(step_game_world(JSON.stringify(collectWorld), 0, 0, false, 0.016));
+          if (collectedStep.world.collected !== 1 || !collectedStep.events.some(event => event.Collected?.total === 1)) {
+            throw new Error("Rust game runtime event regression: " + JSON.stringify(collectedStep));
           }
 
           const listProgram = [
