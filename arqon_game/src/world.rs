@@ -108,6 +108,29 @@ impl TerrainProfile {
 }
 
 
+mod chunk_map_serde {
+    use super::{ChunkCoord, TileChunk};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    pub fn serialize<S>(chunks: &BTreeMap<ChunkCoord, TileChunk>, serializer: S) -> Result<S::Ok, S::Error>
+    where S: Serializer {
+        chunks.iter().collect::<Vec<_>>().serialize(serializer)
+    }
+
+    pub fn deserialize<'de, D>(deserializer: D) -> Result<BTreeMap<ChunkCoord, TileChunk>, D::Error>
+    where D: Deserializer<'de> {
+        let entries = Vec::<(ChunkCoord, TileChunk)>::deserialize(deserializer)?;
+        let mut chunks = BTreeMap::new();
+        for (coord, chunk) in entries {
+            if chunks.insert(coord, chunk).is_some() {
+                return Err(serde::de::Error::custom("duplicate chunk coordinate"));
+            }
+        }
+        Ok(chunks)
+    }
+}
+
 /// Sparse, chunked tile world for large and procedurally generated maps.
 ///
 /// Coordinates are signed world-tile coordinates, so the world can extend
@@ -117,6 +140,7 @@ impl TerrainProfile {
 pub struct ChunkedTileWorld {
     pub tile_size: u16,
     pub fill: TileId,
+    #[serde(with = "chunk_map_serde")]
     chunks: BTreeMap<ChunkCoord, TileChunk>,
 }
 
