@@ -68,6 +68,7 @@
     .terminal-input:focus { border:0; outline:none; box-shadow:none; }
 
     .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
+    .engine-version { margin:9px 2px 0; color:#777; font-size:11px; letter-spacing:.03em; text-align:right; user-select:none; }
     @media (max-width:700px) {
       body {
         width:100%;
@@ -165,6 +166,7 @@
       </section>
     </div>
   </main>
+  <div class="engine-version">Arqon Engine v1.1.0</div>
   <script type="module">
     const $ = id => document.getElementById(id);
     const source = $("source"), highlight = $("highlight"), gutter = $("gutter");
