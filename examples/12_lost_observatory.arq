@@ -1,0 +1,41 @@
+// @arqon:touchgame
+// ЗАТЕРЯННАЯ ОБСЕРВАТОРИЯ
+// Собери все энергетические сферы и доберись до шлюза.
+
+lib game
+
+call g_touch_world("Затерянная обсерватория", 900, 600, 9)
+call g_touch_player(55, 300)
+
+// Внешние стены и внутренние перегородки лабиринта.
+call g_touch_wall(0, 0, 900, 18)
+call g_touch_wall(0, 582, 900, 18)
+call g_touch_wall(0, 0, 18, 600)
+call g_touch_wall(882, 0, 18, 600)
+
+call g_touch_wall(145, 18, 24, 205)
+call g_touch_wall(145, 295, 24, 287)
+call g_touch_wall(285, 18, 24, 145)
+call g_touch_wall(285, 235, 24, 190)
+call g_touch_wall(285, 495, 24, 87)
+call g_touch_wall(425, 18, 24, 205)
+call g_touch_wall(425, 295, 24, 190)
+call g_touch_wall(565, 110, 24, 185)
+call g_touch_wall(565, 365, 24, 217)
+call g_touch_wall(705, 18, 24, 145)
+call g_touch_wall(705, 235, 24, 190)
+call g_touch_wall(705, 495, 24, 87)
+
+// Сферы расположены в разных секторах станции.
+call g_touch_crystal(80, 90)
+call g_touch_crystal(225, 270)
+call g_touch_crystal(355, 90)
+call g_touch_crystal(355, 520)
+call g_touch_crystal(500, 300)
+call g_touch_crystal(635, 85)
+call g_touch_crystal(635, 450)
+call g_touch_crystal(790, 270)
+call g_touch_crystal(820, 520)
+
+call g_touch_exit(835, 65)
+call g_touch_start()
