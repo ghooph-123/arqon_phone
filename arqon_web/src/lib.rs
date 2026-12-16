@@ -1,7 +1,7 @@
 use js_sys::Object;
 use std::collections::HashMap;
 
-const GRAPHICS_LIBRARY: &str = include_str!("../../arqon_graphics/graphics.arq");
+const GRAPHICS_LIBRARY: &str = include_str!("../../libraries/graphics.arq");
 
 fn browser_libraries() -> HashMap<String, String> {
     HashMap::from([(String::from("graphics"), GRAPHICS_LIBRARY.to_string())])
