@@ -37,15 +37,8 @@
     .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
     .panel-heading h2 { margin:0; }
     .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
-    .input-modal { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.48); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); }
-    .input-modal[hidden] { display:none; }
-    .input-dialog { width:min(100%, 440px); padding:22px; display:flex; flex-direction:column; align-items:stretch; gap:13px; border:1px solid #555; border-radius:16px; background:linear-gradient(145deg,#252525,#171717); box-shadow:0 24px 80px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.035) inset; }
-    .input-dialog h2 { margin:0; font-size:19px; color:#f2f2f2; }
-    .input-prompt { min-width:0; margin:0; color:#bdbdbd; font:14px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .input-dialog input { width:100%; min-width:0; min-height:46px; padding:11px 13px; border:1px solid #505050; border-radius:10px; outline:none; background:#101010; color:#f1f1f1; font:16px system-ui,sans-serif; }
-    .input-dialog input:focus { border-color:#aaa; box-shadow:0 0 0 2px rgba(255,255,255,.08); }
-    .input-actions { display:flex; justify-content:flex-end; gap:8px; margin:0; }
-    .input-dialog .input-actions button { width:auto; min-width:120px; min-height:42px; padding:9px 16px; font-size:14px; }
+    .terminal-input { display:inline-block; width:min(52%, 260px); min-width:90px; margin:0; padding:0 3px 1px; border:0; border-bottom:1px solid #aaa; border-radius:0; outline:none; background:transparent; color:#f1f1f1; font:inherit; line-height:inherit; vertical-align:baseline; caret-color:#fff; }
+    .terminal-input:focus { border-bottom-color:#fff; }
 
     .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
     @media (max-width:700px) {
@@ -100,11 +93,6 @@
       }
       .panel { margin-top:12px; }
       h2 { font-size:16px; margin-bottom:8px; }
-      .input-dialog { grid-template-columns:minmax(0,1fr) auto; gap:7px 9px; padding:9px; }
-      .input-dialog h2 { grid-column:1 / -1; }
-      .input-prompt { grid-column:1 / -1; }
-      .input-dialog input { grid-column:1; }
-      .input-actions { grid-column:2; }
       #output {
         min-height:84px;
         max-height:clamp(110px, 20dvh, 190px);
@@ -149,15 +137,7 @@
   <div class="splitter" id="splitter" role="separator" aria-label="Изменить высоту редактора и вывода" aria-orientation="horizontal" tabindex="0"></div>
   <section class="panel">
     <div class="panel-heading"><h2>Вывод программы</h2><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
-    <div class="input-modal" id="input-modal" hidden>
-      <form class="input-dialog" id="input-form" role="dialog" aria-modal="true" aria-labelledby="input-title">
-        <h2 id="input-title">Ввод данных</h2>
-        <div class="input-prompt" id="input-prompt"></div>
-        <input id="program-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ввод для программы">
-        <div class="input-actions"><button class="primary" type="submit">Продолжить</button></div>
-      </form>
-    </div>
-    <pre id="output"></pre>
+    <pre id="output" aria-live="polite"></pre>
   </section>
   <script type="module">
     const $ = id => document.getElementById(id);
@@ -167,7 +147,6 @@
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
-    let activeRunId = null;
     let browserInputResolve = null;
 
     function paint() {
@@ -203,36 +182,45 @@
       gutter.scrollTop = source.scrollTop;
     }
 
-    function showInput(prompt, runId) {
-      activeRunId = runId;
-      $("input-prompt").textContent = prompt || "Программа ожидает ввод:";
-      $("program-input").value = "";
-      $("input-modal").hidden = false;
-      $("program-input").focus();
-    }
-
-    function hideInput() {
-      $("input-modal").hidden = true;
-      activeRunId = null;
-    }
-
     async function requestBrowserInput(prompt) {
-      // Paint all output emitted before this inp() call before opening the modal.
+      // Дожидаемся отрисовки уже выведенных строк, затем добавляем строку ввода прямо в терминал.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return new Promise(resolve => {
+        const field = document.createElement("input");
+        field.type = "text";
+        field.className = "terminal-input";
+        field.autocomplete = "off";
+        field.spellcheck = false;
+        field.setAttribute("aria-label", "Ввод для программы");
+        output.append(document.createTextNode(prompt || ""));
+        output.append(field);
+        output.scrollTop = output.scrollHeight;
         browserInputResolve = resolve;
-        showInput(prompt, null);
+        field.focus();
+        field.addEventListener("keydown", event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          const value = field.value;
+          field.replaceWith(document.createTextNode(value + "\\n"));
+          browserInputResolve = null;
+          output.scrollTop = output.scrollHeight;
+          resolve(value);
+        });
       });
     }
 
     async function runBrowserProgram(program) {
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      let shownOutputLength = 0;
       while (true) {
         const state = wasmStep(program, inputs, seed);
-        output.textContent = state.output;
+        const freshOutput = state.output.slice(shownOutputLength);
+        if (freshOutput) output.append(document.createTextNode(freshOutput));
+        shownOutputLength = state.output.length;
+        output.scrollTop = output.scrollHeight;
         if (state.done) {
-          if (!state.output) output.textContent = "Программа выполнена без вывода.";
+          if (!state.output && !inputs.length) output.textContent = "Программа выполнена без вывода.";
           return state.output || "Программа выполнена без вывода.";
         }
         inputs.push(await requestBrowserInput(state.prompt));
@@ -323,24 +311,6 @@
       output.textContent = ""; output.classList.remove("error");
     });
 
-    $("input-form").addEventListener("submit", async event => {
-      event.preventDefault();
-      const value = $("program-input").value;
-      if (!desktop) {
-        if (!browserInputResolve) return;
-        const resolve = browserInputResolve;
-        browserInputResolve = null;
-        hideInput();
-        resolve(value);
-        return;
-      }
-      if (activeRunId === null) return;
-      const runId = activeRunId;
-      hideInput();
-      try { await invoke("submit_input", { runId, value }); }
-      catch (error) { output.textContent = String(error); output.classList.add("error"); }
-    });
-
     button.addEventListener("click", async () => {
       button.disabled = true;
       output.classList.remove("error");
@@ -363,7 +333,7 @@
     try {
       if (desktop) {
         await window.__TAURI__.event.listen("arqon-input-request", event => {
-          showInput(event.payload.prompt, event.payload.run_id);
+          // Browser terminal input is implemented in the published web editor.
         });
       } else {
         const module = await import("./pkg/arqon_web.js");
