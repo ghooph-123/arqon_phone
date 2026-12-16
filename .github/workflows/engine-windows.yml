@@ -10,6 +10,7 @@ on:
       - 'arqon_engine/Cargo.toml'
       - 'arqon_studio/**'
       - 'arqon_graphics/**'
+      - 'arqon_game/**'
       - 'libraries/**'
       - 'LIBRARY_SYSTEM.md'
       - 'Arqon_Phone_Starter.zip'
@@ -75,6 +76,14 @@ jobs:
         shell: pwsh
         run: |
           cargo test --manifest-path "arqon_engine/Cargo.toml"
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
+      - name: Test Arqon Game Runtime
+        shell: pwsh
+        run: |
+          cargo test --manifest-path "arqon_game/Cargo.toml"
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
