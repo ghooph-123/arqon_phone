@@ -190,59 +190,6 @@ impl ChunkedTileWorld {
     }
 
 
-    /// Generates a chunk only when requested. Existing chunks (including edits) are preserved.
-    pub fn generate_chunk(
-        &mut self,
-        coord: ChunkCoord,
-        profile: &TerrainProfile,
-        registry: &TileRegistry,
-    ) -> Result<(), String> {
-        profile.validate(registry)?;
-        if self.fill != TileId::AIR {
-            return Err("Procedural terrain currently requires air as the world fill tile".into());
-        }
-        if self.chunks.contains_key(&coord) { return Ok(()); }
-        let base_x = coord.x.checked_mul(CHUNK_SIZE as i64)
-            .ok_or_else(|| "Chunk X coordinate is outside the supported range".to_string())?;
-        let base_y = coord.y.checked_mul(CHUNK_SIZE as i64)
-            .ok_or_else(|| "Chunk Y coordinate is outside the supported range".to_string())?;
-        let mut chunk = TileChunk::filled(self.fill);
-        let mut has_terrain = false;
-        for local_y in 0..CHUNK_SIZE {
-            let world_y = base_y.checked_add(local_y as i64)
-                .ok_or_else(|| "Chunk Y coordinate is outside the supported range".to_string())?;
-            for local_x in 0..CHUNK_SIZE {
-                let world_x = base_x.checked_add(local_x as i64)
-                    .ok_or_else(|| "Chunk X coordinate is outside the supported range".to_string())?;
-                let tile = profile.tile_at(world_x, world_y, self.fill);
-                if tile != self.fill {
-                    has_terrain = true;
-                    chunk.set(local_x, local_y, tile);
-                }
-            }
-        }
-        if has_terrain {
-            if self.chunks.len() >= Self::MAX_CHUNKS {
-                return Err("World exceeds the allocated chunk limit".into());
-            }
-            self.chunks.insert(coord, chunk);
-        }
-        Ok(())
-    }
-
-    /// Reads a tile and generates its chunk first when necessary.
-    pub fn get_generated(
-        &mut self,
-        world_x: i64,
-        world_y: i64,
-        profile: &TerrainProfile,
-        registry: &TileRegistry,
-    ) -> Result<TileId, String> {
-        let (coord, _, _) = Self::locate(world_x, world_y);
-        self.generate_chunk(coord, profile, registry)?;
-        Ok(self.get(world_x, world_y))
-    }
-
     /// Reads a tile at signed world coordinates. Missing chunks return fill.
     pub fn get(&self, world_x: i64, world_y: i64) -> TileId {
         let (coord, local_x, local_y) = Self::locate(world_x, world_y);
