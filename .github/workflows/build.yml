@@ -278,7 +278,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, step_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -328,11 +328,14 @@ jobs:
             "lib game",
             'call g_platformer_start("CI Platformer", 2026)'
           ].join("\n");
-          const platformerOutput = run_arqon(platformerProgram);
-          if (!platformerOutput.includes("@ARQON_PLATFORMER|start|CI Platformer|2026")) {
-            throw new Error("Arqon platformer launch API failed: " + JSON.stringify(platformerOutput));
+          const platformerLaunch = JSON.parse(run_platformer_program(platformerProgram, 640, 360));
+          if (platformerLaunch.title !== "CI Platformer" ||
+              platformerLaunch.seed !== 2026 ||
+              !platformerLaunch.session ||
+              platformerLaunch.output !== "") {
+            throw new Error("Arqon native platformer launch failed: " + JSON.stringify(platformerLaunch));
           }
-          let platformerSession = JSON.parse(create_platformer_session(2026, 640, 360));
+          let platformerSession = platformerLaunch.session;
           const initialPlayerX = platformerSession.player.x;
           const initialCameraX = platformerSession.camera.x;
           let platformerFrame;
