@@ -1,11 +1,11 @@
 # Arqon Library System
 
-**Status:** first implementation  
-**Core compatibility:** Arqon Core v1.0 remains frozen and unchanged.
+**Status:** usable first-generation loader; catalogue and dependency support are implemented.
+**Core compatibility:** Arqon Core v1.0 remains frozen. The `lib` directive belongs to the host/library layer and is not added to the frozen Core grammar.
 
-## Connecting a library
+## 1. Program syntax
 
-A program connects a library with a top-level directive:
+A library is connected at the beginning of a program:
 
 ```arqon
 lib graphics
@@ -16,33 +16,100 @@ call g_rect(100, 100, 240, 120, "#ffffff")
 call g_present()
 ```
 
-The directive uses the library name without the `.arq` extension. The loader resolves `graphics` to `graphics.arq`.
+Rules:
 
-## Resolution rules
+- The form is exactly `lib name`; omit the `.arq` extension.
+- Directives must be before the first executable statement.
+- Blank lines and `//` comments may appear among directives.
+- A library can be connected only once directly in one program.
+- A missing library, invalid name, duplicate directive, dependency cycle, or missing dependency is a `Library Error`.
+- Library functions use ordinary Arqon syntax and the existing Engine.
+- Library functions share the program's global function namespace. Duplicate function names are errors; there are no namespaces or aliases yet.
 
-- Library directives must appear before the program's first executable statement. Blank lines and `//` comments may appear between directives.
-- Multiple different libraries may be connected by writing one `lib name` directive per line.
-- A library is loaded once per program. Repeating the same name is a `Library Error`.
-- A missing library is a `Library Error`; it is not silently ignored.
-- Library source is parsed by the regular Arqon Engine. Library functions use the same language syntax and runtime as user functions.
-- Library functions are available to the program after the library declarations are loaded.
-- Function-name collisions are reported by the normal duplicate-function check.
-- Library code does not add new keywords or change Core v1.0 semantics.
+## 2. Library package layout
 
-## Library locations
+The canonical registry is:
 
-- **Arqon Studio desktop:** `libraries/<name>.arq` in the application resource folder or current working directory.
-- **Arqon Studio Web:** libraries are registered by the web runtime and supplied to the same Engine library resolver. The first registered library is `graphics`.
+```text
+libraries/
+  manifest.json
+  graphics.arq
+```
 
-## Engine API
+`manifest.json` is the package catalogue. Its schema version is separate from individual library versions.
 
-Native hosts provide a map of library names to source text:
+Each entry contains:
+
+| Field | Meaning |
+|---|---|
+| `name` | Identifier used after `lib`; also the package key |
+| `version` | Library release version |
+| `api_version` | Compatibility version of the public API |
+| `entry` | Single `.arq` source file within `libraries/` |
+| `description` | Short catalogue description |
+| `dependencies` | Other library names required by this package |
+| `targets` | Supported hosts, currently `web` and/or `desktop` |
+| `status` | Maturity label, e.g. `experimental` |
+| `capabilities` | Machine-readable feature tags |
+
+Package names and entry paths are validated by Studio. Entry paths must be a single filename ending in `.arq`; directory traversal is not accepted.
+
+## 3. Dependencies and load order
+
+A library declares dependencies at the beginning of its own `.arq` file using the same directive:
+
+```arqon
+lib base
+// Functions in this library may now call functions from base.
+fn helper(value): {
+    ret call base_helper(value)
+}
+```
+
+The loader resolves dependencies depth-first, before the library that needs them. A dependency already loaded through another package is reused once. Circular dependencies and repeated dependency declarations within one package are rejected.
+
+The manifest's `dependencies` list documents and validates package relationships. The source-level `lib dependency` directive controls Engine load order; keep the two lists consistent.
+
+## 4. Error locations
+
+The Engine preserves original source line numbers after removing `lib` directives and inserting library source. Runtime or syntax errors originating inside a library identify that library and its own line number.
+
+## 5. Hosts
+
+### Desktop Studio
+
+Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive.
+
+### Web Studio
+
+The browser build embeds the registry metadata and registered source files into the WebAssembly package. The **Библиотеки** panel lists the packages available in that published build. Adding a package to the repository does not make it available in the web build until the registry and build workflow include it.
+
+### Native Engine API
+
+Hosts provide library source text to:
 
 - `run_with_libraries(source, libraries, input, on_output)`
 - `run_with_replay_and_libraries(source, libraries, inputs, seed)`
 
-The existing `run`, `run_with_input`, `run_with_io`, and `run_with_replay` APIs remain available and continue to run programs that do not connect external libraries.
+The older `run`, `run_with_input`, `run_with_io`, and `run_with_replay` APIs remain available. Programs without `lib` directives continue to run through those APIs unchanged.
 
-## Current limitation
+## 6. Current limits
 
-The first version uses host-provided library registries. It does not yet include a package manager, online library catalogue, version constraints, dependency resolution, or automatic download of third-party libraries. Those are separate future features.
+Implemented:
+- explicit `lib name` directives;
+- manifest-backed package catalogue;
+- host-provided library registries;
+- transitive dependencies and deterministic dependency-first loading;
+- duplicate, missing, invalid-name, and cyclic-dependency errors;
+- original source line mapping;
+- desktop and browser catalogue views.
+
+Not implemented:
+- online package downloads or a public package server;
+- semantic version ranges and automatic version selection;
+- cryptographic package signing;
+- isolated namespaces;
+- automatic library updates;
+- arbitrary third-party library installation from the web.
+
+Library code currently runs with the same permissions and runtime limits as the calling Arqon program. Only install libraries from sources you trust.
