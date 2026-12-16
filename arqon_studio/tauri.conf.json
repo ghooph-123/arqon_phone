@@ -25,7 +25,8 @@
   "bundle": {
     "active": true,
     "resources": {
-      "../libraries/graphics.arq": "libraries/graphics.arq"
+      "../libraries/graphics.arq": "libraries/graphics.arq",
+      "../libraries/manifest.json": "libraries/manifest.json"
     },
     "icon": [
       "icons/icon.ico"
