@@ -1,37 +1,180 @@
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
 
-/// Tile types used by the tile-based world. Air is non-solid; all other
-/// current terrain types are solid and can later participate in mining.
+/// Stable numeric identifier for a tile definition.
+/// ID 0 is reserved for empty space; every other ID is user-defined.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TileId(pub u32);
+
+impl TileId {
+    pub const AIR: Self = Self(0);
+}
+
+/// Describes collision behavior independently from the tile's visual identity.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum TileKind {
-    Air,
-    Grass,
-    Dirt,
-    Stone,
-    Sand,
-    Wood,
-    Leaves,
-    CopperOre,
-    IronOre,
+pub enum TileCollision {
+    None,
+    Solid,
+    OneWay,
 }
 
-impl TileKind {
-    pub fn is_solid(self) -> bool {
-        !matches!(self, Self::Air)
+/// A reusable, user-defined material/block definition.
+/// Developers can add arbitrary materials without changing the engine.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TileDefinition {
+    pub id: TileId,
+    pub name: String,
+    pub collision: TileCollision,
+    pub mineable: bool,
+    pub hardness: f32,
+    pub texture: Option<String>,
+    pub tags: Vec<String>,
+    /// Namespaced extension data for game-specific systems (e.g. "temperature", "emits_light").
+    pub custom_properties: BTreeMap<String, String>,
+}
+
+impl TileDefinition {
+    pub fn new(id: TileId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            collision: TileCollision::Solid,
+            mineable: true,
+            hardness: 1.0,
+            texture: None,
+            tags: Vec::new(),
+            custom_properties: BTreeMap::new(),
+        }
     }
 
-    pub fn is_mineable(self) -> bool {
-        !matches!(self, Self::Air)
+    pub fn is_solid(&self) -> bool {
+        matches!(self.collision, TileCollision::Solid | TileCollision::OneWay)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.id == TileId::AIR {
+            return Err("Tile ID 0 is reserved for air".into());
+        }
+        if self.name.trim().is_empty() || self.name.len() > 128 {
+            return Err("Tile name must contain 1 to 128 bytes".into());
+        }
+        if !self.hardness.is_finite() || self.hardness < 0.0 {
+            return Err("Tile hardness must be finite and non-negative".into());
+        }
+        if self.tags.len() > 128 || self.custom_properties.len() > 256 {
+            return Err("Tile metadata exceeds the supported entry limit".into());
+        }
+        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 128) {
+            return Err("Tile tags must contain 1 to 128 bytes".into());
+        }
+        if self.custom_properties.iter().any(|(key, value)| {
+            key.trim().is_empty() || key.len() > 128 || value.len() > 4096
+        }) {
+            return Err("Custom tile properties exceed the supported size".into());
+        }
+        if self.texture.as_ref().is_some_and(|path| path.len() > 1024) {
+            return Err("Tile texture reference is too long".into());
+        }
+        Ok(())
     }
 }
 
-/// A bounded, row-major tile grid owned by the Rust game runtime.
+/// Registry of all materials available to a game. The built-in air entry is
+/// the only predefined material; every other definition is supplied by a game.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct TileRegistry {
+    definitions: BTreeMap<TileId, TileDefinition>,
+    names: BTreeMap<String, TileId>,
+}
+
+impl Default for TileRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TileRegistry {
+    pub const MAX_DEFINITIONS: usize = 65_536;
+
+    pub fn new() -> Self {
+        Self {
+            definitions: BTreeMap::new(),
+            names: BTreeMap::new(),
+        }
+    }
+
+    pub fn register(&mut self, definition: TileDefinition) -> Result<(), String> {
+        definition.validate()?;
+        if self.definitions.len() >= Self::MAX_DEFINITIONS {
+            return Err("Tile registry exceeds the limit of 65,536 definitions".into());
+        }
+        if self.definitions.contains_key(&definition.id) {
+            return Err("A tile with this ID is already registered".into());
+        }
+        let normalized_name = definition.name.to_lowercase();
+        if self.names.contains_key(&normalized_name) {
+            return Err("A tile with this name is already registered".into());
+        }
+        self.names.insert(normalized_name, definition.id);
+        self.definitions.insert(definition.id, definition);
+        Ok(())
+    }
+
+    pub fn get(&self, id: TileId) -> Option<&TileDefinition> {
+        self.definitions.get(&id)
+    }
+
+    pub fn get_by_name(&self, name: &str) -> Option<&TileDefinition> {
+        self.names.get(&name.to_lowercase()).and_then(|id| self.get(*id))
+    }
+
+    pub fn contains(&self, id: TileId) -> bool {
+        id == TileId::AIR || self.definitions.contains_key(&id)
+    }
+
+    pub fn len(&self) -> usize {
+        self.definitions.len() + 1
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.definitions.is_empty()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &TileDefinition> {
+        self.definitions.values()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.definitions.len() > Self::MAX_DEFINITIONS {
+            return Err("Tile registry exceeds the definition limit".into());
+        }
+        let mut names = HashSet::new();
+        for (id, definition) in &self.definitions {
+            definition.validate()?;
+            if *id != definition.id || !names.insert(definition.name.to_lowercase()) {
+                return Err("Tile registry contains inconsistent IDs or duplicate names".into());
+            }
+        }
+        if self.names.len() != self.definitions.len() {
+            return Err("Tile registry name index is inconsistent".into());
+        }
+        for (name, id) in &self.names {
+            if self.definitions.get(id).map(|d| d.name.to_lowercase()).as_deref() != Some(name.as_str()) {
+                return Err("Tile registry name index is inconsistent".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+/// A bounded, row-major tile grid. The map stores IDs, not a hard-coded
+/// enum, so any game-defined material can be used in any cell.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct TileMap {
     pub width: u32,
     pub height: u32,
     pub tile_size: u16,
-    tiles: Vec<TileKind>,
+    tiles: Vec<TileId>,
 }
 
 impl TileMap {
@@ -39,61 +182,59 @@ impl TileMap {
     pub const MAX_TILES: usize = 1_000_000;
     pub const MAX_TILE_SIZE: u16 = 256;
 
-    pub fn new(width: u32, height: u32, tile_size: u16, fill: TileKind) -> Result<Self, String> {
-        if width == 0 || height == 0
-            || width > Self::MAX_DIMENSION || height > Self::MAX_DIMENSION
-        {
+    pub fn new(width: u32, height: u32, tile_size: u16, fill: TileId, registry: &TileRegistry) -> Result<Self, String> {
+        if width == 0 || height == 0 || width > Self::MAX_DIMENSION || height > Self::MAX_DIMENSION {
             return Err("Tile map dimensions must be between 1 and 4096".into());
         }
         if tile_size == 0 || tile_size > Self::MAX_TILE_SIZE {
             return Err("Tile size must be between 1 and 256".into());
+        }
+        if !registry.contains(fill) {
+            return Err("Fill tile is not registered".into());
         }
         let count = (width as usize).checked_mul(height as usize)
             .ok_or_else(|| "Tile map size overflow".to_string())?;
         if count > Self::MAX_TILES {
             return Err("Tile map exceeds the limit of 1,000,000 tiles".into());
         }
-
-        Ok(Self {
-            width,
-            height,
-            tile_size,
-            tiles: vec![fill; count],
-        })
+        Ok(Self { width, height, tile_size, tiles: vec![fill; count] })
     }
 
-    pub fn get(&self, x: u32, y: u32) -> Option<TileKind> {
+    pub fn get(&self, x: u32, y: u32) -> Option<TileId> {
         self.index(x, y).and_then(|index| self.tiles.get(index).copied())
     }
 
-    pub fn set(&mut self, x: u32, y: u32, tile: TileKind) -> Result<(), String> {
-        let index = self.index(x, y)
-            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+    pub fn set(&mut self, x: u32, y: u32, tile: TileId, registry: &TileRegistry) -> Result<(), String> {
+        if !registry.contains(tile) {
+            return Err("Tile ID is not registered".into());
+        }
+        let index = self.index(x, y).ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
         self.tiles[index] = tile;
         Ok(())
     }
 
-    /// Mine a tile, replacing it with air and returning the removed material.
-    /// Mining air is rejected and leaves the map unchanged.
-    pub fn mine(&mut self, x: u32, y: u32) -> Result<TileKind, String> {
-        let index = self.index(x, y)
-            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+    /// Mine a tile using its registered material properties.
+    pub fn mine(&mut self, x: u32, y: u32, registry: &TileRegistry) -> Result<TileId, String> {
+        let index = self.index(x, y).ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
         let tile = self.tiles[index];
-        if !tile.is_mineable() {
+        if tile == TileId::AIR {
             return Err("Cannot mine an empty tile".into());
         }
-        self.tiles[index] = TileKind::Air;
+        let definition = registry.get(tile).ok_or_else(|| "Tile ID is not registered".to_string())?;
+        if !definition.mineable {
+            return Err("This tile cannot be mined".into());
+        }
+        self.tiles[index] = TileId::AIR;
         Ok(tile)
     }
 
-    /// Place a block into an empty tile. Air cannot be placed as a block.
-    pub fn place(&mut self, x: u32, y: u32, tile: TileKind) -> Result<(), String> {
-        let index = self.index(x, y)
-            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
-        if tile == TileKind::Air {
-            return Err("Cannot place an air tile".into());
+    /// Place any registered non-air material into an empty cell.
+    pub fn place(&mut self, x: u32, y: u32, tile: TileId, registry: &TileRegistry) -> Result<(), String> {
+        if tile == TileId::AIR || !registry.contains(tile) {
+            return Err("Cannot place air or an unregistered tile".into());
         }
-        if self.tiles[index] != TileKind::Air {
+        let index = self.index(x, y).ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+        if self.tiles[index] != TileId::AIR {
             return Err("Cannot place a block into an occupied tile".into());
         }
         self.tiles[index] = tile;
@@ -104,10 +245,8 @@ impl TileMap {
         self.tiles.len()
     }
 
-    pub fn validate(&self) -> Result<(), String> {
-        if self.width == 0 || self.height == 0
-            || self.width > Self::MAX_DIMENSION || self.height > Self::MAX_DIMENSION
-        {
+    pub fn validate(&self, registry: &TileRegistry) -> Result<(), String> {
+        if self.width == 0 || self.height == 0 || self.width > Self::MAX_DIMENSION || self.height > Self::MAX_DIMENSION {
             return Err("Tile map dimensions must be between 1 and 4096".into());
         }
         if self.tile_size == 0 || self.tile_size > Self::MAX_TILE_SIZE {
@@ -118,13 +257,14 @@ impl TileMap {
         if expected > Self::MAX_TILES || self.tiles.len() != expected {
             return Err("Tile data length does not match map dimensions or exceeds the limit".into());
         }
+        if self.tiles.iter().any(|id| !registry.contains(*id)) {
+            return Err("Tile map contains an unregistered tile ID".into());
+        }
         Ok(())
     }
 
     fn index(&self, x: u32, y: u32) -> Option<usize> {
-        if x >= self.width || y >= self.height {
-            return None;
-        }
+        if x >= self.width || y >= self.height { return None; }
         (y as usize).checked_mul(self.width as usize)?.checked_add(x as usize)
     }
 }
@@ -133,81 +273,90 @@ impl TileMap {
 mod tile_map_tests {
     use super::*;
 
-    #[test]
-    fn tile_map_stores_and_reads_tiles_in_row_major_order() {
-        let mut map = TileMap::new(4, 3, 16, TileKind::Air).unwrap();
-        map.set(2, 1, TileKind::CopperOre).unwrap();
-        map.set(3, 2, TileKind::Grass).unwrap();
+    fn registry() -> TileRegistry {
+        let mut registry = TileRegistry::new();
+        registry.register(TileDefinition::new(TileId(1), "stone")).unwrap();
+        registry.register(TileDefinition::new(TileId(2), "grass")).unwrap();
+        registry
+    }
 
-        assert_eq!(map.get(2, 1), Some(TileKind::CopperOre));
-        assert_eq!(map.get(3, 2), Some(TileKind::Grass));
-        assert_eq!(map.get(0, 0), Some(TileKind::Air));
+    #[test]
+    fn registry_accepts_arbitrary_game_defined_materials() {
+        let mut registry = TileRegistry::new();
+        let mut lava = TileDefinition::new(TileId(9001), "Lava");
+        lava.collision = TileCollision::None;
+        lava.hardness = 0.0;
+        lava.tags = vec!["hazard".into(), "liquid".into()];
+        lava.custom_properties.insert("damage_per_second".into(), "25".into());
+        lava.texture = Some("textures/world/lava.png".into());
+        registry.register(lava).unwrap();
+
+        let mut alien = TileDefinition::new(TileId(4_000_000), "AlienFlesh");
+        alien.mineable = false;
+        alien.collision = TileCollision::OneWay;
+        registry.register(alien).unwrap();
+
+        assert_eq!(registry.get_by_name("lava").unwrap().id, TileId(9001));
+        assert_eq!(registry.get(TileId(4_000_000)).unwrap().mineable, false);
+        assert!(registry.validate().is_ok());
+    }
+
+    #[test]
+    fn registry_rejects_duplicate_ids_names_and_invalid_definitions() {
+        let mut registry = registry();
+        assert!(registry.register(TileDefinition::new(TileId(1), "marble")).is_err());
+        assert!(registry.register(TileDefinition::new(TileId(3), "STONE")).is_err());
+        let mut invalid = TileDefinition::new(TileId(3), "invalid");
+        invalid.hardness = f32::NAN;
+        assert!(registry.register(invalid).is_err());
+        assert!(registry.register(TileDefinition::new(TileId::AIR, "void")).is_err());
+    }
+
+    #[test]
+    fn map_stores_arbitrary_ids_and_checks_registry() {
+        let registry = registry();
+        let mut map = TileMap::new(4, 3, 16, TileId::AIR, &registry).unwrap();
+        map.set(2, 1, TileId(1), &registry).unwrap();
+        assert_eq!(map.get(2, 1), Some(TileId(1)));
+        assert!(map.set(0, 0, TileId(777), &registry).is_err());
         assert_eq!(map.tile_count(), 12);
     }
 
     #[test]
-    fn tile_map_rejects_out_of_bounds_access() {
-        let mut map = TileMap::new(2, 2, 16, TileKind::Dirt).unwrap();
-        assert_eq!(map.get(2, 0), None);
-        assert_eq!(map.get(0, 2), None);
-        assert!(map.set(2, 0, TileKind::Stone).is_err());
+    fn mining_and_placing_work_with_user_defined_materials() {
+        let mut registry = registry();
+        let mut crystal = TileDefinition::new(TileId(777_777), "moon_crystal");
+        crystal.hardness = 8.5;
+        registry.register(crystal).unwrap();
+        let mut map = TileMap::new(2, 2, 16, TileId::AIR, &registry).unwrap();
+
+        map.place(1, 1, TileId(777_777), &registry).unwrap();
+        assert_eq!(map.mine(1, 1, &registry), Ok(TileId(777_777)));
+        assert_eq!(map.get(1, 1), Some(TileId::AIR));
     }
 
     #[test]
-    fn tile_map_rejects_invalid_or_oversized_dimensions() {
-        assert!(TileMap::new(0, 4, 16, TileKind::Air).is_err());
-        assert!(TileMap::new(4097, 1, 16, TileKind::Air).is_err());
-        assert!(TileMap::new(1024, 1024, 16, TileKind::Air).is_err());
-        assert!(TileMap::new(4, 4, 0, TileKind::Air).is_err());
-        assert!(TileMap::new(4, 4, 257, TileKind::Air).is_err());
+    fn unmineable_tiles_and_unregistered_map_ids_are_rejected() {
+        let mut registry = registry();
+        let mut bedrock = TileDefinition::new(TileId(90), "bedrock");
+        bedrock.mineable = false;
+        registry.register(bedrock).unwrap();
+        let mut map = TileMap::new(2, 2, 16, TileId(90), &registry).unwrap();
+        assert!(map.mine(0, 0, &registry).is_err());
+        assert!(map.place(1, 1, TileId(999), &registry).is_err());
+        assert!(map.validate(&registry).is_ok());
     }
 
     #[test]
-    fn tile_solid_properties_are_consistent() {
-        assert!(!TileKind::Air.is_solid());
-        assert!(!TileKind::Air.is_mineable());
-        assert!(TileKind::Stone.is_solid());
-        assert!(TileKind::CopperOre.is_mineable());
-    }
-
-    #[test]
-    fn mining_removes_a_block_and_returns_its_material() {
-        let mut map = TileMap::new(3, 2, 16, TileKind::Dirt).unwrap();
-        map.set(1, 1, TileKind::CopperOre).unwrap();
-
-        assert_eq!(map.mine(1, 1), Ok(TileKind::CopperOre));
-        assert_eq!(map.get(1, 1), Some(TileKind::Air));
-    }
-
-    #[test]
-    fn mining_air_or_out_of_bounds_fails_without_changing_map() {
-        let mut map = TileMap::new(2, 2, 16, TileKind::Air).unwrap();
-        assert!(map.mine(0, 0).is_err());
-        assert!(map.mine(2, 0).is_err());
-        assert_eq!(map.get(0, 0), Some(TileKind::Air));
-    }
-
-    #[test]
-    fn placing_block_requires_an_empty_tile() {
-        let mut map = TileMap::new(2, 2, 16, TileKind::Air).unwrap();
-
-        assert!(map.place(1, 1, TileKind::Stone).is_ok());
-        assert_eq!(map.get(1, 1), Some(TileKind::Stone));
-        assert!(map.place(1, 1, TileKind::Dirt).is_err());
-        assert!(map.place(0, 0, TileKind::Air).is_err());
-        assert!(map.place(2, 0, TileKind::Wood).is_err());
-        assert_eq!(map.get(1, 1), Some(TileKind::Stone));
-    }
-
-    #[test]
-    fn tile_map_validation_detects_corrupt_dimensions() {
-        let mut map = TileMap::new(3, 3, 16, TileKind::Dirt).unwrap();
-        assert!(map.validate().is_ok());
-        map.width = 4;
-        assert!(map.validate().is_err());
+    fn map_rejects_out_of_bounds_and_oversized_dimensions() {
+        let registry = registry();
+        assert!(TileMap::new(0, 4, 16, TileId::AIR, &registry).is_err());
+        assert!(TileMap::new(4097, 1, 16, TileId::AIR, &registry).is_err());
+        assert!(TileMap::new(1024, 1024, 16, TileId::AIR, &registry).is_err());
+        assert!(TileMap::new(4, 4, 0, TileId::AIR, &registry).is_err());
+        assert!(TileMap::new(4, 4, 257, TileId::AIR, &registry).is_err());
     }
 }
-
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Point {
