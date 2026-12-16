@@ -1069,6 +1069,7 @@ struct Runtime<'a> {
     output: String,
     input: &'a mut dyn FnMut(&str) -> Result<String, String>,
     on_output: &'a mut dyn FnMut(&str),
+    native_function: &'a mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
     call_depth: usize,
     loop_depth: usize,
     total_loop_iterations: usize,
@@ -1092,6 +1093,7 @@ impl<'a> Runtime<'a> {
     fn new(
         input: &'a mut dyn FnMut(&str) -> Result<String, String>,
         on_output: &'a mut dyn FnMut(&str),
+        native_function: &'a mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
         replay_seed: Option<u64>,
     ) -> Self {
         Self {
@@ -1101,6 +1103,7 @@ impl<'a> Runtime<'a> {
             output: String::new(),
             input,
             on_output,
+            native_function,
             call_depth: 0,
             loop_depth: 0,
             total_loop_iterations: 0,
@@ -1454,9 +1457,16 @@ impl<'a> Runtime<'a> {
         args: Vec<Value>,
         line: usize,
     ) -> Result<Value, ArqonError> {
-        let function = self
-            .get_function(name)
-            .ok_or_else(|| error("Name Error", format!("Unknown function '{name}'"), line))?;
+        let function = match self.get_function(name) {
+            Some(function) => function,
+            None => {
+                return match (self.native_function)(name, args) {
+                    Some(Ok(value)) => Ok(value),
+                    Some(Err(message)) => Err(error("Native Function Error", message, line)),
+                    None => Err(error("Name Error", format!("Unknown function '{name}'"), line)),
+                };
+            }
+        };
 
         if args.len() != function.params.len() {
             return Err(error(
@@ -2370,11 +2380,51 @@ where
         .map_err(|issue| map_resolved_error(issue, &resolved_source.origins))
 }
 
+/// Executes a library-backed program with host-provided native functions.
+/// Native functions belong to the embedding application and do not change
+/// Arqon Core syntax or add language-level built-ins.
+pub fn run_with_libraries_and_native_functions<F, O, N>(
+    source: &str,
+    libraries: &HashMap<String, String>,
+    input: F,
+    on_output: O,
+    mut native_function: N,
+) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    O: FnMut(&str),
+    N: FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
+{
+    let resolved_source = resolve_library_source(source, libraries)?;
+    run_with_io_seeded_and_native(
+        &resolved_source.text,
+        input,
+        on_output,
+        None,
+        &mut native_function,
+    ).map_err(|issue| map_resolved_error(issue, &resolved_source.origins))
+}
+
 fn run_with_io_seeded<F, O>(
+    source: &str,
+    input: F,
+    on_output: O,
+    replay_seed: Option<u64>,
+) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    O: FnMut(&str),
+{
+    let mut native_function = |_: &str, _: Vec<Value>| None;
+    run_with_io_seeded_and_native(source, input, on_output, replay_seed, &mut native_function)
+}
+
+fn run_with_io_seeded_and_native<F, O>(
     source: &str,
     mut input: F,
     mut on_output: O,
     replay_seed: Option<u64>,
+    native_function: &mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
 ) -> Result<String, ArqonError>
 where
     F: FnMut(&str) -> Result<String, String>,
@@ -2420,7 +2470,7 @@ where
     let mut parser = Parser::new(tokens);
     let statements = parser.parse_program()?;
 
-    let mut runtime = Runtime::new(&mut input, &mut on_output, replay_seed);
+    let mut runtime = Runtime::new(&mut input, &mut on_output, native_function, replay_seed);
     runtime.execute_block(&statements)?;
 
     Ok(runtime.output)
