@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
@@ -23,44 +23,102 @@ struct OutputChunk {
     text: String,
 }
 
-fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, String>, String> {
-    let mut libraries = HashMap::new();
+#[derive(Clone, Deserialize, Serialize)]
+struct LibraryMetadata {
+    name: String,
+    version: String,
+    api_version: String,
+    entry: String,
+    description: String,
+    dependencies: Vec<String>,
+    targets: Vec<String>,
+    status: String,
+    capabilities: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct LibraryManifest {
+    schema_version: u32,
+    libraries: Vec<LibraryMetadata>,
+}
+
+fn library_roots(app: &AppHandle) -> Vec<std::path::PathBuf> {
     let mut roots = Vec::new();
     if let Ok(current) = std::env::current_dir() {
         roots.push(current.join("libraries"));
+        if let Some(parent) = current.parent() {
+            roots.push(parent.join("libraries"));
+        }
     }
     if let Ok(resources) = app.path().resource_dir() {
         roots.push(resources.join("libraries"));
     }
+    roots
+}
 
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with("//") {
+fn read_library_manifest(app: &AppHandle) -> Result<(Vec<LibraryMetadata>, std::path::PathBuf), String> {
+    for root in library_roots(app) {
+        let path = root.join("manifest.json");
+        if !path.is_file() {
             continue;
         }
-        let Some(name) = trimmed.strip_prefix("lib ") else {
-            break;
-        };
-        let name = name.trim();
-        if name.is_empty()
-            || !name.chars().all(|character| character.is_alphanumeric() || character == '_')
-            || name.starts_with('_')
-            || name.ends_with('_')
-        {
-            return Err("Invalid library name in 'lib' directive".to_string());
+        let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
+        let manifest: LibraryManifest = serde_json::from_str(&raw)
+            .map_err(|error| format!("Invalid libraries/manifest.json: {error}"))?;
+        if manifest.schema_version != 1 {
+            return Err(format!("Unsupported library manifest schema: {}", manifest.schema_version));
         }
-        let mut content = None;
-        for root in &roots {
-            let path = root.join(format!("{name}.arq"));
-            if let Ok(source) = std::fs::read_to_string(path) {
-                content = Some(source);
-                break;
+        return Ok((manifest.libraries, root));
+    }
+    Err("Library manifest was not found. Expected libraries/manifest.json.".to_string())
+}
+
+fn validate_library_metadata(libraries: &[LibraryMetadata]) -> Result<(), String> {
+    let mut names = std::collections::HashSet::new();
+    for library in libraries {
+        if library.name.is_empty()
+            || !library.name.chars().all(|character| character.is_alphanumeric() || character == '_')
+            || library.name.starts_with('_')
+            || library.name.ends_with('_')
+        {
+            return Err(format!("Invalid library name in manifest: '{}'", library.name));
+        }
+        if !names.insert(library.name.as_str()) {
+            return Err(format!("Duplicate library '{}' in manifest", library.name));
+        }
+        let entry = std::path::Path::new(&library.entry);
+        if entry.components().count() != 1 || entry.extension().and_then(|ext| ext.to_str()) != Some("arq") {
+            return Err(format!("Invalid entry path for library '{}'", library.name));
+        }
+    }
+    for library in libraries {
+        for dependency in &library.dependencies {
+            if !names.contains(dependency.as_str()) {
+                return Err(format!("Library '{}' declares missing dependency '{}'", library.name, dependency));
             }
         }
-        let content = content.ok_or_else(|| format!("Library '{name}' was not found in the libraries folder"))?;
-        libraries.insert(name.to_string(), content);
+    }
+    Ok(())
+}
+
+fn load_libraries(app: &AppHandle) -> Result<HashMap<String, String>, String> {
+    let (metadata, root) = read_library_manifest(app)?;
+    validate_library_metadata(&metadata)?;
+    let mut libraries = HashMap::new();
+    for library in metadata {
+        let path = root.join(&library.entry);
+        let source = std::fs::read_to_string(&path)
+            .map_err(|error| format!("Could not read library '{}': {error}", library.name))?;
+        libraries.insert(library.name, source);
     }
     Ok(libraries)
+}
+
+#[tauri::command]
+fn list_libraries(app: AppHandle) -> Result<Vec<LibraryMetadata>, String> {
+    let (metadata, _) = read_library_manifest(&app)?;
+    validate_library_metadata(&metadata)?;
+    Ok(metadata)
 }
 
 #[tauri::command]
@@ -69,7 +127,7 @@ async fn run_arqon(
     state: State<'_, StudioState>,
     source: String,
 ) -> Result<String, String> {
-    let libraries = load_libraries(&app, &source)?;
+    let libraries = load_libraries(&app)?;
     let pending_inputs = Arc::clone(&state.pending_inputs);
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
