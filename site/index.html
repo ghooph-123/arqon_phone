@@ -47,9 +47,16 @@
     .workspace-track.show-output { transform:translateX(-33.333333%); }
     .workspace-track.show-game { transform:translateX(-66.666667%); }
     .workspace-screen { flex:0 0 33.333333%; width:33.333333%; min-width:0; max-width:33.333333%; height:100%; min-height:0; display:flex; flex-direction:column; padding:0; overflow:hidden; }
-    .game-stage { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px; background:#10191e; }
-    #game-canvas { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:#17242b; border:1px solid #394b50; border-radius:8px; }
-    #game-log { flex:0 0 112px; overflow:auto; margin:0 10px 10px; padding:9px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace; }
+    .game-stage { position:relative; flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px; overflow:hidden; background:#10191e; }
+    #game-canvas { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:#17242b; border:1px solid #394b50; border-radius:8px; touch-action:none; }
+    #game-log { flex:0 0 42px; overflow:auto; margin:0 10px 10px; padding:8px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.35 ui-monospace,monospace; }
+    .touch-controls { position:absolute; inset:0; z-index:4; display:none; align-items:flex-end; justify-content:space-between; padding:18px 18px 20px; pointer-events:none; }
+    .touch-joystick { width:122px; height:122px; flex:0 0 122px; border:2px solid rgba(230,240,230,.28); border-radius:50%; background:rgba(12,24,18,.48); box-shadow:inset 0 0 22px rgba(0,0,0,.24); position:relative; pointer-events:auto; touch-action:none; }
+    .touch-joystick::after { content:""; position:absolute; inset:31px; border:1px solid rgba(230,240,230,.16); border-radius:50%; }
+    .touch-stick { position:absolute; width:52px; height:52px; left:33px; top:33px; border:2px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(205,225,205,.42); box-shadow:0 3px 12px rgba(0,0,0,.35); transform:translate(0,0); }
+    .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
+    .touch-dash:active { transform:scale(.94); }
+    @media (max-width:700px) { .touch-controls.active { display:flex; } }
     .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
     .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
@@ -174,7 +181,13 @@
       </section>
       <section class="workspace-screen" aria-label="Игровое окно">
         <div class="screen-heading"><span>Игровое окно</span><button class="clear-button" id="clear-game" type="button">Очистить</button></div>
-        <div class="game-stage"><canvas id="game-canvas" width="800" height="600" aria-label="Игровая сцена"></canvas></div>
+        <div class="game-stage">
+          <canvas id="game-canvas" width="800" height="600" aria-label="Игровая сцена"></canvas>
+          <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
+            <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
+            <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
+          </div>
+        </div>
         <pre id="game-log" aria-live="polite"></pre>
       </section>
     </div>
@@ -280,11 +293,119 @@
       target.scrollTop=target.scrollHeight;
     }
 
+    let touchGame = null;
+    let touchFrame = 0;
+    let touchDashHeld = false;
+    const touchKeys = new Set();
+
+    function stopTouchGame() {
+      if (touchFrame) cancelAnimationFrame(touchFrame);
+      touchFrame = 0;
+      touchGame = null;
+      touchDashHeld = false;
+      $("touch-controls").classList.remove("active");
+      $("touch-stick").style.transform = "translate(0px,0px)";
+    }
+
+    function startTouchGame(protocolOutput) {
+      stopTouchGame();
+      const game = { title:"Игра", width:800, height:600, goal:0, player:{x:60,y:300,r:15}, walls:[], crystals:[], exit:{x:740,y:540}, collected:0, won:false, message:"Собери все кристаллы и доберись до выхода.", input:{x:0,y:0}, last:0 };
+      for (const line of protocolOutput.split("\n")) {
+        if (!line.startsWith("@ARQON_TOUCH|")) continue;
+        const p=line.split("|"), num=i=>Number(p[i]);
+        if (p[1]==="world") { game.title=p[2]; game.width=num(3); game.height=num(4); game.goal=num(5); }
+        else if (p[1]==="player") { game.player.x=num(2); game.player.y=num(3); }
+        else if (p[1]==="wall") game.walls.push({x:num(2),y:num(3),w:num(4),h:num(5)});
+        else if (p[1]==="crystal") game.crystals.push({x:num(2),y:num(3),active:true});
+        else if (p[1]==="exit") game.exit={x:num(2),y:num(3)};
+      }
+      if (!game.goal || game.crystals.length!==game.goal) throw new Error("Игровой мир задан некорректно: число кристаллов не совпадает с целью.");
+      const canvas=$("game-canvas");
+      canvas.width=game.width; canvas.height=game.height;
+      game.ctx=canvas.getContext("2d");
+      touchGame=game;
+      $("touch-controls").classList.add("active");
+      $("game-log").textContent=game.message;
+      switchView("game");
+      touchFrame=requestAnimationFrame(touchGameLoop);
+    }
+
+    function touchGameLoop(time) {
+      const g=touchGame;
+      if (!g) return;
+      const dt=g.last?Math.min(.045,(time-g.last)/1000):0;
+      g.last=time;
+      if (!g.won) {
+        let ix=g.input.x, iy=g.input.y;
+        if (touchKeys.has("arrowleft")||touchKeys.has("a")) ix-=1;
+        if (touchKeys.has("arrowright")||touchKeys.has("d")) ix+=1;
+        if (touchKeys.has("arrowup")||touchKeys.has("w")) iy-=1;
+        if (touchKeys.has("arrowdown")||touchKeys.has("s")) iy+=1;
+        const mag=Math.hypot(ix,iy);
+        if (mag>1) { ix/=mag; iy/=mag; }
+        const speed=(touchDashHeld||touchKeys.has("shift"))?275:175;
+        const r=g.player.r;
+        const blocked=(x,y)=>g.walls.some(w=>{const cx=Math.max(w.x,Math.min(x,w.x+w.w)),cy=Math.max(w.y,Math.min(y,w.y+w.h));return (x-cx)**2+(y-cy)**2<r*r;});
+        const nx=Math.max(r,Math.min(g.width-r,g.player.x+ix*speed*dt));
+        const ny=Math.max(r,Math.min(g.height-r,g.player.y+iy*speed*dt));
+        if (!blocked(nx,g.player.y)) g.player.x=nx;
+        if (!blocked(g.player.x,ny)) g.player.y=ny;
+        for (const c of g.crystals) if(c.active&&Math.hypot(g.player.x-c.x,g.player.y-c.y)<25){c.active=false;g.collected++;g.message="Кристалл найден: "+g.collected+" / "+g.goal;$("game-log").textContent=g.message;}
+        if(g.collected===g.goal&&Math.hypot(g.player.x-g.exit.x,g.player.y-g.exit.y)<34){g.won=true;g.message="Ты нашёл все кристаллы и открыл выход. Победа!";$("game-log").textContent=g.message;}
+      }
+      drawTouchGame(g,time);
+      touchFrame=requestAnimationFrame(touchGameLoop);
+    }
+
+    function drawTouchGame(g,time) {
+      const c=g.ctx,w=g.width,h=g.height;
+      c.clearRect(0,0,w,h);
+      c.fillStyle="#183b2c";c.fillRect(0,0,w,h);
+      c.strokeStyle="rgba(190,225,185,.07)";c.lineWidth=1;
+      for(let x=0;x<w;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
+      for(let y=0;y<h;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+      for(let i=0;i<42;i++){const x=(i*173+37)%w,y=(i*97+21)%h;c.fillStyle="rgba(150,195,125,.09)";c.beginPath();c.arc(x,y,3+(i%4),0,Math.PI*2);c.fill();}
+      for(const wall of g.walls){c.fillStyle="#315b3c";c.fillRect(wall.x,wall.y,wall.w,wall.h);c.fillStyle="#527b4d";c.fillRect(wall.x+4,wall.y+4,wall.w-8,5);c.strokeStyle="#789064";c.strokeRect(wall.x+.5,wall.y+.5,wall.w-1,wall.h-1);}
+      c.save();c.translate(g.exit.x,g.exit.y);c.strokeStyle=g.collected===g.goal?"#d8f6a0":"#718b75";c.lineWidth=7;c.beginPath();c.arc(0,0,24,0,Math.PI*2);c.stroke();c.fillStyle=g.collected===g.goal?"rgba(183,242,137,.35)":"rgba(110,140,120,.2)";c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.fill();c.restore();
+      for(const crystal of g.crystals)if(crystal.active){const pulse=1+Math.sin(time/180+crystal.x)*.12;c.save();c.translate(crystal.x,crystal.y);c.rotate(Math.PI/4);c.fillStyle="#8be7ee";c.shadowColor="#8be7ee";c.shadowBlur=16;c.fillRect(-7*pulse,-7*pulse,14*pulse,14*pulse);c.restore();}
+      c.fillStyle="rgba(0,0,0,.32)";c.fillRect(16,14,280,48);c.fillStyle="#f1f5df";c.font="bold 23px system-ui";c.fillText(g.title,29,43);c.font="15px system-ui";c.fillStyle="#c6dfbd";c.fillText("Кристаллы: "+g.collected+" / "+g.goal,29,62);
+      c.save();c.translate(g.player.x,g.player.y);c.fillStyle="rgba(0,0,0,.3)";c.beginPath();c.ellipse(2,12,16,7,0,0,Math.PI*2);c.fill();c.fillStyle="#e8c98b";c.beginPath();c.arc(0,0,g.player.r,0,Math.PI*2);c.fill();c.fillStyle="#395b83";c.beginPath();c.arc(0,3,10,0,Math.PI*2);c.fill();c.fillStyle="#fff0c8";c.beginPath();c.arc(5,-5,3,0,Math.PI*2);c.fill();c.restore();
+      if(g.won){c.fillStyle="rgba(8,20,13,.78)";c.fillRect(0,0,w,h);c.textAlign="center";c.fillStyle="#eaffd0";c.font="bold 42px system-ui";c.fillText("ПОБЕДА!",w/2,h/2-8);c.font="20px system-ui";c.fillText("Все кристаллы собраны",w/2,h/2+30);c.textAlign="left";}
+    }
+
+    function setJoystick(event) {
+      if(!touchGame)return;
+      const base=$("touch-joystick").getBoundingClientRect(),cx=base.left+base.width/2,cy=base.top+base.height/2;
+      let dx=event.clientX-cx,dy=event.clientY-cy;const max=38,dist=Math.hypot(dx,dy);
+      if(dist>max){dx=dx/dist*max;dy=dy/dist*max;}
+      touchGame.input.x=dx/max;touchGame.input.y=dy/max;
+      $("touch-stick").style.transform="translate("+dx+"px,"+dy+"px)";
+    }
+    const joystick=$("touch-joystick");
+    joystick.addEventListener("pointerdown",event=>{event.preventDefault();joystick.setPointerCapture(event.pointerId);setJoystick(event);});
+    joystick.addEventListener("pointermove",event=>{if(joystick.hasPointerCapture(event.pointerId))setJoystick(event);});
+    const releaseJoystick=event=>{if(joystick.hasPointerCapture(event.pointerId))joystick.releasePointerCapture(event.pointerId);if(touchGame)touchGame.input={x:0,y:0};$("touch-stick").style.transform="translate(0px,0px)";};
+    joystick.addEventListener("pointerup",releaseJoystick);joystick.addEventListener("pointercancel",releaseJoystick);
+    const dash=$("touch-dash");
+    dash.addEventListener("pointerdown",event=>{event.preventDefault();touchDashHeld=true;dash.setPointerCapture(event.pointerId);});
+    const releaseDash=event=>{touchDashHeld=false;if(dash.hasPointerCapture(event.pointerId))dash.releasePointerCapture(event.pointerId);};
+    dash.addEventListener("pointerup",releaseDash);dash.addEventListener("pointercancel",releaseDash);dash.addEventListener("lostpointercapture",()=>touchDashHeld=false);
+    window.addEventListener("keydown",event=>{const key=event.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright","w","a","s","d","shift"].includes(key)&&touchGame){touchKeys.add(key);event.preventDefault();}});
+    window.addEventListener("keyup",event=>touchKeys.delete(event.key.toLowerCase()));
+    window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
+
     async function runBrowserProgram(program) {
-      const gameMode = /^\s*\/\/ @arqon:graphics/m.test(program);
-      const executable = gameMode ? graphicsPrelude + "\n" + program : program;
+      const touchMode = /^\\s*\\/\\/ @arqon:touchgame/m.test(program);
+      const gameMode = touchMode || /^\\s*\\/\\/ @arqon:graphics/m.test(program);
+      const executable = gameMode ? graphicsPrelude + "\\n" + program : program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      if (touchMode) {
+        const state=wasmStep(executable,inputs,seed);
+        if(!state.done) throw new Error("В этой игре нельзя использовать inp(): управление обрабатывается игровым циклом.");
+        startTouchGame(state.output);
+        return state.output;
+      }
       let shownOutputLength = 0;
       while (true) {
         const state = wasmStep(executable, inputs, seed);
@@ -313,7 +434,7 @@
     $("code-view").addEventListener("click", () => switchView("code"));
     $("output-view").addEventListener("click", () => switchView("output"));
     $("game-view").addEventListener("click", () => switchView("game"));
-    $("clear-game").addEventListener("click", () => { $("game-log").textContent=""; if (gameContext) { gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height); } });
+    $("clear-game").addEventListener("click", () => { stopTouchGame(); $("game-log").textContent=""; if (gameContext) { gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height); } });
 
     source.addEventListener("input", paint);
     source.addEventListener("scroll", syncScroll);
@@ -366,6 +487,7 @@
 
     button.addEventListener("click", async () => {
       button.disabled = true;
+      stopTouchGame();
       switchView("output");
       output.classList.remove("error");
       output.textContent = ""; $("game-log").textContent="";
@@ -376,7 +498,7 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\s*\/\/ @arqon:graphics/m.test(source.value);
+          const gameMode = /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
           if (gameMode) switchView("game");
           await runBrowserProgram(source.value);
         }
