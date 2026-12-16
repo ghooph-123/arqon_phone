@@ -493,7 +493,7 @@
 
     async function runBrowserProgram(program) {
       const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
-      const libraryGraphics = /^\s*lib\s+graphics\s*$/m.test(program);
+      const libraryGraphics = /^\s*lib\s+(?:graphics|game)\s*$/m.test(program);
       const gameMode = touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
       const executable = program;
       const inputs = [];
@@ -625,7 +625,7 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\s*lib\s+graphics\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
+          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
           if (gameMode) $("output-panel").classList.add("graphics-active");
           await runBrowserProgram(source.value);
         }
