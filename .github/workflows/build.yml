@@ -11,6 +11,7 @@ on:
       - 'site/index.html'
       - 'arqon_graphics/**'
       - 'examples/09_greenfall_2d.arq'
+      - 'examples/10_forest_lights_mobile.arq'
       - 'arqon_engine/tests/examples.rs'
 
 permissions:
