@@ -88,6 +88,14 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      - name: Run Game Runtime foundation example
+        shell: pwsh
+        run: |
+          cargo run --manifest-path "arqon_game/Cargo.toml" --example foundation_check
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+
       - name: Check Arqon Studio integration
         shell: pwsh
         run: |
