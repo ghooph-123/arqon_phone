@@ -42,6 +42,18 @@
       button:active:not(:disabled),.file-label:active { transform:none; }
     }
     input[type=file] { display:none; }
+    .library-modal { position:fixed; inset:0; z-index:40; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.72); }
+    .library-modal[hidden] { display:none; }
+    .library-dialog { width:min(680px,100%); max-height:80dvh; overflow:auto; padding:20px; border:1px solid #444; border-radius:15px; background:#191919; box-shadow:0 24px 80px rgba(0,0,0,.6); }
+    .library-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .library-heading h2 { margin:0; font-size:21px; }
+    .library-description { color:#aaa; line-height:1.5; }
+    .library-list { display:grid; gap:10px; }
+    .library-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px; border:1px solid #383838; border-radius:11px; background:#202020; }
+    .library-card h3 { margin:0 0 5px; font-size:16px; }
+    .library-card p { margin:0; color:#aaa; font-size:13px; line-height:1.4; }
+    .library-meta { margin-top:6px; color:#858585; font-size:12px; }
+    .library-error { color:#ff8585; }
     .workspace { position:relative; width:100%; height:min(74vh, 900px); min-height:420px; overflow:hidden; border:1px solid #414141; border-radius:15px; background:#171717; }
     .workspace-track { display:flex; width:200%; height:100%; transform:translateX(0); transition:transform .38s cubic-bezier(.22,.75,.25,1); will-change:transform; }
     .workspace-track.show-output { transform:translateX(-50%); }
@@ -168,9 +180,18 @@
     <button class="primary" id="run" disabled>Запустить</button>
     <label class="file-label" for="open-file">Открыть</label><input id="open-file" type="file" accept=".arq,.txt,text/plain">
     <button id="save">Сохранить</button>
+    <button id="library-open" type="button">Библиотеки</button>
     <button id="new">Новый</button>
     <button class="view-button" id="code-view" type="button" aria-pressed="true">Код</button>
     <button class="view-button" id="output-view" type="button" aria-pressed="false">Вывод</button>
+  </div>
+  <div class="library-modal" id="library-modal" hidden>
+    <section class="library-dialog" role="dialog" aria-modal="true" aria-labelledby="library-title">
+      <div class="library-heading"><h2 id="library-title">Библиотеки Arqon</h2><button id="library-close" type="button">Закрыть</button></div>
+      <p class="library-description">Подключай библиотеку директивой <code>lib имя</code>.</p>
+      <div id="library-list" class="library-list"></div>
+      <p id="library-error" class="library-error" hidden></p>
+    </section>
   </div>
   <main class="workspace" aria-label="Рабочая область Arqon Studio">
     <div class="workspace-track" id="workspace-track">
@@ -427,6 +448,34 @@
     window.addEventListener("keyup",event=>touchKeys.delete(event.key.toLowerCase()));
     window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
 
+    let embeddedLibraries = [];
+    function closeLibraryCatalog() { $("library-modal").hidden = true; }
+    $("library-close").addEventListener("click", closeLibraryCatalog);
+    $("library-modal").addEventListener("click", event => { if(event.target === $("library-modal")) closeLibraryCatalog(); });
+    $("library-open").addEventListener("click", () => {
+      const list=$("library-list"), error=$("library-error");
+      list.replaceChildren(); error.hidden=true;
+      for(const library of embeddedLibraries){
+        const card=document.createElement("article"); card.className="library-card";
+        const details=document.createElement("div");
+        const title=document.createElement("h3"); title.textContent=library.name+" · v"+library.version;
+        const description=document.createElement("p"); description.textContent=library.description;
+        const meta=document.createElement("div"); meta.className="library-meta";
+        meta.textContent="API "+library.api_version+" · "+library.status+" · "+library.targets.join(", ");
+        details.append(title,description,meta);
+        const connect=document.createElement("button"); connect.type="button";
+        const already=new RegExp("^\\s*lib\\s+"+library.name+"\\s*$","m").test(source.value);
+        connect.textContent=already?"Уже подключена":"Подключить"; connect.disabled=already;
+        connect.addEventListener("click",()=>{
+          source.value="lib "+library.name+"\n"+source.value;
+          paint(); closeLibraryCatalog(); switchView("code"); source.focus();
+        });
+        card.append(details,connect); list.append(card);
+      }
+      if(!embeddedLibraries.length){error.textContent="В сборку пока не включены библиотеки.";error.hidden=false;}
+      $("library-modal").hidden=false;
+    });
+
     async function runBrowserProgram(program) {
       const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
       const libraryGraphics = /^\s*lib\s+graphics\s*$/m.test(program);
@@ -584,6 +633,7 @@
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
         wasmGameStep = module.step_game_world;
+        embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
       button.textContent = "Запустить";
