@@ -34,6 +34,7 @@ The canonical registry is:
 libraries/
   manifest.json
   graphics.arq
+  game.arq
 ```
 
 `manifest.json` is the package catalogue. Its schema version is separate from individual library versions.
