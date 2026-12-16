@@ -16,7 +16,7 @@ let pickaxe = 0
 let sword = 0
 let table = False
 let shelter = False
-let torch = 0
+let torch = 1
 let playing = True
 let action = ""
 let craft = ""
@@ -36,7 +36,7 @@ say("Добро пожаловать, {player}.")
 say("Ты появляешься на краю тихой равнины.")
 say("На западе шумит лес. На востоке виднеется")
 say("скальный склон, а под ним — вход в пещеру.")
-say("У тебя две порции еды и пустые руки.")
+say("У тебя две порции еды, факел и пустые руки.")
 say("До заката нужно подготовиться.")
 say("")
 
@@ -44,7 +44,7 @@ while playing == True and health > 0: {
     say("")
     say("┌──────────────────────────────────────┐")
     say("│ ДЕНЬ {day}     ВРЕМЯ {hour}:00     HP {health}/20 │")
-    say("│ ГОЛОД {hunger}/20   ЕДА {food}   │")
+    say("│ ГОЛОД {hunger}/20   ЕДА {food}   ФАКЕЛЫ {torch} │")
     say("└──────────────────────────────────────┘")
     say("1. Рубить деревья")
     say("2. Исследовать пещеру")
@@ -54,6 +54,7 @@ while playing == True and health > 0: {
     say("6. Поесть")
     say("7. Осмотреться")
     say("8. Переждать ночь / поспать")
+    say("9. Искать еду и припасы")
     say("0. Завершить игру")
     ch action = inp("Действие: ")
 
@@ -265,6 +266,23 @@ while playing == True and health > 0: {
             ch hunger = 0
         }
         say("Наступает день {day}.")
+    elif action == "9":
+        say("")
+        say("Ты уходишь в высокую траву и осматриваешь кусты.")
+        ch find = random(1, 3)
+        if find == 1: {
+            ch food = food + 2
+            say("Под кустом нашлись ягоды и хлеб из старого тайника. Еда +2.")
+        elif find == 2:
+            ch food = food + 1
+            ch wood = wood + 1
+            say("Ты находишь яблоко и сухую ветку. Еда +1, дерево +1.")
+        else:
+            ch food = food + 3
+            say("У старой тропы лежит забытый мешок с провизией. Еда +3.")
+        }
+        ch hour = hour + 2
+        ch hunger = hunger - 1
     elif action == "0":
         ch playing = False
         say("Ты сохраняешь добычу и покидаешь этот мир.")
