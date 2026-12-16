@@ -218,6 +218,10 @@ jobs:
           mkdir -p "$WEB_DIR/src"
           cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
+          PROJECT_DIR="$(dirname "$WEB_DIR")"
+          mkdir -p "$PROJECT_DIR/arqon_graphics"
+          cp arqon_graphics/graphics.arq "$PROJECT_DIR/arqon_graphics/graphics.arq"
+          cmp -s arqon_graphics/graphics.arq "$PROJECT_DIR/arqon_graphics/graphics.arq"
 
       - name: Copy mobile graphics smoke-test program
         run: cp examples/10_forest_lights_mobile.arq "${{ steps.locate.outputs.web_dir }}/forest_lights_mobile.arq"
