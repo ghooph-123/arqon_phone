@@ -251,7 +251,7 @@
             ? "Уже подключена" : "Подключить";
           connect.disabled = connect.textContent === "Уже подключена";
           connect.addEventListener("click", () => {
-            source.value = "lib " + library.name + "\\n" + source.value;
+            source.value = "lib " + library.name + "\n" + source.value;
             paint();
             closeLibraryCatalog();
             source.focus();
