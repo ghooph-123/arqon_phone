@@ -1,4 +1,4 @@
-use crate::{TileId, TileRegistry};
+use crate::{TileCollision, TileId, TileRegistry};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -387,6 +387,197 @@ impl ChunkedTileWorld {
     }
 }
 
+
+/// Horizontal platformer controls. All axes are normalized to -1..=1.
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq)]
+pub struct PlatformerInput {
+    pub move_x: f32,
+    pub jump: bool,
+}
+
+/// Tunable, genre-neutral platform movement parameters (pixel units).
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct PhysicsConfig {
+    pub run_speed: f32,
+    pub ground_acceleration: f32,
+    pub air_acceleration: f32,
+    pub friction: f32,
+    pub gravity: f32,
+    pub max_fall_speed: f32,
+    pub jump_velocity: f32,
+}
+
+impl Default for PhysicsConfig {
+    fn default() -> Self {
+        Self {
+            run_speed: 180.0,
+            ground_acceleration: 1400.0,
+            air_acceleration: 800.0,
+            friction: 1600.0,
+            gravity: 1100.0,
+            max_fall_speed: 700.0,
+            jump_velocity: 390.0,
+        }
+    }
+}
+
+impl PhysicsConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        let values = [
+            self.run_speed, self.ground_acceleration, self.air_acceleration,
+            self.friction, self.gravity, self.max_fall_speed, self.jump_velocity,
+        ];
+        if values.iter().any(|v| !v.is_finite() || *v < 0.0)
+            || self.run_speed == 0.0 || self.max_fall_speed == 0.0
+        {
+            return Err("Physics values must be finite and non-negative; run speed and fall speed must be positive".into());
+        }
+        Ok(())
+    }
+}
+
+/// Character body state. Position is the center of the collision box in world pixels.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct PlatformerBody {
+    pub x: f32,
+    pub y: f32,
+    pub half_width: f32,
+    pub half_height: f32,
+    pub velocity_x: f32,
+    pub velocity_y: f32,
+    pub grounded: bool,
+}
+
+impl PlatformerBody {
+    pub fn new(x: f32, y: f32, half_width: f32, half_height: f32) -> Result<Self, String> {
+        let body = Self {
+            x, y, half_width, half_height,
+            velocity_x: 0.0, velocity_y: 0.0, grounded: false,
+        };
+        if [x, y, half_width, half_height].iter().any(|v| !v.is_finite())
+            || half_width <= 0.0 || half_height <= 0.0
+        {
+            return Err("Player body coordinates must be finite and its size must be positive".into());
+        }
+        Ok(body)
+    }
+
+    /// Advances the body using swept, sub-stepped tile collision.
+    /// The caller generates nearby chunks before stepping the body.
+    pub fn step(
+        &mut self,
+        world: &ChunkedTileWorld,
+        registry: &TileRegistry,
+        input: PlatformerInput,
+        config: PhysicsConfig,
+        delta_seconds: f32,
+    ) -> Result<(), String> {
+        config.validate()?;
+        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return Ok(());
+        }
+        let dt = delta_seconds.min(0.05);
+        let axis = if input.move_x.is_finite() { input.move_x.clamp(-1.0, 1.0) } else { 0.0 };
+
+        if axis.abs() > 0.001 {
+            let acceleration = if self.grounded { config.ground_acceleration } else { config.air_acceleration };
+            self.velocity_x = approach(self.velocity_x, axis * config.run_speed, acceleration * dt);
+        } else {
+            let drag = if self.grounded { config.friction } else { config.friction * 0.18 };
+            self.velocity_x = approach(self.velocity_x, 0.0, drag * dt);
+        }
+
+        if input.jump && self.grounded {
+            self.velocity_y = -config.jump_velocity;
+            self.grounded = false;
+        }
+        self.velocity_y = (self.velocity_y + config.gravity * dt).min(config.max_fall_speed);
+
+        let tile_size = world.tile_size as f32;
+        let max_step = (tile_size * 0.45).max(1.0);
+        let dx = self.velocity_x * dt;
+        let x_steps = (dx.abs() / max_step).ceil().max(1.0) as usize;
+        let step_x = dx / x_steps as f32;
+        for _ in 0..x_steps {
+            let next_x = self.x + step_x;
+            if body_collides(world, registry, next_x, self.y, self.half_width, self.half_height, 0.0, 0.0)? {
+                self.velocity_x = 0.0;
+                break;
+            }
+            self.x = next_x;
+        }
+
+        let dy = self.velocity_y * dt;
+        let y_steps = (dy.abs() / max_step).ceil().max(1.0) as usize;
+        let step_y = dy / y_steps as f32;
+        self.grounded = false;
+        for _ in 0..y_steps {
+            let previous_bottom = self.y + self.half_height;
+            let next_y = self.y + step_y;
+            if body_collides(world, registry, self.x, next_y, self.half_width, self.half_height, previous_bottom, step_y)? {
+                if step_y > 0.0 {
+                    self.grounded = true;
+                }
+                self.velocity_y = 0.0;
+                break;
+            }
+            self.y = next_y;
+        }
+
+        // A tiny downward probe keeps grounded state stable when standing still.
+        if !self.grounded && self.velocity_y >= 0.0 {
+            self.grounded = body_collides(
+                world, registry, self.x, self.y + 0.5,
+                self.half_width, self.half_height, self.y + self.half_height, 0.5,
+            )?;
+        }
+        Ok(())
+    }
+}
+
+fn approach(current: f32, target: f32, amount: f32) -> f32 {
+    if current < target { (current + amount).min(target) }
+    else { (current - amount).max(target) }
+}
+
+fn body_collides(
+    world: &ChunkedTileWorld,
+    registry: &TileRegistry,
+    center_x: f32,
+    center_y: f32,
+    half_width: f32,
+    half_height: f32,
+    previous_bottom: f32,
+    delta_y: f32,
+) -> Result<bool, String> {
+    let size = world.tile_size as f32;
+    let left = ((center_x - half_width) / size).floor() as i64;
+    let right = ((center_x + half_width - 0.001) / size).floor() as i64;
+    let top = ((center_y - half_height) / size).floor() as i64;
+    let bottom = ((center_y + half_height - 0.001) / size).floor() as i64;
+    for tile_y in top..=bottom {
+        for tile_x in left..=right {
+            let id = world.get(tile_x, tile_y);
+            if id == TileId::AIR { continue; }
+            let definition = registry.get(id)
+                .ok_or_else(|| format!("World references unregistered tile ID {}", id.0))?;
+            match definition.collision {
+                TileCollision::None => {}
+                TileCollision::Solid => return Ok(true),
+                TileCollision::OneWay if delta_y > 0.0 => {
+                    let tile_top = tile_y as f32 * size;
+                    let current_bottom = center_y + half_height;
+                    if previous_bottom <= tile_top + 0.01 && current_bottom >= tile_top {
+                        return Ok(true);
+                    }
+                }
+                TileCollision::OneWay => {}
+            }
+        }
+    }
+    Ok(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -504,6 +695,87 @@ mod tests {
         world.get_generated(x, y, &profile, &registry).unwrap();
         world.set(x, y, TileId(1), &registry).unwrap();
         assert_eq!(world.get_generated(x, y, &profile, &registry), Ok(TileId(1)));
+    }
+
+
+    fn physics_world() -> (TileRegistry, ChunkedTileWorld) {
+        let mut registry = TileRegistry::new();
+        registry.register(TileDefinition::new(TileId(1), "stone")).unwrap();
+        let mut world = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        for x in -8..=8 {
+            world.set(x, 10, TileId(1), &registry).unwrap();
+        }
+        (registry, world)
+    }
+
+    #[test]
+    fn platformer_body_falls_and_lands_on_solid_tiles() {
+        let (registry, world) = physics_world();
+        let mut body = PlatformerBody::new(40.0, 80.0, 6.0, 8.0).unwrap();
+        for _ in 0..60 {
+            body.step(&world, &registry, PlatformerInput::default(), PhysicsConfig::default(), 1.0 / 60.0).unwrap();
+        }
+        assert!(body.grounded);
+        assert!((body.y + body.half_height - 160.0).abs() < 0.1);
+        assert_eq!(body.velocity_y, 0.0);
+    }
+
+    #[test]
+    fn platformer_body_moves_and_jumps() {
+        let (registry, world) = physics_world();
+        let mut body = PlatformerBody::new(40.0, 152.0, 6.0, 8.0).unwrap();
+        body.grounded = true;
+        body.step(&world, &registry, PlatformerInput { move_x: 1.0, jump: true }, PhysicsConfig::default(), 1.0 / 60.0).unwrap();
+        assert!(body.x > 40.0);
+        assert!(body.velocity_y < 0.0);
+        assert!(!body.grounded);
+    }
+
+    #[test]
+    fn platformer_body_cannot_pass_through_solid_wall() {
+        let (mut registry, mut world) = physics_world();
+        let mut wall = TileDefinition::new(TileId(2), "wall");
+        wall.collision = TileCollision::Solid;
+        registry.register(wall).unwrap();
+        for y in 0..10 { world.set(4, y, TileId(2), &registry).unwrap(); }
+        let mut body = PlatformerBody::new(40.0, 120.0, 6.0, 8.0).unwrap();
+        for _ in 0..30 {
+            body.step(&world, &registry, PlatformerInput { move_x: 1.0, jump: false }, PhysicsConfig::default(), 1.0 / 60.0).unwrap();
+        }
+        assert!(body.x + body.half_width <= 64.1);
+        assert_eq!(body.velocity_x, 0.0);
+    }
+
+    #[test]
+    fn one_way_platform_only_blocks_downward_motion() {
+        let mut registry = TileRegistry::new();
+        let mut platform = TileDefinition::new(TileId(3), "platform");
+        platform.collision = TileCollision::OneWay;
+        registry.register(platform).unwrap();
+        let mut world = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        for x in 0..8 { world.set(x, 5, TileId(3), &registry).unwrap(); }
+
+        let mut falling = PlatformerBody::new(40.0, 60.0, 5.0, 6.0).unwrap();
+        for _ in 0..60 {
+            falling.step(&world, &registry, PlatformerInput::default(), PhysicsConfig::default(), 1.0 / 60.0).unwrap();
+        }
+        assert!(falling.grounded);
+        assert!((falling.y + falling.half_height - 80.0).abs() < 0.1);
+
+        let mut rising = PlatformerBody::new(40.0, 90.0, 5.0, 6.0).unwrap();
+        rising.velocity_y = -300.0;
+        rising.step(&world, &registry, PlatformerInput::default(), PhysicsConfig::default(), 0.05).unwrap();
+        assert!(rising.y < 90.0);
+    }
+
+    #[test]
+    fn physics_rejects_invalid_configuration_and_body_size() {
+        assert!(PlatformerBody::new(0.0, 0.0, 0.0, 5.0).is_err());
+        let (registry, world) = physics_world();
+        let mut body = PlatformerBody::new(40.0, 80.0, 6.0, 8.0).unwrap();
+        let mut config = PhysicsConfig::default();
+        config.gravity = f32::NAN;
+        assert!(body.step(&world, &registry, PlatformerInput::default(), config, 0.016).is_err());
     }
 
     #[test]
