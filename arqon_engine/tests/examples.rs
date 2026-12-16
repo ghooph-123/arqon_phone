@@ -284,6 +284,27 @@ fn runtime_errors_in_library_report_library_source_line() {
 }
 
 
+
+#[test]
+fn lost_observatory_game_declares_nine_collectibles_and_a_finish() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let output = run_with_libraries(
+        include_str!("../../examples/12_lost_observatory.arq"),
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect("Lost Observatory game should execute");
+    assert!(output.contains("@ARQON_TOUCH|world|Затерянная обсерватория|900|600|9"));
+    assert!(output.contains("@ARQON_TOUCH|player|55|300"));
+    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 9);
+    assert!(output.contains("@ARQON_TOUCH|exit|835|65"));
+    assert!(output.contains("@ARQON_TOUCH|start"));
+}
+
 #[test]
 fn graphics_primitives_example_emits_complete_frame_commands() {
     use std::collections::HashMap;
