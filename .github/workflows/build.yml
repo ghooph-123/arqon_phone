@@ -275,6 +275,26 @@ jobs:
           ].join("\n");
           const listOutput = run_arqon(listProgram);
 
+
+          const exactGraphicsProgram = [
+            "lib graphics",
+            'call g_window("Моя игра", 800, 600)',
+            'call g_clear("#202020")',
+            'call g_rect(100, 100, 200, 150, "#ffffff")',
+            "call g_present()"
+          ].join("\n");
+          const exactGraphicsOutput = run_arqon(exactGraphicsProgram);
+          const exactGraphicsStep = run_arqon_step(exactGraphicsProgram, [], 123);
+          if (!exactGraphicsOutput.includes("@ARQON_GFX|window|Моя игра|800|600") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|clear|#202020") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|rect|100|100|200|150|#ffffff") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|present") ||
+              exactGraphicsStep.output !== exactGraphicsOutput ||
+              exactGraphicsStep.prompt !== null ||
+              !exactGraphicsStep.done) {
+            throw new Error("Exact lib graphics program failed in WASM: " + JSON.stringify({exactGraphicsOutput, exactGraphicsStep}));
+          }
+
           const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
           const forestOutput = run_arqon(forestSource);
           const forestStep = run_arqon_step(forestSource, [], 123);
@@ -403,7 +423,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v18";
+          worker = '''const CACHE = "arqon-studio-v19";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
