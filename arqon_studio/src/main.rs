@@ -110,6 +110,9 @@ fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, Strin
     validate_library_metadata(&metadata)?;
     let mut libraries = HashMap::new();
     for library in metadata {
+        if !library.targets.iter().any(|target| target == "desktop") {
+            continue;
+        }
         let path = root.join(&library.entry);
         let source = std::fs::read_to_string(&path)
             .map_err(|error| format!("Could not read library '{}': {error}", library.name))?;
