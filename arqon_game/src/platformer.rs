@@ -134,6 +134,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn platformer_session_round_trips_through_json() {
+        let session = PlatformerSession::new(99, 640.0, 360.0).unwrap();
+        let encoded = serde_json::to_string(&session).expect("session must serialize for WASM");
+        let decoded: PlatformerSession = serde_json::from_str(&encoded).expect("session must deserialize for WASM");
+        assert_eq!(decoded, session);
+    }
+
+    #[test]
     fn session_generates_a_world_and_visible_tiles() {
         let session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
         assert!(!session.visible_tiles().unwrap().is_empty());
