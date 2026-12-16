@@ -24,6 +24,9 @@
   },
   "bundle": {
     "active": true,
+    "resources": {
+      "../libraries/graphics.arq": "libraries/graphics.arq"
+    },
     "icon": [
       "icons/icon.ico"
     ]
