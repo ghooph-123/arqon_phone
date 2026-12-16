@@ -2,6 +2,7 @@ use js_sys::Object;
 use std::collections::HashMap;
 
 const GRAPHICS_LIBRARY: &str = include_str!("../../libraries/graphics.arq");
+const LIBRARY_MANIFEST: &str = include_str!("../../libraries/manifest.json");
 
 fn browser_libraries() -> HashMap<String, String> {
     HashMap::from([(String::from("graphics"), GRAPHICS_LIBRARY.to_string())])
@@ -76,4 +77,11 @@ pub fn step_game_world(
     );
     serde_json::to_string(&world)
         .map_err(|error| JsValue::from_str(&format!("Could not encode game state: {error}")))
+}
+
+
+/// Returns the metadata catalogue embedded into this browser build.
+#[wasm_bindgen]
+pub fn list_arqon_libraries() -> String {
+    LIBRARY_MANIFEST.to_string()
 }
