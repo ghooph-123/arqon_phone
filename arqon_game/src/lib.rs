@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 
 /// Generic game-object definitions are kept separate from genre-specific systems.
 pub mod objects;
+pub mod world;
 
 /// Stable numeric identifier for a tile definition.
 /// ID 0 is reserved for empty space; every other ID is user-defined.
