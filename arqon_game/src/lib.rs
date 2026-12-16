@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 /// Generic game-object definitions are kept separate from genre-specific systems.
 pub mod camera;
 pub mod objects;
+pub mod platformer;
 pub mod world;
 
 /// Stable numeric identifier for a tile definition.
