@@ -415,25 +415,34 @@
       touchFrame=requestAnimationFrame(touchGameLoop);
     }
 
-    function startPlatformerGame(protocolOutput) {
+    function startPlatformerGame(launch) {
       stopTouchGame();
-      const start = protocolOutput.split("\n").find(line => line.startsWith("@ARQON_PLATFORMER|start|"));
-      if (!start) throw new Error("Программа не вызвала g_platformer_start().");
-      const parts = start.split("|");
-      const title = parts[2] || "Arqon Sandbox";
-      const seed = Number(parts[3]);
-      if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295) throw new Error("Seed должен быть целым числом от 0 до 4294967295.");
-      if (typeof wasmPlatformerCreate !== "function" || typeof wasmPlatformerStep !== "function") throw new Error("Rust Platformer Runtime не загружен.");
+      if (!launch || !launch.session || typeof launch.title !== "string") {
+        throw new Error("Rust Game Runtime returned an invalid platformer session.");
+      }
+      if (typeof wasmPlatformerStep !== "function") {
+        throw new Error("Rust Platformer Runtime is not loaded.");
+      }
       const canvas = $("game-canvas");
       canvas.width = 960;
       canvas.height = 540;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
-      const session = JSON.parse(wasmPlatformerCreate(seed, canvas.width, canvas.height));
       $("touch-dash").textContent = "ПРЫЖОК";
-      touchGame = { platformer:true, title, session, ctx, width:canvas.width, height:canvas.height, input:{x:0,y:0}, last:0 };
+      touchGame = {
+        platformer:true,
+        title:launch.title,
+        session:launch.session,
+        ctx,
+        width:canvas.width,
+        height:canvas.height,
+        input:{x:0,y:0},
+        last:0
+      };
       $("touch-controls").classList.add("active");
-      $("game-log").textContent = "A/D или ←/→ — движение; Space или кнопка — прыжок.";
+      $("game-log").textContent = launch.output
+        ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
+        : "A/D или ←/→ — движение; Space или кнопка — прыжок.";
       $("output-panel").classList.add("graphics-active");
       switchView("output");
       drawPlatformer(touchGame, []);
@@ -603,10 +612,15 @@
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (platformerMode) {
-        const state=wasmStep(executable,inputs,seed);
-        if(!state.done) throw new Error("В платформер-режиме нельзя использовать inp().");
-        startPlatformerGame(state.output);
-        return state.output;
+        const canvas = $("game-canvas");
+        canvas.width = 960;
+        canvas.height = 540;
+        if (typeof wasmPlatformerLaunch !== "function") {
+          throw new Error("Native Arqon Game API is not loaded.");
+        }
+        const launch = JSON.parse(wasmPlatformerLaunch(executable, canvas.width, canvas.height));
+        startPlatformerGame(launch);
+        return launch.output || "";
       }
       if (touchMode) {
         const state=wasmStep(executable,inputs,seed);
@@ -617,13 +631,6 @@
       let shownOutputLength = 0;
       while (true) {
         const state = wasmStep(executable, inputs, seed);
-        // Runtime launch protocols are authoritative: start the game even if
-        // the optional editor marker was removed or the source was pasted below
-        // existing text in the mobile editor.
-        if (state.done && state.output.includes("@ARQON_PLATFORMER|start|")) {
-          startPlatformerGame(state.output);
-          return state.output;
-        }
         const freshOutput = state.output.slice(shownOutputLength);
         if (freshOutput) consumeOutput(freshOutput, gameMode);
         shownOutputLength = state.output.length;
@@ -762,13 +769,14 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=28");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=28", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=29");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=29", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
         wasmGameStep = module.step_game_world;
         wasmPlatformerCreate = module.create_platformer_session;
+        wasmPlatformerLaunch = module.run_platformer_program;
         wasmPlatformerStep = module.step_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
