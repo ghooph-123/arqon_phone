@@ -2154,38 +2154,34 @@ fn resolve_library_source(
     source: &str,
     libraries: &HashMap<String, String>,
 ) -> Result<String, ArqonError> {
-    let mut selected = Vec::<(String, usize)>::new();
+    let mut selected = Vec::<String>::new();
     let mut body_start = 0usize;
-    let mut saw_program = false;
 
     for (index, line) in source.lines().enumerate() {
         let trimmed = line.trim();
-        if !saw_program && (trimmed.is_empty() || trimmed.starts_with("//")) {
+        if trimmed.is_empty() || trimmed.starts_with("//") {
             body_start = index + 1;
             continue;
         }
-        if !saw_program {
-            if let Some(rest) = trimmed.strip_prefix("lib ") {
-                let name = rest.trim();
-                if name.is_empty()
-                    || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
-                    || name.starts_with('_')
-                    || name.ends_with('_')
-                {
-                    return Err(error("Syntax Error", "Expected a library name after 'lib'", index + 1));
-                }
-                if selected.iter().any(|(existing, _)| existing == name) {
-                    return Err(error("Library Error", format!("Library '{name}' is already connected"), index + 1));
-                }
-                if !libraries.contains_key(name) {
-                    return Err(error("Library Error", format!("Library '{name}' was not found"), index + 1));
-                }
-                selected.push((name.to_string(), index + 1));
-                body_start = index + 1;
-                continue;
+        if let Some(rest) = trimmed.strip_prefix("lib ") {
+            let name = rest.trim();
+            if name.is_empty()
+                || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                || name.starts_with('_')
+                || name.ends_with('_')
+            {
+                return Err(error("Syntax Error", "Expected a library name after 'lib'", index + 1));
             }
+            if selected.iter().any(|existing| existing == name) {
+                return Err(error("Library Error", format!("Library '{name}' is already connected"), index + 1));
+            }
+            if !libraries.contains_key(name) {
+                return Err(error("Library Error", format!("Library '{name}' was not found"), index + 1));
+            }
+            selected.push(name.to_string());
+            body_start = index + 1;
+            continue;
         }
-        saw_program = true;
         break;
     }
 
@@ -2194,7 +2190,7 @@ fn resolve_library_source(
     }
 
     let mut resolved = String::new();
-    for (name, _) in selected {
+    for name in selected {
         let library_source = libraries.get(&name).expect("validated library");
         if library_source.len() > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
             return Err(error("Resource Limit Error", "Connected libraries exceed the maximum supported source size", 1));
