@@ -71,19 +71,59 @@ The loader resolves dependencies depth-first, before the library that needs them
 
 The manifest's `dependencies` list documents and validates package relationships. The source-level `lib dependency` directive controls Engine load order; keep the two lists consistent.
 
-## 4. Error locations
+## 4. Current packages
+
+### `graphics` — v0.1.0, API 1
+
+The basic 2D drawing API currently provides:
+
+- `g_window(title, width, height)` — set logical scene dimensions.
+- `g_clear(color)` — clear the back buffer.
+- `g_rect(x, y, width, height, color)` — filled rectangle.
+- `g_circle(x, y, radius, color)` — filled circle.
+- `g_line(x1, y1, x2, y2, width, color)` — line.
+- `g_text(x, y, size, color, value)` — text.
+- `g_present()` — copy the completed back buffer to the visible canvas.
+
+The Web host uses an off-screen buffer, so drawing commands become visible when `g_present()` is called. The current API is an experimental primitive renderer; image assets, sprite sheets, audio, and a general animation/timing API are not implemented yet.
+
+### `game` — v0.1.0, API 1
+
+The experimental `game` package depends on `graphics`. Its current scene-description functions are:
+
+- `g_touch_world(title, width, height, collectibles)`
+- `g_touch_player(x, y)`
+- `g_touch_wall(x, y, width, height)`
+- `g_touch_crystal(x, y)`
+- `g_touch_exit(x, y)`
+- `g_touch_start()`
+
+Example:
+
+```arqon
+lib game
+
+call g_touch_world("Forest", 800, 600, 8)
+call g_touch_player(68, 300)
+call g_touch_exit(735, 535)
+call g_touch_start()
+```
+
+This package currently describes a scene for the Web Game Runtime; it is not yet a general entity/component API.
+
+## 5. Error locations
 
 The Engine preserves original source line numbers after removing `lib` directives and inserting library source. Runtime or syntax errors originating inside a library identify that library and its own line number.
 
-## 5. Hosts
+## 6. Hosts
 
 ### Desktop Studio
 
-Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive.
+Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive. Current graphics/game packages target the Web host; desktop graphics rendering is not implemented yet.
 
 ### Web Studio
 
-The browser build embeds the registry metadata and registered source files into the WebAssembly package. The **Библиотеки** panel lists the packages available in that published build. Adding a package to the repository does not make it available in the web build until the registry and build workflow include it.
+The browser build embeds the registry metadata and registered source files into the WebAssembly package. The current published packages are `graphics` and `game`. The **Библиотеки** panel lists the packages available in that published build. Adding a package to the repository does not make it available in the web build until the registry and build workflow include it.
 
 ### Native Engine API
 
@@ -94,7 +134,7 @@ Hosts provide library source text to:
 
 The older `run`, `run_with_input`, `run_with_io`, and `run_with_replay` APIs remain available. Programs without `lib` directives continue to run through those APIs unchanged.
 
-## 6. Current limits
+## 7. Current limits
 
 Implemented:
 - explicit `lib name` directives;
