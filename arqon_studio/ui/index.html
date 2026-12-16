@@ -247,9 +247,10 @@
           details.append(title, description, meta);
           const connect = document.createElement("button");
           connect.type = "button";
-          connect.textContent = /^\s*lib\s+/m.test(source.value) && new RegExp("^\\s*lib\\s+" + library.name + "\\s*$","m").test(source.value)
-            ? "Уже подключена" : "Подключить";
-          connect.disabled = connect.textContent === "Уже подключена";
+          const alreadyConnected = new RegExp("^\\s*lib\\s+" + library.name + "\\s*$","m").test(source.value);
+          const supportedHere = library.targets.includes("desktop");
+          connect.textContent = !supportedHere ? "Только Web" : alreadyConnected ? "Уже подключена" : "Подключить";
+          connect.disabled = !supportedHere || alreadyConnected;
           connect.addEventListener("click", () => {
             source.value = "lib " + library.name + "\n" + source.value;
             paint();
