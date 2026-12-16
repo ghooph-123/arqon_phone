@@ -87,6 +87,67 @@ pub fn step_game_world(
 }
 
 
+/// Executes an Arqon program with the game library's native platformer
+/// function connected to the Rust Game Runtime. No text protocol is involved.
+#[wasm_bindgen]
+pub fn run_platformer_program(
+    source: &str,
+    viewport_width: f32,
+    viewport_height: f32,
+) -> Result<String, JsValue> {
+    use arqon_engine::Value;
+
+    let mut launch: Option<(String, u32)> = None;
+    let output = arqon_engine::run_with_libraries_and_native_functions(
+        source,
+        &browser_libraries(),
+        |_| Err("inp() is not available during platformer startup".to_string()),
+        |_| {},
+        |name, args| {
+            if name != "g_platformer_start_native" {
+                return None;
+            }
+            if launch.is_some() {
+                return Some(Err("g_platformer_start() may only be called once".to_string()));
+            }
+            if args.len() != 2 {
+                return Some(Err("g_platformer_start() expects title and seed".to_string()));
+            }
+            let title = match &args[0] {
+                Value::Text(value) if !value.trim().is_empty() && value.len() <= 128 => value.clone(),
+                Value::Text(_) => return Some(Err("Game title must contain 1 to 128 bytes".to_string())),
+                _ => return Some(Err("Game title must be text".to_string())),
+            };
+            let seed_value = match &args[1] {
+                Value::Number(value) | Value::FixedNumber(value, _) => *value,
+                _ => return Some(Err("Game seed must be a non-negative 32-bit integer".to_string())),
+            };
+            if !seed_value.is_finite() || seed_value < 0.0 || seed_value > u32::MAX as f64 || seed_value.fract() != 0.0 {
+                return Some(Err("Game seed must be a non-negative 32-bit integer".to_string()));
+            }
+            launch = Some((title, seed_value as u32));
+            Some(Ok(Value::Bool(true)))
+        },
+    ).map_err(|error| JsValue::from_str(&error.to_string()))?;
+
+    let (title, seed) = launch.ok_or_else(|| JsValue::from_str(
+        "The Arqon program did not call g_platformer_start()"
+    ))?;
+    let session = arqon_game::platformer::PlatformerSession::new(
+        seed as u64,
+        viewport_width,
+        viewport_height,
+    ).map_err(|error| JsValue::from_str(&error))?;
+    let result = serde_json::json!({
+        "title": title,
+        "seed": seed,
+        "output": output,
+        "session": session,
+    });
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer launch: {error}")))
+}
+
 /// Creates a serializable chunked platformer session for the browser host.
 #[wasm_bindgen]
 pub fn create_platformer_session(seed: u32, viewport_width: f32, viewport_height: f32) -> Result<String, JsValue> {
