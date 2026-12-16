@@ -392,6 +392,6 @@ fn platformer_library_calls_a_real_host_native_function() {
         },
     ).expect("Platformer library must invoke the host-native function");
 
-    assert!(output.is_empty(), "Game startup must not fake a runtime call through say()");
+    assert!(output.is_empty(), "Game startup must not fake a runtime call through say(); unexpected output: {output:?}; launch: {launch:?}");
     assert_eq!(launch, Some(("Arqon: Большой мир".to_string(), 20261216)));
 }
