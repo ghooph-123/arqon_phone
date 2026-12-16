@@ -397,7 +397,7 @@
     async function runBrowserProgram(program) {
       const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
       const gameMode = touchMode || /^\s*\/\/ @arqon:graphics/m.test(program);
-      const executable = gameMode ? graphicsPrelude + "\n" + program : program;
+      const executable = touchMode ? program : (gameMode ? graphicsPrelude + "\n" + program : program);
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (touchMode) {
