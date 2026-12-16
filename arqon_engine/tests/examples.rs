@@ -132,7 +132,7 @@ fn blockworld_survival_session_crafts_and_mines() {
 fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     let library = include_str!("../../arqon_graphics/graphics.arq");
     let game = include_str!("../../examples/09_greenfall_2d.arq");
-    let source = format!("{}\\n{}", library, game);
+    let source = format!("{}\n{}", library, game);
     let mut answers = vec!["d", "e", "q"].into_iter();
     let output = run_with_input(&source, |_| {
         Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
