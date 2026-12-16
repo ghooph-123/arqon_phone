@@ -342,6 +342,19 @@ jobs:
           cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
 
+      - name: Check Web Studio JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("site/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one module script, found {len(scripts)}")
+          Path("/tmp/arqon-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-studio-check.mjs
+
       - name: Add installable app support
         run: |
           python3 - <<'PY'
