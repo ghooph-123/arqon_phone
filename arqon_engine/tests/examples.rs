@@ -329,3 +329,29 @@ fn graphics_primitives_example_emits_complete_frame_commands() {
         assert!(output.contains(expected), "missing graphics command: {expected}");
     }
 }
+
+#[test]
+fn runtime_graphics_showcase_uses_every_graphics_command() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let output = run_with_libraries(
+        include_str!("../../examples/13_runtime_showcase.arq"),
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect("runtime showcase should execute");
+    for expected in [
+        "@ARQON_GFX|window|Arqon Runtime Showcase|800|600",
+        "@ARQON_GFX|clear|#111820",
+        "@ARQON_GFX|rect|45|55|250|150|#34495e",
+        "@ARQON_GFX|circle|430|145|65|#2ecc71",
+        "@ARQON_GFX|line|80|300|700|420|6|#f1c40f",
+        "@ARQON_GFX|text|55|500|30|#ffffff|Arqon Graphics",
+        "@ARQON_GFX|present",
+    ] {
+        assert!(output.contains(expected), "missing command: {expected}");
+    }
+    assert!(output.contains("Все команды graphics выполнены."));
+}
