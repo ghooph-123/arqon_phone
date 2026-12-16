@@ -158,3 +158,39 @@ fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
     assert!(output.contains("@ARQON_TOUCH|exit|735|535"));
     assert!(output.contains("@ARQON_TOUCH|start"));
 }
+
+
+#[test]
+fn lib_directive_loads_functions_from_supplied_library() {
+    use std::collections::HashMap;
+    use arqon_engine::run_with_libraries;
+
+    let source = "lib math\nlet result = call twice(21)\nsay(result)\n";
+    let library = "fn twice(value): {\n    ret value * 2\n}\n";
+    let libraries = HashMap::from([("math".to_string(), library.to_string())]);
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("lib directive should resolve and expose library functions");
+    assert_eq!(output, "42\n");
+}
+
+#[test]
+fn lib_directive_reports_missing_library() {
+    use std::collections::HashMap;
+    use arqon_engine::run_with_libraries;
+
+    let error = run_with_libraries("lib absent\nsay(1)\n", &HashMap::new(), |_| Ok(String::new()), |_| {})
+        .expect_err("missing library must be reported");
+    assert_eq!(error.kind, "Library Error");
+    assert!(error.message.contains("absent"));
+}
+
+#[test]
+fn lib_directive_rejects_duplicate_library() {
+    use std::collections::HashMap;
+    use arqon_engine::run_with_libraries;
+
+    let libraries = HashMap::from([("math".to_string(), "fn twice(value): { ret value * 2 }".to_string())]);
+    let error = run_with_libraries("lib math\nlib math\nsay(1)\n", &libraries, |_| Ok(String::new()), |_| {})
+        .expect_err("duplicate library must be rejected");
+    assert_eq!(error.kind, "Library Error");
+}
