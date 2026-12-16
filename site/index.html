@@ -205,7 +205,7 @@
     const desktop = Boolean(window.__TAURI__);
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-    let wasmStep = null;
+    let wasmStep = null;\n    let wasmGameStep = null;
     let browserInputResolve = null;
     let gameContext = null;
 
@@ -328,6 +328,14 @@
       canvas.width=game.width; canvas.height=game.height;
       game.ctx=canvas.getContext("2d");
       if (!game.ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
+      game.world = {
+        title:game.title, width:game.width, height:game.height,
+        player:{x:game.player.x,y:game.player.y,radius:game.player.r,speed:175,dash_speed:275},
+        walls:game.walls.map(w=>({x:w.x,y:w.y,width:w.w,height:w.h})),
+        crystals:game.crystals.map(c=>({x:c.x,y:c.y,active:c.active})),
+        exit:{x:game.exit.x,y:game.exit.y}, collected:0, won:false
+      };
+      if (typeof wasmGameStep !== "function") throw new Error("Rust Game Runtime не загружен.");
       touchGame=game;
       $("touch-controls").classList.add("active");
       $("game-log").textContent=game.message;
@@ -343,23 +351,28 @@
       try {
         const dt=g.last?Math.min(.045,(time-g.last)/1000):0;
         g.last=time;
-        if (!g.won) {
+        if (!g.world.won) {
           let ix=g.input.x, iy=g.input.y;
           if (touchKeys.has("arrowleft")||touchKeys.has("a")) ix-=1;
           if (touchKeys.has("arrowright")||touchKeys.has("d")) ix+=1;
           if (touchKeys.has("arrowup")||touchKeys.has("w")) iy-=1;
           if (touchKeys.has("arrowdown")||touchKeys.has("s")) iy+=1;
-          const mag=Math.hypot(ix,iy);
-          if (mag>1) { ix/=mag; iy/=mag; }
-          const speed=(touchDashHeld||touchKeys.has("shift"))?275:175;
-          const r=g.player.r;
-          const blocked=(x,y)=>g.walls.some(w=>{const cx=Math.max(w.x,Math.min(x,w.x+w.w)),cy=Math.max(w.y,Math.min(y,w.y+w.h));return (x-cx)**2+(y-cy)**2<r*r;});
-          const nx=Math.max(r,Math.min(g.width-r,g.player.x+ix*speed*dt));
-          const ny=Math.max(r,Math.min(g.height-r,g.player.y+iy*speed*dt));
-          if (!blocked(nx,g.player.y)) g.player.x=nx;
-          if (!blocked(g.player.x,ny)) g.player.y=ny;
-          for (const c of g.crystals) if(c.active&&Math.hypot(g.player.x-c.x,g.player.y-c.y)<25){c.active=false;g.collected++;g.message="Кристалл найден: "+g.collected+" / "+g.goal;$("game-log").textContent=g.message;}
-          if(g.collected===g.goal&&Math.hypot(g.player.x-g.exit.x,g.player.y-g.exit.y)<34){g.won=true;g.message="Ты нашёл все кристаллы и открыл выход. Победа!";$("game-log").textContent=g.message;}
+          const previousCollected=g.world.collected;
+          const previousWon=g.world.won;
+          g.world=JSON.parse(wasmGameStep(JSON.stringify(g.world),ix,iy,touchDashHeld||touchKeys.has("shift"),dt));
+          g.player.x=g.world.player.x;
+          g.player.y=g.world.player.y;
+          g.crystals=g.world.crystals.map(c=>({x:c.x,y:c.y,active:c.active}));
+          g.collected=g.world.collected;
+          g.won=g.world.won;
+          if(g.collected>previousCollected){
+            g.message="Кристалл найден: "+g.collected+" / "+g.goal;
+            $("game-log").textContent=g.message;
+          }
+          if(g.won&&!previousWon){
+            g.message="Ты нашёл все кристаллы и открыл выход. Победа!";
+            $("game-log").textContent=g.message;
+          }
         }
         drawTouchGame(g,time);
         touchFrame=requestAnimationFrame(touchGameLoop);
@@ -564,7 +577,7 @@
         const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=20", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
-        wasmStep = module.run_arqon_step;
+        wasmStep = module.run_arqon_step;\n        wasmGameStep = module.step_game_world;
       }
       button.disabled = false;
       button.textContent = "Запустить";
