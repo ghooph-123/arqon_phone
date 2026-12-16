@@ -593,12 +593,19 @@
     });
 
     async function runBrowserProgram(program) {
+      const platformerMode = /^\s*\/\/ @arqon:platformer/m.test(program);
       const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
       const libraryGraphics = /^\s*lib\s+(?:graphics|game)\s*$/m.test(program);
-      const gameMode = touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const gameMode = platformerMode || touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
       const executable = program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      if (platformerMode) {
+        const state=wasmStep(executable,inputs,seed);
+        if(!state.done) throw new Error("В платформер-режиме нельзя использовать inp().");
+        startPlatformerGame(state.output);
+        return state.output;
+      }
       if (touchMode) {
         const state=wasmStep(executable,inputs,seed);
         if(!state.done) throw new Error("В этой игре нельзя использовать inp(): управление обрабатывается игровым циклом.");
