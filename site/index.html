@@ -37,15 +37,15 @@
     .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
     .panel-heading h2 { margin:0; }
     .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
-    .input-modal { padding:0 0 9px; }
+    .input-modal { position:fixed; inset:0; z-index:50; display:flex; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.48); backdrop-filter:blur(5px); -webkit-backdrop-filter:blur(5px); }
     .input-modal[hidden] { display:none; }
-    .input-dialog { width:100%; padding:9px 11px; display:grid; grid-template-columns:minmax(0,1fr) minmax(150px,260px) auto; align-items:center; gap:10px; border:1px solid #484848; border-radius:10px; background:#1b1b1b; }
-    .input-dialog h2 { margin:0; font-size:14px; }
-    .input-prompt { min-width:0; margin:0; color:#aaa; font:12px/1.4 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .input-dialog input { width:100%; min-width:0; min-height:38px; padding:8px 10px; border:1px solid #484848; border-radius:8px; outline:none; background:#111; color:#f1f1f1; font:14px system-ui,sans-serif; }
-    .input-dialog input:focus { border-color:#888; }
+    .input-dialog { width:min(100%, 440px); padding:22px; display:flex; flex-direction:column; align-items:stretch; gap:13px; border:1px solid #555; border-radius:16px; background:linear-gradient(145deg,#252525,#171717); box-shadow:0 24px 80px rgba(0,0,0,.65),0 0 0 1px rgba(255,255,255,.035) inset; }
+    .input-dialog h2 { margin:0; font-size:19px; color:#f2f2f2; }
+    .input-prompt { min-width:0; margin:0; color:#bdbdbd; font:14px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .input-dialog input { width:100%; min-width:0; min-height:46px; padding:11px 13px; border:1px solid #505050; border-radius:10px; outline:none; background:#101010; color:#f1f1f1; font:16px system-ui,sans-serif; }
+    .input-dialog input:focus { border-color:#aaa; box-shadow:0 0 0 2px rgba(255,255,255,.08); }
     .input-actions { display:flex; justify-content:flex-end; gap:8px; margin:0; }
-    .input-actions button { width:auto; min-height:38px; padding:7px 12px; font-size:13px; }
+    .input-dialog .input-actions button { width:auto; min-width:120px; min-height:42px; padding:9px 16px; font-size:14px; }
 
     .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
     @media (max-width:700px) {
@@ -150,12 +150,13 @@
   <section class="panel">
     <div class="panel-heading"><h2>Вывод программы</h2><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
     <div class="input-modal" id="input-modal" hidden>
-    <form class="input-dialog" id="input-form">
-      <h2>Ввод данных</h2>
-      <div class="input-prompt" id="input-prompt"></div>
-      <input id="program-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ввод для программы">
-      <div class="input-actions"><button class="primary" type="submit">Продолжить</button></div>
-    </form>
+      <form class="input-dialog" id="input-form" role="dialog" aria-modal="true" aria-labelledby="input-title">
+        <h2 id="input-title">Ввод данных</h2>
+        <div class="input-prompt" id="input-prompt"></div>
+        <input id="program-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ввод для программы">
+        <div class="input-actions"><button class="primary" type="submit">Продолжить</button></div>
+      </form>
+    </div>
     <pre id="output"></pre>
   </section>
   <script type="module">
@@ -215,7 +216,9 @@
       activeRunId = null;
     }
 
-    function requestBrowserInput(prompt) {
+    async function requestBrowserInput(prompt) {
+      // Paint all output emitted before this inp() call before opening the modal.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return new Promise(resolve => {
         browserInputResolve = resolve;
         showInput(prompt, null);
