@@ -17,7 +17,7 @@ pub fn run_arqon(source: &str) -> Result<String, JsValue> {
             .prompt_with_message(message)
             .map_err(|_| "Could not open the input dialog".to_string())?;
         Ok(entered.unwrap_or_default())
-    });
+    }, |_| {});
 
     result.map_err(|error| JsValue::from_str(&error.to_string()))
 }
