@@ -2291,7 +2291,7 @@ mod tests {
 
     #[test]
     fn version_exists() {
-        assert_eq!(VERSION, "0.1.0");
+        assert_eq!(VERSION, "1.1.0");
     }
 
     #[test]
