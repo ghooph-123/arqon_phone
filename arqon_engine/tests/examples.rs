@@ -142,3 +142,21 @@ fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     assert!(output.contains("Ты срубил дерево."));
     assert!(output.contains("Дерево: 1   Камень: 0   Кристаллы: 0"));
 }
+
+
+#[test]
+fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
+    let library = include_str!("../../arqon_graphics/graphics.arq");
+    let game = include_str!("../../examples/10_forest_lights_mobile.arq");
+    let source = format!("{}\n{}", library, game);
+    let output = run_with_input(&source, |_| {
+        panic!("Forest Lights must not request sequential input");
+    }).expect("Forest Lights setup must execute without Core errors");
+
+    assert!(output.contains("@ARQON_TOUCH|world|Лесные огни|800|600|8"));
+    assert!(output.contains("@ARQON_TOUCH|player|68|300"));
+    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 8);
+    assert_eq!(output.matches("@ARQON_TOUCH|wall|").count(), 6);
+    assert!(output.contains("@ARQON_TOUCH|exit|735|535"));
+    assert!(output.contains("@ARQON_TOUCH|start"));
+}
