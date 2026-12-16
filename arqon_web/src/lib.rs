@@ -2,10 +2,14 @@ use js_sys::Object;
 use std::collections::HashMap;
 
 const GRAPHICS_LIBRARY: &str = include_str!("../../libraries/graphics.arq");
+const GAME_LIBRARY: &str = include_str!("../../libraries/game.arq");
 const LIBRARY_MANIFEST: &str = include_str!("../../libraries/manifest.json");
 
 fn browser_libraries() -> HashMap<String, String> {
-    HashMap::from([(String::from("graphics"), GRAPHICS_LIBRARY.to_string())])
+    HashMap::from([
+        (String::from("graphics"), GRAPHICS_LIBRARY.to_string()),
+        (String::from("game"), GAME_LIBRARY.to_string()),
+    ])
 }
 use wasm_bindgen::prelude::*;
 
