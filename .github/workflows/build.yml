@@ -219,9 +219,12 @@ jobs:
           cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           PROJECT_DIR="$(dirname "$WEB_DIR")"
-          mkdir -p "$PROJECT_DIR/arqon_graphics"
-          cp arqon_graphics/graphics.arq "$PROJECT_DIR/arqon_graphics/graphics.arq"
-          cmp -s arqon_graphics/graphics.arq "$PROJECT_DIR/arqon_graphics/graphics.arq"
+          mkdir -p "$PROJECT_DIR/libraries"
+          cp libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cp libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
+          cmp -s libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
+          cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
 
       - name: Copy mobile graphics smoke-test program
         run: cp examples/10_forest_lights_mobile.arq "${{ steps.locate.outputs.web_dir }}/forest_lights_mobile.arq"
@@ -378,7 +381,7 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/site/." /tmp/arqon-site/
           cp -a /tmp/arqon-site/. site/
           mkdir -p site/graphics
-          cp arqon_graphics/graphics.arq site/graphics/graphics.arq
+          cp libraries/graphics.arq site/graphics/graphics.arq\n          cp libraries/manifest.json site/graphics/manifest.json
           mkdir -p site/pkg
           cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
@@ -423,7 +426,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v21";
+          worker = '''const CACHE = "arqon-studio-v22";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
