@@ -358,10 +358,40 @@ fn runtime_graphics_showcase_uses_every_graphics_command() {
 
 
 #[test]
-fn platformer_world_example_emits_runtime_launch_command() {
-    let output = run_with_input(
+fn platformer_library_calls_a_real_host_native_function() {
+    use arqon_engine::{run_with_libraries_and_native_functions, Value};
+    use std::collections::HashMap;
+
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let mut launch = None;
+    let output = run_with_libraries_and_native_functions(
         include_str!("../../examples/14_platformer_world.arq"),
-        |_| panic!("Platformer world must not request sequential input"),
-    ).expect("Platformer example must execute through frozen Arqon Core");
-    assert!(output.contains("@ARQON_PLATFORMER|start|Arqon: Большой мир|20261216"));
+        &libraries,
+        |_| panic!("Platformer startup must not request terminal input"),
+        |_| {},
+        |name, args| {
+            if name != "g_platformer_start_native" {
+                return None;
+            }
+            if args.len() != 2 {
+                return Some(Err("g_platformer_start_native expects title and seed".into()));
+            }
+            let title = match &args[0] {
+                Value::Text(value) => value.clone(),
+                _ => return Some(Err("Platformer title must be text".into())),
+            };
+            let seed = match args[1] {
+                Value::Number(value) if value >= 0.0 && value <= u32::MAX as f64 && value.fract() == 0.0 => value as u64,
+                _ => return Some(Err("Platformer seed must be a non-negative 32-bit integer".into())),
+            };
+            launch = Some((title, seed));
+            Some(Ok(Value::Bool(true)))
+        },
+    ).expect("Platformer library must invoke the host-native function");
+
+    assert!(output.is_empty(), "Game startup must not fake a runtime call through say()");
+    assert_eq!(launch, Some(("Arqon: Большой мир".to_string(), 20261216)));
 }
