@@ -282,3 +282,29 @@ fn runtime_errors_in_library_report_library_source_line() {
     assert_eq!(error.line, 2);
     assert!(error.message.contains("In library 'broken'"));
 }
+
+
+#[test]
+fn graphics_primitives_example_emits_complete_frame_commands() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let output = run_with_libraries(
+        include_str!("../../examples/11_graphics_primitives.arq"),
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect("graphics primitive example should run");
+    for expected in [
+        "@ARQON_GFX|window|Arqon Graphics|800|600",
+        "@ARQON_GFX|clear|#101820",
+        "@ARQON_GFX|rect|60|70|220|130|#ffffff",
+        "@ARQON_GFX|circle|400|180|55|#66ccff",
+        "@ARQON_GFX|line|80|280|700|420|5|#ffcc66",
+        "@ARQON_GFX|text|80|500|30|#ffffff|Arqon Graphics API",
+        "@ARQON_GFX|present",
+    ] {
+        assert!(output.contains(expected), "missing graphics command: {expected}");
+    }
+}
