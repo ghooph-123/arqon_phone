@@ -1,0 +1,188 @@
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Point {
+    pub x: f32,
+    pub y: f32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Rect {
+    pub x: f32,
+    pub y: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Player {
+    pub x: f32,
+    pub y: f32,
+    pub radius: f32,
+    pub speed: f32,
+    pub dash_speed: f32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Collectible {
+    pub x: f32,
+    pub y: f32,
+    pub active: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GameWorld {
+    pub title: String,
+    pub width: f32,
+    pub height: f32,
+    pub player: Player,
+    pub walls: Vec<Rect>,
+    pub crystals: Vec<Collectible>,
+    pub exit: Point,
+    pub collected: usize,
+    pub won: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct GameInput {
+    pub x: f32,
+    pub y: f32,
+    pub dash: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum GameEvent {
+    Collected { index: usize, total: usize },
+    Victory,
+}
+
+impl GameWorld {
+    pub fn step(&mut self, input: GameInput, delta_seconds: f32) -> Vec<GameEvent> {
+        if self.won || !delta_seconds.is_finite() || delta_seconds <= 0.0 {
+            return Vec::new();
+        }
+
+        let dt = delta_seconds.min(0.05);
+        let mut dx = finite_axis(input.x);
+        let mut dy = finite_axis(input.y);
+        let magnitude = (dx * dx + dy * dy).sqrt();
+        if magnitude > 1.0 {
+            dx /= magnitude;
+            dy /= magnitude;
+        }
+
+        let speed = if input.dash { self.player.dash_speed } else { self.player.speed };
+        let radius = self.player.radius.max(0.0);
+        let next_x = (self.player.x + dx * speed * dt).clamp(radius, (self.width - radius).max(radius));
+        let next_y = (self.player.y + dy * speed * dt).clamp(radius, (self.height - radius).max(radius));
+
+        if !self.collides(next_x, self.player.y, radius) {
+            self.player.x = next_x;
+        }
+        if !self.collides(self.player.x, next_y, radius) {
+            self.player.y = next_y;
+        }
+
+        let mut events = Vec::new();
+        for (index, crystal) in self.crystals.iter_mut().enumerate() {
+            if crystal.active && distance(self.player.x, self.player.y, crystal.x, crystal.y) < radius + 10.0 {
+                crystal.active = false;
+                self.collected += 1;
+                events.push(GameEvent::Collected { index, total: self.collected });
+            }
+        }
+
+        if self.collected == self.crystals.len()
+            && distance(self.player.x, self.player.y, self.exit.x, self.exit.y) < radius + 19.0
+        {
+            self.won = true;
+            events.push(GameEvent::Victory);
+        }
+
+        events
+    }
+
+    fn collides(&self, x: f32, y: f32, radius: f32) -> bool {
+        self.walls.iter().any(|wall| {
+            let closest_x = x.clamp(wall.x, wall.x + wall.width);
+            let closest_y = y.clamp(wall.y, wall.y + wall.height);
+            let dx = x - closest_x;
+            let dy = y - closest_y;
+            dx * dx + dy * dy < radius * radius
+        })
+    }
+}
+
+fn finite_axis(value: f32) -> f32 {
+    if value.is_finite() { value.clamp(-1.0, 1.0) } else { 0.0 }
+}
+
+fn distance(x1: f32, y1: f32, x2: f32, y2: f32) -> f32 {
+    ((x1 - x2).powi(2) + (y1 - y2).powi(2)).sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn world() -> GameWorld {
+        GameWorld {
+            title: "Test".into(),
+            width: 200.0,
+            height: 120.0,
+            player: Player { x: 20.0, y: 60.0, radius: 8.0, speed: 100.0, dash_speed: 200.0 },
+            walls: vec![Rect { x: 50.0, y: 40.0, width: 12.0, height: 40.0 }],
+            crystals: vec![Collectible { x: 90.0, y: 60.0, active: true }],
+            exit: Point { x: 170.0, y: 60.0 },
+            collected: 0,
+            won: false,
+        }
+    }
+
+    #[test]
+    fn movement_is_applied_by_runtime() {
+        let mut world = world();
+        world.step(GameInput { x: 1.0, y: 0.0, dash: false }, 0.1);
+        assert!(world.player.x > 20.0);
+    }
+
+    #[test]
+    fn player_cannot_cross_wall() {
+        let mut world = world();
+        for _ in 0..30 {
+            world.step(GameInput { x: 1.0, y: 0.0, dash: false }, 0.05);
+        }
+        assert!(world.player.x <= 42.1);
+    }
+
+    #[test]
+    fn collectible_state_is_owned_by_runtime() {
+        let mut world = world();
+        world.player.x = 82.0;
+        let events = world.step(GameInput::default(), 0.016);
+        assert_eq!(world.collected, 1);
+        assert!(!world.crystals[0].active);
+        assert_eq!(events, vec![GameEvent::Collected { index: 0, total: 1 }]);
+    }
+
+    #[test]
+    fn victory_is_emitted_after_collecting_everything_and_reaching_exit() {
+        let mut world = world();
+        world.crystals[0].active = false;
+        world.collected = 1;
+        world.player.x = 160.0;
+        let events = world.step(GameInput::default(), 0.016);
+        assert!(world.won);
+        assert_eq!(events, vec![GameEvent::Victory]);
+    }
+
+    #[test]
+    fn invalid_delta_and_non_finite_input_are_safe() {
+        let mut world = world();
+        let initial = world.player.clone();
+        world.step(GameInput { x: f32::NAN, y: f32::INFINITY, dash: false }, f32::NAN);
+        assert_eq!(world.player, initial);
+        world.step(GameInput { x: f32::NAN, y: f32::INFINITY, dash: false }, 0.016);
+        assert_eq!(world.player, initial);
+    }
+}
