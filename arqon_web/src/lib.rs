@@ -87,6 +87,44 @@ pub fn step_game_world(
 }
 
 
+/// Creates a serializable chunked platformer session for the browser host.
+#[wasm_bindgen]
+pub fn create_platformer_session(seed: u32, viewport_width: f32, viewport_height: f32) -> Result<String, JsValue> {
+    let session = arqon_game::platformer::PlatformerSession::new(seed as u64, viewport_width, viewport_height)
+        .map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&session)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer session: {error}")))
+}
+
+/// Advances the authoritative Rust platformer state and returns visible tiles.
+#[wasm_bindgen]
+pub fn step_platformer_session(
+    session_json: &str,
+    move_x: f32,
+    jump: bool,
+    delta_seconds: f32,
+    viewport_width: f32,
+    viewport_height: f32,
+) -> Result<String, JsValue> {
+    let mut session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
+    session.validate().map_err(|error| JsValue::from_str(&error))?;
+    let tiles = session.step(
+        arqon_game::world::PlatformerInput { move_x, jump },
+        delta_seconds,
+        viewport_width,
+        viewport_height,
+    ).map_err(|error| JsValue::from_str(&error))?;
+    let frame = serde_json::json!({
+        "session": session,
+        "tiles": tiles,
+        "camera": session.camera,
+        "player": session.player,
+    });
+    serde_json::to_string(&frame)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer frame: {error}")))
+}
+
 /// Returns the metadata catalogue embedded into this browser build.
 #[wasm_bindgen]
 pub fn list_arqon_libraries() -> Result<String, JsValue> {
