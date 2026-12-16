@@ -107,6 +107,6 @@ mod tests {
         let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
         camera.x = -100.0;
         camera.y = -50.0;
-        assert_eq!(camera.visible_tile_bounds(16, 1).unwrap(), (-8, -5, 15, 9));
+        assert_eq!(camera.visible_tile_bounds(16, 1).unwrap(), (-8, -5, 15, 10));
     }
 }
