@@ -101,7 +101,11 @@ fn validate_library_metadata(libraries: &[LibraryMetadata]) -> Result<(), String
     Ok(())
 }
 
-fn load_libraries(app: &AppHandle) -> Result<HashMap<String, String>, String> {
+fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, String>, String> {
+    let first_command = source.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
+    if !first_command.is_some_and(|line| line.starts_with("lib ")) {
+        return Ok(HashMap::new());
+    }
     let (metadata, root) = read_library_manifest(app)?;
     validate_library_metadata(&metadata)?;
     let mut libraries = HashMap::new();
@@ -127,7 +131,7 @@ async fn run_arqon(
     state: State<'_, StudioState>,
     source: String,
 ) -> Result<String, String> {
-    let libraries = load_libraries(&app)?;
+    let libraries = load_libraries(&app, &source)?;
     let pending_inputs = Arc::clone(&state.pending_inputs);
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
