@@ -47,8 +47,10 @@ impl PlatformerSession {
         };
         terrain.validate(&registry)?;
         let world = ChunkedTileWorld::new(32, TileId::AIR, &registry)?;
-        let player = PlatformerBody::new(160.0, 120.0, 10.0, 14.0)?;
-        let camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
+        let player = PlatformerBody::new(160.0, 480.0, 10.0, 14.0)?;
+        let mut camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
+        camera.x = player.x - viewport_width * 0.5;
+        camera.y = player.y - viewport_height * 0.5;
         let mut session = Self { registry, terrain, world, player, camera, physics: PhysicsConfig::default() };
         session.prepare_visible_world()?;
         Ok(session)
@@ -153,11 +155,12 @@ mod tests {
     fn session_step_moves_player_and_updates_camera() {
         let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
         let start_x = session.player.x;
+        let start_camera_x = session.camera.x;
         for _ in 0..30 {
             session.step(PlatformerInput { move_x: 1.0, jump: false }, 1.0 / 60.0, 640.0, 360.0).unwrap();
         }
         assert!(session.player.x > start_x);
-        assert!(session.camera.x > 0.0);
+        assert!(session.camera.x > start_camera_x);
     }
 
     #[test]
