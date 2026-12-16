@@ -26,7 +26,8 @@
     "active": true,
     "resources": {
       "../libraries/graphics.arq": "libraries/graphics.arq",
-      "../libraries/manifest.json": "libraries/manifest.json"
+      "../libraries/manifest.json": "libraries/manifest.json",
+      "../libraries/game.arq": "libraries/game.arq"
     },
     "icon": [
       "icons/icon.ico"
