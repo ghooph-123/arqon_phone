@@ -75,6 +75,8 @@ pub fn step_game_world(
 ) -> Result<String, JsValue> {
     let mut world: arqon_game::GameWorld = serde_json::from_str(world_json)
         .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
+    world.validate()
+        .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
     world.step(
         arqon_game::GameInput { x: input_x, y: input_y, dash },
         delta_seconds,
