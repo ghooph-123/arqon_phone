@@ -132,7 +132,10 @@ fn blockworld_survival_session_crafts_and_mines() {
 fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     use std::collections::HashMap;
     let game = format!("lib graphics\n{}", include_str!("../../examples/09_greenfall_2d.arq"));
-    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string())]);
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
     let mut answers = vec!["d", "e", "q"].into_iter();
     let output = run_with_libraries(&game, &libraries, |_| {
         Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
