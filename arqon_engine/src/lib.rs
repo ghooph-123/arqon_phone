@@ -2148,6 +2148,70 @@ fn interpolate(text: &str, runtime: &Runtime<'_>, line: usize) -> Result<String,
     Ok(result)
 }
 
+/// Resolves leading `lib name` directives using the supplied library source map.
+/// Directives are accepted before the program body; blank lines and // comments may appear between them.
+fn resolve_library_source(
+    source: &str,
+    libraries: &HashMap<String, String>,
+) -> Result<String, ArqonError> {
+    let mut selected = Vec::<(String, usize)>::new();
+    let mut body_start = 0usize;
+    let mut saw_program = false;
+
+    for (index, line) in source.lines().enumerate() {
+        let trimmed = line.trim();
+        if !saw_program && (trimmed.is_empty() || trimmed.starts_with("//")) {
+            body_start = index + 1;
+            continue;
+        }
+        if !saw_program {
+            if let Some(rest) = trimmed.strip_prefix("lib ") {
+                let name = rest.trim();
+                if name.is_empty()
+                    || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    || name.starts_with('_')
+                    || name.ends_with('_')
+                {
+                    return Err(error("Syntax Error", "Expected a library name after 'lib'", index + 1));
+                }
+                if selected.iter().any(|(existing, _)| existing == name) {
+                    return Err(error("Library Error", format!("Library '{name}' is already connected"), index + 1));
+                }
+                if !libraries.contains_key(name) {
+                    return Err(error("Library Error", format!("Library '{name}' was not found"), index + 1));
+                }
+                selected.push((name.to_string(), index + 1));
+                body_start = index + 1;
+                continue;
+            }
+        }
+        saw_program = true;
+        break;
+    }
+
+    if selected.is_empty() {
+        return Ok(source.to_string());
+    }
+
+    let mut resolved = String::new();
+    for (name, _) in selected {
+        let library_source = libraries.get(&name).expect("validated library");
+        if library_source.len() > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
+            return Err(error("Resource Limit Error", "Connected libraries exceed the maximum supported source size", 1));
+        }
+        resolved.push_str(library_source);
+        resolved.push_str("\n");
+    }
+    resolved.push_str(&source.lines().skip(body_start).collect::<Vec<_>>().join("\n"));
+    if source.ends_with('\n') {
+        resolved.push('\n');
+    }
+    if resolved.len() > MAX_SOURCE_BYTES {
+        return Err(error("Resource Limit Error", "Program source with libraries exceeds the maximum supported size", 1));
+    }
+    Ok(resolved)
+}
+
 pub fn run(source: &str) -> Result<String, String> {
     run_with_input(source, |_| {
         Err("Input is not available in this execution mode".into())
@@ -2173,7 +2237,23 @@ where
     F: FnMut(&str) -> Result<String, String>,
     O: FnMut(&str),
 {
-    run_with_io_seeded(source, input, on_output, None)
+    run_with_libraries(source, &HashMap::new(), input, on_output)
+}
+
+/// Executes a program with explicitly supplied library sources.
+/// A source-level `lib name` directive resolves only against this map.
+pub fn run_with_libraries<F, O>(
+    source: &str,
+    libraries: &HashMap<String, String>,
+    input: F,
+    on_output: O,
+) -> Result<String, ArqonError>
+where
+    F: FnMut(&str) -> Result<String, String>,
+    O: FnMut(&str),
+{
+    let resolved_source = resolve_library_source(source, libraries)?;
+    run_with_io_seeded(&resolved_source, input, on_output, None)
 }
 
 fn run_with_io_seeded<F, O>(
@@ -2247,6 +2327,18 @@ const MAX_REPLAY_INPUTS: usize = 64;
 /// Browser-only resumable execution. The source is replayed with previously
 /// entered inputs; a fixed random seed keeps random() results stable.
 pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<ReplayOutcome, ArqonError> {
+    run_with_replay_and_libraries(source, &HashMap::new(), inputs, seed)
+}
+
+/// Browser replay execution with explicitly supplied library sources.
+pub fn run_with_replay_and_libraries(
+    source: &str,
+    libraries: &HashMap<String, String>,
+    inputs: &[String],
+    seed: u64,
+) -> Result<ReplayOutcome, ArqonError> {
+    let resolved_source = resolve_library_source(source, libraries)?;
+    let source = resolved_source.as_str();
     if inputs.len() > MAX_REPLAY_INPUTS {
         return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
     }
