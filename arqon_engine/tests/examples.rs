@@ -246,3 +246,36 @@ fn missing_transitive_library_dependency_is_reported() {
     assert_eq!(error.kind, "Library Error");
     assert!(error.message.contains("colors"));
 }
+
+
+#[test]
+fn errors_in_program_keep_original_line_numbers_after_libraries() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("base".to_string(), "fn helper(): {\n    ret 1\n}\n".to_string()),
+    ]);
+    let error = run_with_libraries(
+        "lib base\n\nsay(missing)",
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect_err("undefined program variable should fail");
+    assert_eq!(error.line, 3);
+    assert!(!error.message.contains("In library"));
+}
+
+#[test]
+fn runtime_errors_in_library_report_library_source_line() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("broken".to_string(), "fn broken(): {\n    ret missing\n}\n".to_string()),
+    ]);
+    let error = run_with_libraries(
+        "lib broken\ncall broken()",
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect_err("undefined name in library should fail");
+    assert_eq!(error.line, 2);
+    assert!(error.message.contains("In library 'broken'"));
+}
