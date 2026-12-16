@@ -8,9 +8,36 @@
       "entry": "graphics.arq",
       "description": "Базовая 2D-графика Arqon: окно сцены, очистка, прямоугольники, окружности, линии и текст.",
       "dependencies": [],
-      "targets": ["web", "desktop"],
+      "targets": [
+        "web",
+        "desktop"
+      ],
       "status": "experimental",
-      "capabilities": ["2d-canvas", "shapes", "text"]
+      "capabilities": [
+        "2d-canvas",
+        "shapes",
+        "text"
+      ]
+    },
+    {
+      "name": "game",
+      "version": "0.1.0",
+      "api_version": "1",
+      "entry": "game.arq",
+      "description": "Игровая сцена и сенсорные элементы управления; использует graphics для вывода.",
+      "dependencies": [
+        "graphics"
+      ],
+      "targets": [
+        "web",
+        "desktop"
+      ],
+      "status": "experimental",
+      "capabilities": [
+        "game-world",
+        "touch-controls",
+        "virtual-joystick"
+      ]
     }
   ]
 }
