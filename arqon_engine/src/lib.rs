@@ -2179,12 +2179,24 @@ fn split_library_directives(source: &str) -> Result<(Vec<(String, usize)>, usize
     Ok((directives, body_start))
 }
 
+#[derive(Clone)]
+struct SourceLineOrigin {
+    library: Option<String>,
+    line: usize,
+}
+
+struct ResolvedSource {
+    text: String,
+    origins: Vec<SourceLineOrigin>,
+}
+
 fn append_library_source(
     name: &str,
     libraries: &HashMap<String, String>,
     visiting: &mut Vec<String>,
     loaded: &mut HashSet<String>,
     output: &mut String,
+    origins: &mut Vec<SourceLineOrigin>,
 ) -> Result<(), ArqonError> {
     if loaded.contains(name) {
         return Ok(());
@@ -2217,7 +2229,7 @@ fn append_library_source(
             ));
         }
         visiting.push(name.to_string());
-        let result = append_library_source(&dependency, libraries, visiting, loaded, output);
+        let result = append_library_source(&dependency, libraries, visiting, loaded, output, origins);
         visiting.pop();
         result.map_err(|mut issue| {
             issue.message = format!("Dependency of library '{name}': {}", issue.message);
@@ -2225,17 +2237,19 @@ fn append_library_source(
         })?;
     }
 
-    let body = source.lines().skip(body_start).collect::<Vec<_>>().join("\n");
-    let extra = body.len().saturating_add(1);
-    if extra > MAX_SOURCE_BYTES.saturating_sub(output.len()) {
-        return Err(error(
-            "Resource Limit Error",
-            "Connected libraries exceed the maximum supported source size",
-            1,
-        ));
+    for (line_index, line) in source.lines().enumerate().skip(body_start) {
+        let extra = line.len().saturating_add(1);
+        if extra > MAX_SOURCE_BYTES.saturating_sub(output.len()) {
+            return Err(error(
+                "Resource Limit Error",
+                "Connected libraries exceed the maximum supported source size",
+                line_index + 1,
+            ));
+        }
+        output.push_str(line);
+        output.push('\n');
+        origins.push(SourceLineOrigin { library: Some(name.to_string()), line: line_index + 1 });
     }
-    output.push_str(&body);
-    output.push('\n');
     loaded.insert(name.to_string());
     Ok(())
 }
@@ -2243,20 +2257,30 @@ fn append_library_source(
 fn resolve_library_source(
     source: &str,
     libraries: &HashMap<String, String>,
-) -> Result<String, ArqonError> {
+) -> Result<ResolvedSource, ArqonError> {
     if source.len() > MAX_SOURCE_BYTES {
         return Err(error("Resource Limit Error", "Program source exceeds the maximum supported size", 1));
     }
 
     let (directives, body_start) = split_library_directives(source)?;
+    let mut resolved = String::new();
+    let mut origins = Vec::new();
+
     if directives.is_empty() {
-        return Ok(source.to_string());
+        for (line_index, line) in source.lines().enumerate() {
+            resolved.push_str(line);
+            resolved.push('\n');
+            origins.push(SourceLineOrigin { library: None, line: line_index + 1 });
+        }
+        if !source.ends_with('\n') && !resolved.is_empty() {
+            resolved.pop();
+        }
+        return Ok(ResolvedSource { text: resolved, origins });
     }
 
     let mut selected = HashSet::new();
-    let mut resolved = String::new();
-    let mut visiting = Vec::new();
     let mut loaded = HashSet::new();
+    let mut visiting = Vec::new();
 
     for (name, line) in directives {
         if !selected.insert(name.clone()) {
@@ -2269,22 +2293,36 @@ fn resolve_library_source(
         if !libraries.contains_key(&name) {
             return Err(error("Library Error", format!("Library '{name}' was not found"), line));
         }
-        append_library_source(&name, libraries, &mut visiting, &mut loaded, &mut resolved)?;
+        append_library_source(&name, libraries, &mut visiting, &mut loaded, &mut resolved, &mut origins)?;
     }
 
-    let program_body = source.lines().skip(body_start).collect::<Vec<_>>().join("\n");
-    if program_body.len() > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
-        return Err(error(
-            "Resource Limit Error",
-            "Program source with connected libraries exceeds the maximum supported size",
-            1,
-        ));
-    }
-    resolved.push_str(&program_body);
-    if source.ends_with('\n') && !resolved.ends_with('\n') {
+    for (line_index, line) in source.lines().enumerate().skip(body_start) {
+        let extra = line.len().saturating_add(1);
+        if extra > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
+            return Err(error(
+                "Resource Limit Error",
+                "Program source with connected libraries exceeds the maximum supported size",
+                line_index + 1,
+            ));
+        }
+        resolved.push_str(line);
         resolved.push('\n');
+        origins.push(SourceLineOrigin { library: None, line: line_index + 1 });
     }
-    Ok(resolved)
+    if !source.ends_with('\n') && !resolved.is_empty() {
+        resolved.pop();
+    }
+    Ok(ResolvedSource { text: resolved, origins })
+}
+
+fn map_resolved_error(mut issue: ArqonError, origins: &[SourceLineOrigin]) -> ArqonError {
+    if let Some(origin) = origins.get(issue.line.saturating_sub(1)) {
+        issue.line = origin.line;
+        if let Some(library) = &origin.library {
+            issue.message = format!("In library '{library}': {}", issue.message);
+        }
+    }
+    issue
 }
 
 pub fn run(source: &str) -> Result<String, String> {
@@ -2328,7 +2366,8 @@ where
     O: FnMut(&str),
 {
     let resolved_source = resolve_library_source(source, libraries)?;
-    run_with_io_seeded(&resolved_source, input, on_output, None)
+    run_with_io_seeded(&resolved_source.text, input, on_output, None)
+        .map_err(|issue| map_resolved_error(issue, &resolved_source.origins))
 }
 
 fn run_with_io_seeded<F, O>(
@@ -2413,7 +2452,7 @@ pub fn run_with_replay_and_libraries(
     seed: u64,
 ) -> Result<ReplayOutcome, ArqonError> {
     let resolved_source = resolve_library_source(source, libraries)?;
-    let source = resolved_source.as_str();
+    let source = resolved_source.text.as_str();
     if inputs.len() > MAX_REPLAY_INPUTS {
         return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
     }
@@ -2448,7 +2487,7 @@ pub fn run_with_replay_and_libraries(
         {
             Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", error_value.line))
         }
-        Err(error_value) => Err(error_value),
+        Err(error_value) => Err(map_resolved_error(error_value, &resolved_source.origins)),
     }
 }
 
