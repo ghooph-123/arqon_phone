@@ -327,7 +327,7 @@ jobs:
             "// @arqon:platformer",
             "lib game",
             'call g_platformer_start("CI Platformer", 2026)'
-          ].join("\\n");
+          ].join("\n");
           const platformerOutput = run_arqon(platformerProgram);
           if (!platformerOutput.includes("@ARQON_PLATFORMER|start|CI Platformer|2026")) {
             throw new Error("Arqon platformer launch API failed: " + JSON.stringify(platformerOutput));
