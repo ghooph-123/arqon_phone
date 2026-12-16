@@ -107,6 +107,64 @@ impl TerrainProfile {
     }
 }
 
+
+/// Configuration for deterministic, seed-based side-view terrain generation.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TerrainProfile {
+    pub seed: u64,
+    pub base_surface_y: i64,
+    pub surface_variation: i64,
+    pub surface_tile: TileId,
+    pub soil_tile: TileId,
+    pub deep_tile: TileId,
+    pub soil_depth: i64,
+}
+
+impl TerrainProfile {
+    pub fn validate(&self, registry: &TileRegistry) -> Result<(), String> {
+        if self.surface_variation < 0 || self.surface_variation > 100_000 {
+            return Err("Surface variation must be between 0 and 100000".into());
+        }
+        if self.soil_depth < 1 || self.soil_depth > 100_000 {
+            return Err("Soil depth must be between 1 and 100000".into());
+        }
+        for tile in [self.surface_tile, self.soil_tile, self.deep_tile] {
+            if tile == TileId::AIR || !registry.contains(tile) {
+                return Err("Terrain layers must use registered non-air tiles".into());
+            }
+        }
+        Ok(())
+    }
+
+    pub fn surface_y(&self, world_x: i64) -> i64 {
+        const SCALE: i64 = 64;
+        let segment = world_x.div_euclid(SCALE);
+        let offset = world_x.rem_euclid(SCALE);
+        let a = self.noise_value(segment);
+        let b = self.noise_value(segment.saturating_add(1));
+        let interpolated = a + ((b - a) * offset) / SCALE;
+        (self.base_surface_y as i128 + interpolated as i128)
+            .clamp(i64::MIN as i128, i64::MAX as i128) as i64
+    }
+
+    fn noise_value(&self, x: i64) -> i64 {
+        let mut value = (x as u64) ^ self.seed.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        value = (value ^ (value >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        value = (value ^ (value >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        value ^= value >> 31;
+        let span = self.surface_variation.saturating_mul(2).saturating_add(1);
+        if span <= 1 { 0 } else { (value % span as u64) as i64 - self.surface_variation }
+    }
+
+    fn tile_at(&self, x: i64, y: i64, fill: TileId) -> TileId {
+        let surface = self.surface_y(x);
+        if y < surface { fill }
+        else if y == surface { self.surface_tile }
+        else if (y as i128) <= (surface as i128 + self.soil_depth as i128) { self.soil_tile }
+        else { self.deep_tile }
+    }
+}
+
 /// Sparse, chunked tile world for large and procedurally generated maps.
 ///
 /// Coordinates are signed world-tile coordinates, so the world can extend
@@ -176,6 +234,60 @@ impl ChunkedTileWorld {
     }
 
     /// Reads a tile, generating its chunk first when necessary.
+    pub fn get_generated(
+        &mut self,
+        world_x: i64,
+        world_y: i64,
+        profile: &TerrainProfile,
+        registry: &TileRegistry,
+    ) -> Result<TileId, String> {
+        let (coord, _, _) = Self::locate(world_x, world_y);
+        self.generate_chunk(coord, profile, registry)?;
+        Ok(self.get(world_x, world_y))
+    }
+
+
+    /// Generates a chunk only when requested. Existing chunks (including edits) are preserved.
+    pub fn generate_chunk(
+        &mut self,
+        coord: ChunkCoord,
+        profile: &TerrainProfile,
+        registry: &TileRegistry,
+    ) -> Result<(), String> {
+        profile.validate(registry)?;
+        if self.fill != TileId::AIR {
+            return Err("Procedural terrain currently requires air as the world fill tile".into());
+        }
+        if self.chunks.contains_key(&coord) { return Ok(()); }
+        let base_x = coord.x.checked_mul(CHUNK_SIZE as i64)
+            .ok_or_else(|| "Chunk X coordinate is outside the supported range".to_string())?;
+        let base_y = coord.y.checked_mul(CHUNK_SIZE as i64)
+            .ok_or_else(|| "Chunk Y coordinate is outside the supported range".to_string())?;
+        let mut chunk = TileChunk::filled(self.fill);
+        let mut has_terrain = false;
+        for local_y in 0..CHUNK_SIZE {
+            let world_y = base_y.checked_add(local_y as i64)
+                .ok_or_else(|| "Chunk Y coordinate is outside the supported range".to_string())?;
+            for local_x in 0..CHUNK_SIZE {
+                let world_x = base_x.checked_add(local_x as i64)
+                    .ok_or_else(|| "Chunk X coordinate is outside the supported range".to_string())?;
+                let tile = profile.tile_at(world_x, world_y, self.fill);
+                if tile != self.fill {
+                    has_terrain = true;
+                    chunk.set(local_x, local_y, tile);
+                }
+            }
+        }
+        if has_terrain {
+            if self.chunks.len() >= Self::MAX_CHUNKS {
+                return Err("World exceeds the allocated chunk limit".into());
+            }
+            self.chunks.insert(coord, chunk);
+        }
+        Ok(())
+    }
+
+    /// Reads a tile and generates its chunk first when necessary.
     pub fn get_generated(
         &mut self,
         world_x: i64,
@@ -328,6 +440,58 @@ mod tests {
         assert_eq!(world.get_generated(-100, surface, &a, &registry), Ok(TileId(2)));
         assert_eq!(world.get_generated(-100, surface + 1, &a, &registry), Ok(TileId(1)));
         assert_eq!(world.get_generated(-100, surface - 1, &a, &registry), Ok(TileId::AIR));
+    }
+
+    #[test]
+    fn generated_chunks_preserve_player_edits() {
+        let registry = registry();
+        let profile = terrain_profile(7);
+        let mut world = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        let x = 5;
+        let y = profile.surface_y(x);
+        world.get_generated(x, y, &profile, &registry).unwrap();
+        world.set(x, y, TileId(1), &registry).unwrap();
+        assert_eq!(world.get_generated(x, y, &profile, &registry), Ok(TileId(1)));
+    }
+
+
+    fn terrain_profile(seed: u64) -> TerrainProfile {
+        TerrainProfile {
+            seed, base_surface_y: 20, surface_variation: 8,
+            surface_tile: TileId(2), soil_tile: TileId(1),
+            deep_tile: TileId(1), soil_depth: 5,
+        }
+    }
+
+    #[test]
+    fn procedural_chunks_generate_deterministically_on_demand() {
+        let registry = registry();
+        let profile = terrain_profile(42);
+        let mut first = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        let mut second = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        for x in -40..40 {
+            for y in 10..40 {
+                assert_eq!(
+                    first.get_generated(x, y, &profile, &registry).unwrap(),
+                    second.get_generated(x, y, &profile, &registry).unwrap()
+                );
+            }
+        }
+        assert!(first.chunk_count() > 0);
+        assert!(first.validate(&registry).is_ok());
+    }
+
+    #[test]
+    fn generated_surface_supports_negative_coordinates_and_seed_variation() {
+        let registry = registry();
+        let profile = terrain_profile(42);
+        let other = terrain_profile(99);
+        assert_ne!(profile.surface_y(-100), other.surface_y(-100));
+        let mut world = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
+        let surface = profile.surface_y(-100);
+        assert_eq!(world.get_generated(-100, surface, &profile, &registry), Ok(TileId(2)));
+        assert_eq!(world.get_generated(-100, surface + 1, &profile, &registry), Ok(TileId(1)));
+        assert_eq!(world.get_generated(-100, surface - 1, &profile, &registry), Ok(TileId::AIR));
     }
 
     #[test]
