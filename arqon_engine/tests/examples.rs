@@ -136,7 +136,7 @@ fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     let mut answers = vec!["d", "e", "q"].into_iter();
     let output = run_with_libraries(&game, &libraries, |_| {
         Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
-    }).expect("Greenfall must execute without Core errors");
+    }, |_| {}).expect("Greenfall must execute without Core errors");
     assert!(output.contains("@ARQON_GFX|window|GREENFALL — Долина|800|600"));
     assert!(output.contains("@ARQON_GFX|present"));
     assert!(output.contains("Ты срубил дерево."));
@@ -151,7 +151,7 @@ fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
     let libraries = HashMap::from([("graphics".to_string(), include_str!("../../arqon_graphics/graphics.arq").to_string())]);
     let output = run_with_libraries(game, &libraries, |_| {
         panic!("Forest Lights must not request sequential input");
-    }).expect("The exact copy-paste Forest Lights program must run without Core errors");
+    }, |_| {}).expect("The exact copy-paste Forest Lights program must run without Core errors");
 
     assert!(output.contains("@ARQON_TOUCH|world|Лесные огни|800|600|8"));
     assert!(output.contains("@ARQON_TOUCH|player|68|300"));
