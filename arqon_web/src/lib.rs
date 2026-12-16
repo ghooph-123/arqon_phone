@@ -89,6 +89,18 @@ pub fn step_game_world(
 
 /// Returns the metadata catalogue embedded into this browser build.
 #[wasm_bindgen]
-pub fn list_arqon_libraries() -> String {
-    LIBRARY_MANIFEST.to_string()
+pub fn list_arqon_libraries() -> Result<String, JsValue> {
+    let manifest: serde_json::Value = serde_json::from_str(LIBRARY_MANIFEST)
+        .map_err(|error| JsValue::from_str(&format!("Invalid embedded library manifest: {error}")))?;
+    let registry = browser_libraries();
+    let entries = manifest.get("libraries").and_then(serde_json::Value::as_array)
+        .ok_or_else(|| JsValue::from_str("Embedded library manifest has no libraries array"))?;
+    for entry in entries {
+        let name = entry.get("name").and_then(serde_json::Value::as_str)
+            .ok_or_else(|| JsValue::from_str("Embedded library entry has no name"))?;
+        if !registry.contains_key(name) {
+            return Err(JsValue::from_str(&format!("Library '{name}' is listed but not registered in the browser host")));
+        }
+    }
+    Ok(LIBRARY_MANIFEST.to_string())
 }
