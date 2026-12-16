@@ -278,7 +278,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, step_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -321,6 +321,34 @@ jobs:
           const collectedStep = JSON.parse(step_game_world(JSON.stringify(collectWorld), 0, 0, false, 0.016));
           if (collectedStep.world.collected !== 1 || !collectedStep.events.some(event => event.Collected?.total === 1)) {
             throw new Error("Rust game runtime event regression: " + JSON.stringify(collectedStep));
+          }
+
+          const platformerProgram = [
+            "// @arqon:platformer",
+            "lib game",
+            'call g_platformer_start("CI Platformer", 2026)'
+          ].join("\\n");
+          const platformerOutput = run_arqon(platformerProgram);
+          if (!platformerOutput.includes("@ARQON_PLATFORMER|start|CI Platformer|2026")) {
+            throw new Error("Arqon platformer launch API failed: " + JSON.stringify(platformerOutput));
+          }
+          let platformerSession = JSON.parse(create_platformer_session(2026, 640, 360));
+          const initialPlayerX = platformerSession.player.x;
+          const initialCameraX = platformerSession.camera.x;
+          let platformerFrame;
+          for (let frame = 0; frame < 30; frame++) {
+            platformerFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
+            platformerSession = platformerFrame.session;
+          }
+          if (!(platformerSession.player.x > initialPlayerX) ||
+              !(platformerSession.camera.x > initialCameraX) ||
+              !Array.isArray(platformerFrame.tiles) ||
+              platformerFrame.tiles.length === 0 ||
+              platformerSession.world.chunks.length === 0) {
+            throw new Error("Rust platformer runtime/camera/chunk rendering regression: " + JSON.stringify({
+              player: platformerSession.player, camera: platformerSession.camera,
+              visibleTiles: platformerFrame.tiles?.length, chunks: platformerSession.world.chunks?.length
+            }));
           }
 
           const listProgram = [
