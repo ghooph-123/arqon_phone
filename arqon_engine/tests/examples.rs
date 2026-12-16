@@ -196,3 +196,53 @@ fn lib_directive_rejects_duplicate_library() {
         .expect_err("duplicate library must be rejected");
     assert_eq!(error.kind, "Library Error");
 }
+
+
+#[test]
+fn library_dependencies_load_in_dependency_order() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("base".to_string(), "fn twice(value): { ret value * 2 }".to_string()),
+        ("math".to_string(), "lib base\nfn quadruple(value): { ret call twice(value) * 2 }".to_string()),
+    ]);
+    let output = run_with_libraries(
+        "lib math\nsay(call quadruple(5))",
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect("transitive library dependencies should load");
+    assert_eq!(output, "20\n");
+}
+
+#[test]
+fn library_dependency_cycles_are_rejected() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("first".to_string(), "lib second\nfn first(): { ret 1 }".to_string()),
+        ("second".to_string(), "lib first\nfn second(): { ret 2 }".to_string()),
+    ]);
+    let error = run_with_libraries(
+        "lib first\nsay(1)",
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect_err("cyclic library dependencies must be rejected");
+    assert_eq!(error.kind, "Library Error");
+    assert!(error.message.contains("Circular library dependency"));
+}
+
+#[test]
+fn missing_transitive_library_dependency_is_reported() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), "lib colors\nfn draw(): { say(1) }".to_string()),
+    ]);
+    let error = run_with_libraries(
+        "lib graphics\nsay(1)",
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect_err("missing transitive dependencies must be rejected");
+    assert_eq!(error.kind, "Library Error");
+    assert!(error.message.contains("colors"));
+}
