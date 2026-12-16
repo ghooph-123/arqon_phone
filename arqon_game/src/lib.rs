@@ -50,7 +50,7 @@ pub struct GameInput {
     pub dash: bool,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub enum GameEvent {
     Collected { index: usize, total: usize },
     Victory,
