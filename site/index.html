@@ -272,17 +272,17 @@
     }
 
     function consumeOutput(chunk, gameMode) {
-      for (const line of chunk.split("\\n")) {
+      for (const line of chunk.split("\n")) {
         if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line);
-        else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\\n"));
+        else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\n"));
       }
       const target = gameMode ? $("game-log") : output;
       target.scrollTop=target.scrollHeight;
     }
 
     async function runBrowserProgram(program) {
-      const gameMode = /^\\s*\\/\\/ @arqon:graphics/m.test(program);
-      const executable = gameMode ? graphicsPrelude + "\\n" + program : program;
+      const gameMode = /^\s*\/\/ @arqon:graphics/m.test(program);
+      const executable = gameMode ? graphicsPrelude + "\n" + program : program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       let shownOutputLength = 0;
@@ -313,7 +313,7 @@
     $("code-view").addEventListener("click", () => switchView("code"));
     $("output-view").addEventListener("click", () => switchView("output"));
     $("game-view").addEventListener("click", () => switchView("game"));
-    $("clear-game").addEventListener("click", () => { $("game-log").textContent=""; gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height); });
+    $("clear-game").addEventListener("click", () => { $("game-log").textContent=""; if (gameContext) { gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height); } });
 
     source.addEventListener("input", paint);
     source.addEventListener("scroll", syncScroll);
@@ -376,7 +376,7 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\\s*\\/\\/ @arqon:graphics/m.test(source.value);
+          const gameMode = /^\s*\/\/ @arqon:graphics/m.test(source.value);
           if (gameMode) switchView("game");
           await runBrowserProgram(source.value);
         }
