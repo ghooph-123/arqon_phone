@@ -758,7 +758,9 @@
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
-        wasmGameStep = module.step_game_world;\n        wasmPlatformerCreate = module.create_platformer_session;\n        wasmPlatformerStep = module.step_platformer_session;
+        wasmGameStep = module.step_game_world;
+        wasmPlatformerCreate = module.create_platformer_session;
+        wasmPlatformerStep = module.step_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
