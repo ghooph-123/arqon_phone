@@ -22,7 +22,7 @@ The first runtime model contains:
 - an exit point;
 - collected count and victory state.
 
-Each frame the host supplies normalized input axes, a dash flag, and elapsed time. The runtime clamps invalid input and frame delta, normalizes diagonal movement, applies wall collision, updates collectibles, and emits state changes.
+Each frame the host supplies normalized input axes, a dash flag, and elapsed time. The runtime clamps invalid input and frame delta, normalizes diagonal movement, applies wall collision, updates collectibles, and returns typed events such as collectible pickup and victory. The WASM bridge returns both the updated world state and those events; the browser host only displays the event messages.
 
 The WASM host exposes the same Rust update implementation through `step_game_world`. The browser does not implement a second copy of the physics rules.
 
