@@ -358,6 +358,343 @@ mod tile_map_tests {
     }
 }
 
+/// Stable identifier for a registered item definition.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ItemId(pub u64);
+
+/// Typed values for extensible item properties.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "type", content = "value", rename_all = "snake_case")]
+pub enum PropertyValue {
+    Bool(bool),
+    Integer(i64),
+    Number(f64),
+    Text(String),
+}
+
+/// Effects that an item action may request from the host game.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ItemEffect {
+    RestoreHealth { amount: f32 },
+    RestoreStamina { amount: f32 },
+    ApplyStatus { status: String, duration_seconds: f32, magnitude: f32 },
+    Custom { name: String, parameters: BTreeMap<String, PropertyValue> },
+}
+
+/// Declarative actions an item can perform. Custom actions let each game
+/// define behavior without requiring a new engine enum variant.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "action", rename_all = "snake_case")]
+pub enum ItemAction {
+    MeleeAttack { damage: f32, range: f32, knockback: f32, cooldown_seconds: f32 },
+    Consume { effects: Vec<ItemEffect>, cooldown_seconds: f32 },
+    PlaceTile { tile: TileId, cooldown_seconds: f32 },
+    MineTile { power: f32, cooldown_seconds: f32 },
+    Throw { speed: f32, damage: f32, cooldown_seconds: f32 },
+    Interact { interaction: String, cooldown_seconds: f32 },
+    Equip { slot: String },
+    Custom { name: String, parameters: BTreeMap<String, PropertyValue> },
+}
+
+impl ItemAction {
+    fn validate(&self) -> Result<(), String> {
+        let finite_non_negative = |v: f32| v.is_finite() && v >= 0.0;
+        match self {
+            Self::MeleeAttack { damage, range, knockback, cooldown_seconds } => {
+                if !finite_non_negative(*damage) || !finite_non_negative(*range)
+                    || !finite_non_negative(*knockback) || !finite_non_negative(*cooldown_seconds) {
+                    return Err("Melee attack values must be finite and non-negative".into());
+                }
+            }
+            Self::Consume { effects, cooldown_seconds } => {
+                if !finite_non_negative(*cooldown_seconds) || effects.len() > 128 {
+                    return Err("Consume action exceeds limits or has invalid cooldown".into());
+                }
+                for effect in effects {
+                    match effect {
+                        ItemEffect::RestoreHealth { amount } | ItemEffect::RestoreStamina { amount }
+                            if !finite_non_negative(*amount) => return Err("Item effect amount must be finite and non-negative".into()),
+                        ItemEffect::ApplyStatus { status, duration_seconds, magnitude }
+                            if status.trim().is_empty() || status.len() > 128
+                                || !finite_non_negative(*duration_seconds) || !magnitude.is_finite() =>
+                            return Err("Status effect contains invalid values".into()),
+                        ItemEffect::Custom { name, parameters } =>
+                            validate_custom_action(name, parameters)?,
+                        _ => {}
+                    }
+                }
+            }
+            Self::PlaceTile { tile, cooldown_seconds } => {
+                if *tile == TileId::AIR || !finite_non_negative(*cooldown_seconds) {
+                    return Err("Place-tile action requires a non-air tile and valid cooldown".into());
+                }
+            }
+            Self::MineTile { power, cooldown_seconds } => {
+                if !finite_non_negative(*power) || !finite_non_negative(*cooldown_seconds) {
+                    return Err("Mine-tile values must be finite and non-negative".into());
+                }
+            }
+            Self::Throw { speed, damage, cooldown_seconds } => {
+                if !finite_non_negative(*speed) || !finite_non_negative(*damage)
+                    || !finite_non_negative(*cooldown_seconds) {
+                    return Err("Throw values must be finite and non-negative".into());
+                }
+            }
+            Self::Interact { interaction, cooldown_seconds } => {
+                if interaction.trim().is_empty() || interaction.len() > 128 || !finite_non_negative(*cooldown_seconds) {
+                    return Err("Interaction action contains invalid values".into());
+                }
+            }
+            Self::Equip { slot } => {
+                if slot.trim().is_empty() || slot.len() > 64 {
+                    return Err("Equipment slot must contain 1 to 64 bytes".into());
+                }
+            }
+            Self::Custom { name, parameters } => validate_custom_action(name, parameters)?,
+        }
+        Ok(())
+    }
+}
+
+fn validate_custom_action(name: &str, parameters: &BTreeMap<String, PropertyValue>) -> Result<(), String> {
+    if name.trim().is_empty() || name.len() > 128 || parameters.len() > 256 {
+        return Err("Custom action name or parameter count is invalid".into());
+    }
+    for (key, value) in parameters {
+        if key.trim().is_empty() || key.len() > 128 {
+            return Err("Custom action parameter name is invalid".into());
+        }
+        match value {
+            PropertyValue::Number(number) if !number.is_finite() =>
+                return Err("Custom numeric properties must be finite".into()),
+            PropertyValue::Text(text) if text.len() > 4096 =>
+                return Err("Custom text property is too long".into()),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+/// General-purpose item definition, independent from tile/block definitions.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ItemDefinition {
+    pub id: ItemId,
+    pub name: String,
+    /// Namespaced gameplay tags, e.g. "item.weapon", "item.consumable".
+    pub tags: Vec<String>,
+    /// Typed, game-specific properties such as damage, weight, rarity or armor.
+    pub properties: BTreeMap<String, PropertyValue>,
+    /// One item may expose several actions (e.g. alternate fire and primary attack).
+    pub actions: Vec<ItemAction>,
+    pub stackable: bool,
+    pub max_stack: u32,
+    pub texture: Option<String>,
+}
+
+impl ItemDefinition {
+    pub fn new(id: ItemId, name: impl Into<String>) -> Self {
+        Self {
+            id,
+            name: name.into(),
+            tags: Vec::new(),
+            properties: BTreeMap::new(),
+            actions: Vec::new(),
+            stackable: false,
+            max_stack: 1,
+            texture: None,
+        }
+    }
+
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.iter().any(|entry| entry.eq_ignore_ascii_case(tag))
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.name.trim().is_empty() || self.name.len() > 128 {
+            return Err("Item name must contain 1 to 128 bytes".into());
+        }
+        if self.tags.len() > 128 || self.properties.len() > 256 || self.actions.len() > 64 {
+            return Err("Item metadata or action count exceeds its limit".into());
+        }
+        if self.max_stack == 0 || (!self.stackable && self.max_stack != 1) {
+            return Err("Non-stackable items must have max_stack 1; stack size cannot be zero".into());
+        }
+        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 128) {
+            return Err("Item tags must contain 1 to 128 bytes".into());
+        }
+        for (key, value) in &self.properties {
+            if key.trim().is_empty() || key.len() > 128 {
+                return Err("Item property name is invalid".into());
+            }
+            match value {
+                PropertyValue::Number(number) if !number.is_finite() =>
+                    return Err("Item numeric properties must be finite".into()),
+                PropertyValue::Text(text) if text.len() > 4096 =>
+                    return Err("Item text property is too long".into()),
+                _ => {}
+            }
+        }
+        if self.texture.as_ref().is_some_and(|path| path.len() > 1024) {
+            return Err("Item texture reference is too long".into());
+        }
+        for action in &self.actions {
+            action.validate()?;
+        }
+        Ok(())
+    }
+}
+
+/// Registry of arbitrary game-defined items, with stable IDs and unique names.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct ItemRegistry {
+    definitions: BTreeMap<ItemId, ItemDefinition>,
+    names: BTreeMap<String, ItemId>,
+}
+
+impl Default for ItemRegistry {
+    fn default() -> Self { Self::new() }
+}
+
+impl ItemRegistry {
+    pub const MAX_DEFINITIONS: usize = 65_536;
+
+    pub fn new() -> Self {
+        Self { definitions: BTreeMap::new(), names: BTreeMap::new() }
+    }
+
+    pub fn register(&mut self, definition: ItemDefinition) -> Result<(), String> {
+        definition.validate()?;
+        if self.definitions.len() >= Self::MAX_DEFINITIONS {
+            return Err("Item registry exceeds the limit of 65,536 definitions".into());
+        }
+        if self.definitions.contains_key(&definition.id) {
+            return Err("An item with this ID is already registered".into());
+        }
+        let name = definition.name.to_lowercase();
+        if self.names.contains_key(&name) {
+            return Err("An item with this name is already registered".into());
+        }
+        self.names.insert(name, definition.id);
+        self.definitions.insert(definition.id, definition);
+        Ok(())
+    }
+
+    pub fn get(&self, id: ItemId) -> Option<&ItemDefinition> {
+        self.definitions.get(&id)
+    }
+
+    pub fn get_by_name(&self, name: &str) -> Option<&ItemDefinition> {
+        self.names.get(&name.to_lowercase()).and_then(|id| self.get(*id))
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &ItemDefinition> {
+        self.definitions.values()
+    }
+
+    pub fn len(&self) -> usize { self.definitions.len() }
+
+    pub fn is_empty(&self) -> bool { self.definitions.is_empty() }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.definitions.len() > Self::MAX_DEFINITIONS || self.names.len() != self.definitions.len() {
+            return Err("Item registry size or name index is inconsistent".into());
+        }
+        let mut unique_names = HashSet::new();
+        for (id, definition) in &self.definitions {
+            definition.validate()?;
+            if *id != definition.id || !unique_names.insert(definition.name.to_lowercase()) {
+                return Err("Item registry contains inconsistent IDs or duplicate names".into());
+            }
+        }
+        for (name, id) in &self.names {
+            if self.definitions.get(id).map(|item| item.name.to_lowercase()).as_deref() != Some(name.as_str()) {
+                return Err("Item registry name index is inconsistent".into());
+            }
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod item_system_tests {
+    use super::*;
+
+    #[test]
+    fn custom_items_support_tags_properties_and_multiple_actions() {
+        let mut sword = ItemDefinition::new(ItemId(1001), "Void Sword");
+        sword.tags = vec!["item.weapon".into(), "item.melee".into(), "damage.slashing".into()];
+        sword.properties.insert("rarity".into(), PropertyValue::Text("legendary".into()));
+        sword.properties.insert("weight".into(), PropertyValue::Number(3.5));
+        sword.actions.push(ItemAction::MeleeAttack {
+            damage: 42.0, range: 48.0, knockback: 8.0, cooldown_seconds: 0.35,
+        });
+        sword.actions.push(ItemAction::Custom {
+            name: "release_void_wave".into(),
+            parameters: BTreeMap::new(),
+        });
+
+        let mut registry = ItemRegistry::new();
+        registry.register(sword).unwrap();
+        let item = registry.get_by_name("void sword").unwrap();
+        assert!(item.has_tag("ITEM.WEAPON"));
+        assert_eq!(item.actions.len(), 2);
+        assert!(registry.validate().is_ok());
+    }
+
+    #[test]
+    fn consumables_can_define_multiple_effects() {
+        let mut potion = ItemDefinition::new(ItemId(2001), "Healing Potion");
+        potion.tags = vec!["item.consumable".into(), "item.potion".into()];
+        potion.stackable = true;
+        potion.max_stack = 20;
+        potion.actions.push(ItemAction::Consume {
+            effects: vec![
+                ItemEffect::RestoreHealth { amount: 50.0 },
+                ItemEffect::ApplyStatus { status: "regeneration".into(), duration_seconds: 5.0, magnitude: 2.0 },
+            ],
+            cooldown_seconds: 1.0,
+        });
+        let mut registry = ItemRegistry::new();
+        registry.register(potion).unwrap();
+        assert!(registry.get(ItemId(2001)).unwrap().has_tag("item.consumable"));
+    }
+
+    #[test]
+    fn custom_actions_allow_game_specific_behaviors() {
+        let mut item = ItemDefinition::new(ItemId(3001), "Portal Key");
+        item.tags.push("item.quest".into());
+        item.actions.push(ItemAction::Custom {
+            name: "open_dimension_gate".into(),
+            parameters: BTreeMap::from([
+                ("destination".into(), PropertyValue::Text("moon".into())),
+                ("charges".into(), PropertyValue::Integer(3)),
+            ]),
+        });
+        assert!(item.validate().is_ok());
+    }
+
+    #[test]
+    fn invalid_actions_and_properties_are_rejected() {
+        let mut item = ItemDefinition::new(ItemId(4001), "Broken Wand");
+        item.actions.push(ItemAction::MeleeAttack {
+            damage: f32::NAN, range: 10.0, knockback: 0.0, cooldown_seconds: 1.0,
+        });
+        assert!(item.validate().is_err());
+        item.actions.clear();
+        item.properties.insert("bad_number".into(), PropertyValue::Number(f64::INFINITY));
+        assert!(item.validate().is_err());
+    }
+
+    #[test]
+    fn item_registry_rejects_duplicate_ids_and_names() {
+        let mut registry = ItemRegistry::new();
+        registry.register(ItemDefinition::new(ItemId(1), "Torch")).unwrap();
+        assert!(registry.register(ItemDefinition::new(ItemId(1), "Lantern")).is_err());
+        assert!(registry.register(ItemDefinition::new(ItemId(2), "TORCH")).is_err());
+    }
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Point {
     pub x: f32,
