@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 #[cfg(not(target_arch = "wasm32"))]
@@ -2150,11 +2150,8 @@ fn interpolate(text: &str, runtime: &Runtime<'_>, line: usize) -> Result<String,
 
 /// Resolves leading `lib name` directives using the supplied library source map.
 /// Directives are accepted before the program body; blank lines and // comments may appear between them.
-fn resolve_library_source(
-    source: &str,
-    libraries: &HashMap<String, String>,
-) -> Result<String, ArqonError> {
-    let mut selected = Vec::<String>::new();
+fn split_library_directives(source: &str) -> Result<(Vec<(String, usize)>, usize), ArqonError> {
+    let mut directives = Vec::new();
     let mut body_start = 0usize;
 
     for (index, line) in source.lines().enumerate() {
@@ -2170,40 +2167,122 @@ fn resolve_library_source(
                 || name.starts_with('_')
                 || name.ends_with('_')
             {
-                return Err(error("Syntax Error", "Expected a library name after 'lib'", index + 1));
+                return Err(error("Syntax Error", "Expected a valid library name after 'lib'", index + 1));
             }
-            if selected.iter().any(|existing| existing == name) {
-                return Err(error("Library Error", format!("Library '{name}' is already connected"), index + 1));
-            }
-            if !libraries.contains_key(name) {
-                return Err(error("Library Error", format!("Library '{name}' was not found"), index + 1));
-            }
-            selected.push(name.to_string());
+            directives.push((name.to_string(), index + 1));
             body_start = index + 1;
             continue;
         }
         break;
     }
 
-    if selected.is_empty() {
+    Ok((directives, body_start))
+}
+
+fn append_library_source(
+    name: &str,
+    libraries: &HashMap<String, String>,
+    visiting: &mut Vec<String>,
+    loaded: &mut HashSet<String>,
+    output: &mut String,
+) -> Result<(), ArqonError> {
+    if loaded.contains(name) {
+        return Ok(());
+    }
+    if visiting.iter().any(|entry| entry == name) {
+        let mut cycle = visiting.clone();
+        cycle.push(name.to_string());
+        return Err(error(
+            "Library Error",
+            format!("Circular library dependency: {}", cycle.join(" -> ")),
+            1,
+        ));
+    }
+
+    let source = libraries.get(name).ok_or_else(|| {
+        error("Library Error", format!("Library '{name}' was not found"), 1)
+    })?;
+    let (dependencies, body_start) = split_library_directives(source).map_err(|mut issue| {
+        issue.message = format!("In library '{name}': {}", issue.message);
+        issue
+    })?;
+
+    let mut seen_dependencies = HashSet::new();
+    for (dependency, line) in dependencies {
+        if !seen_dependencies.insert(dependency.clone()) {
+            return Err(error(
+                "Library Error",
+                format!("Library '{name}' connects dependency '{dependency}' more than once"),
+                line,
+            ));
+        }
+        visiting.push(name.to_string());
+        let result = append_library_source(&dependency, libraries, visiting, loaded, output);
+        visiting.pop();
+        result.map_err(|mut issue| {
+            issue.message = format!("Dependency of library '{name}': {}", issue.message);
+            issue
+        })?;
+    }
+
+    let body = source.lines().skip(body_start).collect::<Vec<_>>().join("\n");
+    let extra = body.len().saturating_add(1);
+    if extra > MAX_SOURCE_BYTES.saturating_sub(output.len()) {
+        return Err(error(
+            "Resource Limit Error",
+            "Connected libraries exceed the maximum supported source size",
+            1,
+        ));
+    }
+    output.push_str(&body);
+    output.push('\n');
+    loaded.insert(name.to_string());
+    Ok(())
+}
+
+fn resolve_library_source(
+    source: &str,
+    libraries: &HashMap<String, String>,
+) -> Result<String, ArqonError> {
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(error("Resource Limit Error", "Program source exceeds the maximum supported size", 1));
+    }
+
+    let (directives, body_start) = split_library_directives(source)?;
+    if directives.is_empty() {
         return Ok(source.to_string());
     }
 
+    let mut selected = HashSet::new();
     let mut resolved = String::new();
-    for name in selected {
-        let library_source = libraries.get(&name).expect("validated library");
-        if library_source.len() > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
-            return Err(error("Resource Limit Error", "Connected libraries exceed the maximum supported source size", 1));
+    let mut visiting = Vec::new();
+    let mut loaded = HashSet::new();
+
+    for (name, line) in directives {
+        if !selected.insert(name.clone()) {
+            return Err(error(
+                "Library Error",
+                format!("Library '{name}' is already connected"),
+                line,
+            ));
         }
-        resolved.push_str(library_source);
-        resolved.push_str("\n");
+        if !libraries.contains_key(&name) {
+            return Err(error("Library Error", format!("Library '{name}' was not found"), line));
+        }
+        append_library_source(&name, libraries, &mut visiting, &mut loaded, &mut resolved)?;
     }
-    resolved.push_str(&source.lines().skip(body_start).collect::<Vec<_>>().join("\n"));
-    if source.ends_with('\n') {
+
+    let program_body = source.lines().skip(body_start).collect::<Vec<_>>().join("\n");
+    if program_body.len() > MAX_SOURCE_BYTES.saturating_sub(resolved.len()) {
+        return Err(error(
+            "Resource Limit Error",
+            "Program source with connected libraries exceeds the maximum supported size",
+            1,
+        ));
+    }
+    resolved.push_str(&program_body);
+    if source.ends_with('\n') && !resolved.ends_with('\n') {
         resolved.push('\n');
-    }
-    if resolved.len() > MAX_SOURCE_BYTES {
-        return Err(error("Resource Limit Error", "Program source with libraries exceeds the maximum supported size", 1));
     }
     Ok(resolved)
 }
