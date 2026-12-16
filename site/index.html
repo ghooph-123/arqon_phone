@@ -64,7 +64,7 @@
     .graphics-active #output { display:none; }
     #game-log { display:none; }
     .graphics-active #game-log { display:block; }
-    #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:transparent; border:0; border-radius:0; touch-action:none; }
+    #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:auto; background:transparent; border:0; border-radius:0; touch-action:none; }
     .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .fullscreen-game { display:inline-flex; }
     .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
@@ -315,6 +315,8 @@
         graphicsBuffer.height = canvas.height;
         graphicsBufferContext = graphicsBuffer.getContext("2d");
         gameContext = canvas.getContext("2d");
+        if (graphicsBufferContext) graphicsBufferContext.imageSmoothingEnabled = true;
+        if (gameContext) gameContext.imageSmoothingEnabled = true;
         return;
       }
       if (kind === "present") {
@@ -354,6 +356,26 @@
       touchDashHeld = false;
       $("touch-controls").classList.remove("active");
       $("touch-stick").style.transform = "translate(0px,0px)";
+    }
+
+    function clearRenderedOutput() {
+      stopTouchGame();
+      if (browserInputResolve) {
+        const resume = browserInputResolve;
+        browserInputResolve = null;
+        resume("");
+      }
+      $("output-panel").classList.remove("graphics-active");
+      output.textContent = "";
+      output.classList.remove("error");
+      $("game-log").textContent = "";
+      const canvas = $("game-canvas");
+      // Resizing resets the visible bitmap and its drawing state reliably.
+      canvas.width = 800;
+      canvas.height = 600;
+      gameContext = null;
+      graphicsBuffer = null;
+      graphicsBufferContext = null;
     }
 
     function startTouchGame(protocolOutput) {
@@ -573,7 +595,8 @@
     });
 
     $("new").addEventListener("click", () => {
-      source.value = ""; output.textContent = ""; $("game-log").textContent=""; $("output-panel").classList.remove("graphics-active"); output.classList.remove("error");
+      source.value = "";
+      clearRenderedOutput();
       paint(); switchView("code"); source.focus();
     });
 
@@ -607,17 +630,7 @@
       }
     });
 
-    $("clear-output").addEventListener("click", () => {
-      stopTouchGame();
-      $("output-panel").classList.remove("graphics-active");
-      output.textContent = "";
-      output.classList.remove("error");
-      $("game-log").textContent = "";
-      const canvas = $("game-canvas");
-      const context = canvas.getContext("2d");
-      if (context) context.clearRect(0, 0, canvas.width, canvas.height);
-      if (graphicsBufferContext) graphicsBufferContext.clearRect(0, 0, graphicsBuffer.width, graphicsBuffer.height);
-    });
+    $("clear-output").addEventListener("click", clearRenderedOutput);
 
     button.addEventListener("click", async () => {
       button.disabled = true;
