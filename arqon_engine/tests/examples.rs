@@ -383,8 +383,8 @@ fn platformer_library_calls_a_real_host_native_function() {
                 Value::Text(value) => value.clone(),
                 _ => return Some(Err("Platformer title must be text".into())),
             };
-            let seed = match args[1] {
-                Value::Number(value) if value >= 0.0 && value <= u32::MAX as f64 && value.fract() == 0.0 => value as u64,
+            let seed = match &args[1] {
+                Value::Number(value) if *value >= 0.0 && *value <= u32::MAX as f64 && value.fract() == 0.0 => *value as u64,
                 _ => return Some(Err("Platformer seed must be a non-negative 32-bit integer".into())),
             };
             launch = Some((title, seed));
