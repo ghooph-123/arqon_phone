@@ -79,6 +79,10 @@
     .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
     .touch-dash:active { transform:scale(.94); }
     @media (max-width:700px) { .touch-controls.active { display:flex; } }
+    /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
+    .game-stage:fullscreen .touch-controls.active { display:flex; }
+    .game-stage:fullscreen .touch-controls { pointer-events:none; }
+    .game-stage:fullscreen .touch-controls > * { pointer-events:auto; }
     .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
     .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
@@ -604,7 +608,15 @@
     });
 
     $("clear-output").addEventListener("click", () => {
-      output.textContent = ""; output.classList.remove("error");
+      stopTouchGame();
+      $("output-panel").classList.remove("graphics-active");
+      output.textContent = "";
+      output.classList.remove("error");
+      $("game-log").textContent = "";
+      const canvas = $("game-canvas");
+      const context = canvas.getContext("2d");
+      if (context) context.clearRect(0, 0, canvas.width, canvas.height);
+      if (graphicsBufferContext) graphicsBufferContext.clearRect(0, 0, graphicsBuffer.width, graphicsBuffer.height);
     });
 
     button.addEventListener("click", async () => {
