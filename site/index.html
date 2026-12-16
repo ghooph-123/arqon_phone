@@ -234,6 +234,8 @@
     let wasmGameStep = null;
     let browserInputResolve = null;
     let gameContext = null;
+    let graphicsBuffer = null;
+    let graphicsBufferContext = null;
 
     function paint() {
       const code = source.value;
@@ -300,14 +302,27 @@
       const parts = line.split("|");
       const kind = parts[1];
       const n = value => Number(value);
+      const canvas = $("game-canvas");
       if (kind === "window") {
-        $("game-canvas").width = Math.max(320, Math.min(1600, n(parts[3]) || 800));
-        $("game-canvas").height = Math.max(240, Math.min(1200, n(parts[4]) || 600));
+        canvas.width = Math.max(320, Math.min(1600, n(parts[3]) || 800));
+        canvas.height = Math.max(240, Math.min(1200, n(parts[4]) || 600));
+        graphicsBuffer = document.createElement("canvas");
+        graphicsBuffer.width = canvas.width;
+        graphicsBuffer.height = canvas.height;
+        graphicsBufferContext = graphicsBuffer.getContext("2d");
+        gameContext = canvas.getContext("2d");
         return;
       }
-      if (!gameContext) return;
-      const ctx = gameContext, canvas = $("game-canvas");
-      if (kind === "clear") { ctx.fillStyle=parts[2]||"#000"; ctx.fillRect(0,0,canvas.width,canvas.height); }
+      if (kind === "present") {
+        if (gameContext && graphicsBuffer) {
+          gameContext.clearRect(0,0,canvas.width,canvas.height);
+          gameContext.drawImage(graphicsBuffer,0,0);
+        }
+        return;
+      }
+      if (!graphicsBufferContext) return;
+      const ctx = graphicsBufferContext;
+      if (kind === "clear") { ctx.fillStyle=parts[2]||"#000"; ctx.fillRect(0,0,graphicsBuffer.width,graphicsBuffer.height); }
       else if (kind === "rect") { ctx.fillStyle=parts[6]||"#fff"; ctx.fillRect(n(parts[2]),n(parts[3]),n(parts[4]),n(parts[5])); }
       else if (kind === "circle") { ctx.beginPath(); ctx.arc(n(parts[2]),n(parts[3]),n(parts[4]),0,Math.PI*2); ctx.fillStyle=parts[5]||"#fff"; ctx.fill(); }
       else if (kind === "text") { ctx.fillStyle=parts[5]||"#fff"; ctx.font=(n(parts[4])||16)+"px system-ui"; ctx.fillText(parts.slice(6).join("|"),n(parts[2]),n(parts[3])); }
@@ -600,7 +615,11 @@
       output.classList.remove("error");
       output.textContent = ""; $("game-log").textContent="";
       gameContext = $("game-canvas").getContext("2d");
-      gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height);
+      graphicsBuffer = document.createElement("canvas");
+      graphicsBuffer.width = $("game-canvas").width;
+      graphicsBuffer.height = $("game-canvas").height;
+      graphicsBufferContext = graphicsBuffer.getContext("2d");
+      gameContext.fillStyle="#171717"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height);
       try {
         if (desktop) {
           const result = await invoke("run_arqon", { source: source.value });
