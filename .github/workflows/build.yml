@@ -397,7 +397,8 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/site/." /tmp/arqon-site/
           cp -a /tmp/arqon-site/. site/
           mkdir -p site/graphics
-          cp libraries/graphics.arq site/graphics/graphics.arq\n          cp libraries/manifest.json site/graphics/manifest.json
+          cp libraries/graphics.arq site/graphics/graphics.arq
+          cp libraries/manifest.json site/graphics/manifest.json
           mkdir -p site/pkg
           cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
