@@ -57,3 +57,23 @@ pub fn run_arqon_step(
 
     Ok(result.into())
 }
+
+
+/// Advances a serializable game world in the Rust runtime and returns its updated state.
+#[wasm_bindgen]
+pub fn step_game_world(
+    world_json: &str,
+    input_x: f32,
+    input_y: f32,
+    dash: bool,
+    delta_seconds: f32,
+) -> Result<String, JsValue> {
+    let mut world: arqon_game::GameWorld = serde_json::from_str(world_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
+    world.step(
+        arqon_game::GameInput { x: input_x, y: input_y, dash },
+        delta_seconds,
+    );
+    serde_json::to_string(&world)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode game state: {error}")))
+}
