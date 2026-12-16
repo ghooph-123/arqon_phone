@@ -73,6 +73,33 @@ impl TileMap {
         Ok(())
     }
 
+    /// Mine a tile, replacing it with air and returning the removed material.
+    /// Mining air is rejected and leaves the map unchanged.
+    pub fn mine(&mut self, x: u32, y: u32) -> Result<TileKind, String> {
+        let index = self.index(x, y)
+            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+        let tile = self.tiles[index];
+        if !tile.is_mineable() {
+            return Err("Cannot mine an empty tile".into());
+        }
+        self.tiles[index] = TileKind::Air;
+        Ok(tile)
+    }
+
+    /// Place a block into an empty tile. Air cannot be placed as a block.
+    pub fn place(&mut self, x: u32, y: u32, tile: TileKind) -> Result<(), String> {
+        let index = self.index(x, y)
+            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+        if tile == TileKind::Air {
+            return Err("Cannot place an air tile".into());
+        }
+        if self.tiles[index] != TileKind::Air {
+            return Err("Cannot place a block into an occupied tile".into());
+        }
+        self.tiles[index] = tile;
+        Ok(())
+    }
+
     pub fn tile_count(&self) -> usize {
         self.tiles.len()
     }
@@ -141,6 +168,35 @@ mod tile_map_tests {
         assert!(!TileKind::Air.is_mineable());
         assert!(TileKind::Stone.is_solid());
         assert!(TileKind::CopperOre.is_mineable());
+    }
+
+    #[test]
+    fn mining_removes_a_block_and_returns_its_material() {
+        let mut map = TileMap::new(3, 2, 16, TileKind::Dirt).unwrap();
+        map.set(1, 1, TileKind::CopperOre).unwrap();
+
+        assert_eq!(map.mine(1, 1), Ok(TileKind::CopperOre));
+        assert_eq!(map.get(1, 1), Some(TileKind::Air));
+    }
+
+    #[test]
+    fn mining_air_or_out_of_bounds_fails_without_changing_map() {
+        let mut map = TileMap::new(2, 2, 16, TileKind::Air).unwrap();
+        assert!(map.mine(0, 0).is_err());
+        assert!(map.mine(2, 0).is_err());
+        assert_eq!(map.get(0, 0), Some(TileKind::Air));
+    }
+
+    #[test]
+    fn placing_block_requires_an_empty_tile() {
+        let mut map = TileMap::new(2, 2, 16, TileKind::Air).unwrap();
+
+        assert!(map.place(1, 1, TileKind::Stone).is_ok());
+        assert_eq!(map.get(1, 1), Some(TileKind::Stone));
+        assert!(map.place(1, 1, TileKind::Dirt).is_err());
+        assert!(map.place(0, 0, TileKind::Air).is_err());
+        assert!(map.place(2, 0, TileKind::Wood).is_err());
+        assert_eq!(map.get(1, 1), Some(TileKind::Stone));
     }
 
     #[test]
