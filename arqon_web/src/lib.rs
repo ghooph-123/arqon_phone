@@ -1,9 +1,16 @@
 use js_sys::Object;
+use std::collections::HashMap;
+
+const GRAPHICS_LIBRARY: &str = include_str!("../../arqon_graphics/graphics.arq");
+
+fn browser_libraries() -> HashMap<String, String> {
+    HashMap::from([(String::from("graphics"), GRAPHICS_LIBRARY.to_string())])
+}
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 pub fn run_arqon(source: &str) -> Result<String, JsValue> {
-    let result = arqon_engine::run_with_input(source, |message| {
+    let result = arqon_engine::run_with_libraries(source, &browser_libraries(), |message| {
         let window = web_sys::window()
             .ok_or_else(|| "Browser window is unavailable".to_string())?;
         let entered = window
@@ -23,7 +30,7 @@ pub fn run_arqon_step(
     inputs: Vec<String>,
     seed: u32,
 ) -> Result<JsValue, JsValue> {
-    let outcome = arqon_engine::run_with_replay(source, &inputs, seed as u64)
+    let outcome = arqon_engine::run_with_replay_and_libraries(source, &browser_libraries(), &inputs, seed as u64)
         .map_err(|error| JsValue::from_str(&error.to_string()))?;
 
     let done = outcome.prompt.is_none();
