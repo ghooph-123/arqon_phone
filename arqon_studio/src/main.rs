@@ -2,7 +2,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -23,18 +23,60 @@ struct OutputChunk {
     text: String,
 }
 
+fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, String>, String> {
+    let mut libraries = HashMap::new();
+    let mut roots = Vec::new();
+    if let Ok(current) = std::env::current_dir() {
+        roots.push(current.join("libraries"));
+    }
+    if let Ok(resources) = app.path().resource_dir() {
+        roots.push(resources.join("libraries"));
+    }
+
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        let Some(name) = trimmed.strip_prefix("lib ") else {
+            break;
+        };
+        let name = name.trim();
+        if name.is_empty()
+            || !name.chars().all(|character| character.is_alphanumeric() || character == '_')
+            || name.starts_with('_')
+            || name.ends_with('_')
+        {
+            return Err("Invalid library name in 'lib' directive".to_string());
+        }
+        let mut content = None;
+        for root in &roots {
+            let path = root.join(format!("{name}.arq"));
+            if let Ok(source) = std::fs::read_to_string(path) {
+                content = Some(source);
+                break;
+            }
+        }
+        let content = content.ok_or_else(|| format!("Library '{name}' was not found in the libraries folder"))?;
+        libraries.insert(name.to_string(), content);
+    }
+    Ok(libraries)
+}
+
 #[tauri::command]
 async fn run_arqon(
     app: AppHandle,
     state: State<'_, StudioState>,
     source: String,
 ) -> Result<String, String> {
+    let libraries = load_libraries(&app, &source)?;
     let pending_inputs = Arc::clone(&state.pending_inputs);
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
     tauri::async_runtime::spawn_blocking(move || {
-        arqon_engine::run_with_io(
+        arqon_engine::run_with_libraries(
             &source,
+            &libraries,
             |prompt| {
             let (reply_tx, reply_rx) = mpsc::channel::<String>();
 
