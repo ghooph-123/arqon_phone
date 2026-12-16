@@ -236,6 +236,8 @@
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
     let wasmGameStep = null;
+    let wasmPlatformerCreate = null;
+    let wasmPlatformerStep = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
@@ -410,6 +412,79 @@
       switchView("output");
       drawTouchGame(game, 0);
       touchFrame=requestAnimationFrame(touchGameLoop);
+    }
+
+    function startPlatformerGame(protocolOutput) {
+      stopTouchGame();
+      const start = protocolOutput.split("\n").find(line => line.startsWith("@ARQON_PLATFORMER|start|"));
+      if (!start) throw new Error("Программа не вызвала g_platformer_start().");
+      const parts = start.split("|");
+      const title = parts[2] || "Arqon Sandbox";
+      const seed = Number(parts[3]);
+      if (!Number.isSafeInteger(seed) || seed < 0 || seed > 4294967295) throw new Error("Seed должен быть целым числом от 0 до 4294967295.");
+      if (typeof wasmPlatformerCreate !== "function" || typeof wasmPlatformerStep !== "function") throw new Error("Rust Platformer Runtime не загружен.");
+      const canvas = $("game-canvas");
+      canvas.width = 960;
+      canvas.height = 540;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
+      const session = JSON.parse(wasmPlatformerCreate(seed, canvas.width, canvas.height));
+      touchGame = { platformer:true, title, session, ctx, width:canvas.width, height:canvas.height, input:{x:0,y:0}, last:0 };
+      $("touch-controls").classList.add("active");
+      $("game-log").textContent = "A/D или ←/→ — движение; Space или кнопка — прыжок.";
+      $("output-panel").classList.add("graphics-active");
+      switchView("output");
+      drawPlatformer(touchGame, []);
+      touchFrame = requestAnimationFrame(platformerLoop);
+    }
+
+    function platformerLoop(time) {
+      const g = touchGame;
+      if (!g || !g.platformer) return;
+      try {
+        const dt = g.last ? Math.min(.05, (time - g.last) / 1000) : 0;
+        g.last = time;
+        let axis = g.input.x;
+        if (touchKeys.has("arrowleft") || touchKeys.has("a")) axis -= 1;
+        if (touchKeys.has("arrowright") || touchKeys.has("d")) axis += 1;
+        const jump = touchDashHeld || touchKeys.has(" ") || touchKeys.has("w") || touchKeys.has("arrowup");
+        const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), Math.max(-1, Math.min(1, axis)), jump, dt, g.width, g.height));
+        g.session = frame.session;
+        drawPlatformer(g, frame.tiles, time);
+        $("game-log").textContent = g.title + " · X: " + Math.round(g.session.player.x) + " · Чанков: " + g.session.world.chunks.length;
+        touchFrame = requestAnimationFrame(platformerLoop);
+      } catch (error) {
+        stopTouchGame();
+        $("output-panel").classList.remove("graphics-active");
+        output.textContent = "Ошибка Platformer Runtime: " + String(error);
+        output.classList.add("error");
+        switchView("output");
+      }
+    }
+
+    function drawPlatformer(g, tiles, time=0) {
+      const c = g.ctx, camera = g.session.camera, player = g.session.player, size = g.session.world.tile_size;
+      c.clearRect(0, 0, g.width, g.height);
+      const sky = c.createLinearGradient(0, 0, 0, g.height);
+      sky.addColorStop(0, "#7ca9c8"); sky.addColorStop(1, "#c7d7c4");
+      c.fillStyle = sky; c.fillRect(0, 0, g.width, g.height);
+      c.fillStyle = "rgba(255,255,255,.28)";
+      for (let i=0;i<5;i++) { const x=((i*251-camera.x*.18)%(g.width+180)+g.width+180)%(g.width+180)-90; const y=65+(i%3)*52; c.beginPath(); c.ellipse(x,y,45,13,0,0,Math.PI*2); c.ellipse(x+25,y-7,30,17,0,0,Math.PI*2); c.fill(); }
+      for (const tile of tiles) {
+        const x = tile.x*size-camera.x, y = tile.y*size-camera.y;
+        if (tile.id===1) { c.fillStyle="#4f9b50"; c.fillRect(x,y,size,size); c.fillStyle="#83c65c"; c.fillRect(x,y,size,5); }
+        else if (tile.id===2) { c.fillStyle="#8a603e"; c.fillRect(x,y,size,size); c.fillStyle="rgba(45,25,12,.14)"; c.fillRect(x+3,y+5,4,3); }
+        else { c.fillStyle="#68717a"; c.fillRect(x,y,size,size); c.fillStyle="#89939b"; c.fillRect(x+4,y+4,8,3); }
+        c.strokeStyle="rgba(25,35,25,.15)"; c.strokeRect(x+.5,y+.5,size-1,size-1);
+      }
+      const px=player.x-camera.x, py=player.y-camera.y;
+      c.fillStyle="rgba(0,0,0,.2)"; c.fillRect(px-10,py+10,20,5);
+      c.fillStyle="#293f68"; c.fillRect(px-8,py-2,16,15);
+      c.fillStyle="#e9c69a"; c.fillRect(px-7,py-14,14,13);
+      c.fillStyle="#49372d"; c.fillRect(px-8,py-16,16,5);
+      c.fillStyle="#fff"; c.fillRect(px+2,py-9,3,3);
+      c.fillStyle="rgba(20,30,35,.65)"; c.fillRect(14,14,260,40);
+      c.fillStyle="#fff"; c.font="bold 17px system-ui"; c.fillText(g.title,25,39);
     }
 
     function touchGameLoop(time) {
@@ -676,7 +751,7 @@
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
-        wasmGameStep = module.step_game_world;
+        wasmGameStep = module.step_game_world;\n        wasmPlatformerCreate = module.create_platformer_session;\n        wasmPlatformerStep = module.step_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
