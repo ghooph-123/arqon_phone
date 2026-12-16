@@ -1,0 +1,18 @@
+// Пользовательская функция, параметры, ret и ветвление
+fn calculate_reward(points): {
+    ret points + 10
+}
+
+let score = 45
+let reward = call calculate_reward(score)
+
+say("Очки: {score}")
+say("Награда: {reward}")
+
+if reward >= 50: {
+    say("Результат: отлично")
+elif reward >= 30:
+    say("Результат: хорошо")
+else:
+    say("Результат: нужно потренироваться")
+}
