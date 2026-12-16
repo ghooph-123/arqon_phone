@@ -103,3 +103,26 @@ fn last_signal_story_runs_through_all_three_inputs() {
 
     assert!(second_output.contains("КОНЦОВКА: ПОСЛЕДНИЙ ПРОТОКОЛ"));
 }
+
+
+#[test]
+fn blockworld_survival_session_crafts_and_mines() {
+    let source = include_str!("../../examples/08_blockworld.arq");
+    let mut answers = vec![
+        "Alex", "1", "1", "1", "4", "1", "4", "1", "3", "0"
+    ].into_iter();
+    let mut prompts = Vec::new();
+
+    let output = run_with_input(source, |prompt| {
+        prompts.push(prompt.to_string());
+        Ok(answers.next().expect("Blockworld requested an unexpected extra answer").to_string())
+    }).expect("Blockworld survival session should run without Engine errors");
+
+    assert_eq!(prompts.first().map(String::as_str), Some("Имя игрока: "));
+    assert!(output.contains("Добро пожаловать, Alex."));
+    assert!(output.contains("Ты собрал верстак."));
+    assert!(output.contains("Создана деревянная кирка."));
+    assert!(output.contains("Кирка звенит о породу."));
+    assert!(output.contains("СЕССИЯ ЗАВЕРШЕНА"));
+    assert!(output.contains("Спасибо за игру, Alex."));
+}
