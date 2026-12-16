@@ -115,11 +115,13 @@ pub fn step_platformer_session(
         viewport_width,
         viewport_height,
     ).map_err(|error| JsValue::from_str(&error))?;
+    let camera = session.camera;
+    let player = session.player;
     let frame = serde_json::json!({
         "session": session,
         "tiles": tiles,
-        "camera": session.camera,
-        "player": session.player,
+        "camera": camera,
+        "player": player,
     });
     serde_json::to_string(&frame)
         .map_err(|error| JsValue::from_str(&format!("Could not encode platformer frame: {error}")))
