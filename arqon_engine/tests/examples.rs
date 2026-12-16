@@ -132,7 +132,7 @@ fn blockworld_survival_session_crafts_and_mines() {
 fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     use std::collections::HashMap;
     let game = format!("lib graphics\n{}", include_str!("../../examples/09_greenfall_2d.arq"));
-    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../arqon_graphics/graphics.arq").to_string())]);
+    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string())]);
     let mut answers = vec!["d", "e", "q"].into_iter();
     let output = run_with_libraries(&game, &libraries, |_| {
         Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
@@ -148,7 +148,7 @@ fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
 fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
     use std::collections::HashMap;
     let game = include_str!("../../examples/10_forest_lights_mobile.arq");
-    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../arqon_graphics/graphics.arq").to_string())]);
+    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string())]);
     let output = run_with_libraries(game, &libraries, |_| {
         panic!("Forest Lights must not request sequential input");
     }, |_| {}).expect("The exact copy-paste Forest Lights program must run without Core errors");
