@@ -211,6 +211,16 @@ mod tests {
     }
 
     #[test]
+    fn invalid_world_geometry_is_rejected() {
+        let mut world = world();
+        world.walls[0].width = -5.0;
+        assert!(world.validate().unwrap_err().contains("Wall"));
+        world.walls[0].width = 5.0;
+        world.width = f32::INFINITY;
+        assert!(world.validate().unwrap_err().contains("World dimensions"));
+    }
+
+    #[test]
     fn invalid_delta_and_non_finite_input_are_safe() {
         let mut world = world();
         let initial = world.player.clone();
