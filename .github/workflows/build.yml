@@ -16,6 +16,7 @@ on:
       - 'LIBRARY_SYSTEM.md'
       - 'examples/09_greenfall_2d.arq'
       - 'examples/10_forest_lights_mobile.arq'
+      - 'examples/11_graphics_primitives.arq'
       - 'arqon_engine/tests/examples.rs'
 
 permissions:
@@ -233,8 +234,11 @@ jobs:
           cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
 
-      - name: Copy mobile graphics smoke-test program
-        run: cp examples/10_forest_lights_mobile.arq "${{ steps.locate.outputs.web_dir }}/forest_lights_mobile.arq"
+      - name: Copy graphics smoke-test programs
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          cp examples/10_forest_lights_mobile.arq "$WEB_DIR/forest_lights_mobile.arq"
+          cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -271,10 +275,29 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
+
+          const catalogue = JSON.parse(list_arqon_libraries());
+          const packageNames = catalogue.libraries.map(library => library.name);
+          if (!packageNames.includes("graphics") || !packageNames.includes("game")) {
+            throw new Error("Browser library catalogue is incomplete: " + JSON.stringify(packageNames));
+          }
+
+          const graphicsSource = await readFile("./graphics_primitives.arq", "utf8");
+          const graphicsOutput = run_arqon(graphicsSource);
+          for (const command of [
+            "@ARQON_GFX|window|Arqon Graphics|800|600",
+            "@ARQON_GFX|rect|60|70|220|130|#ffffff",
+            "@ARQON_GFX|circle|400|180|55|#66ccff",
+            "@ARQON_GFX|line|80|280|700|420|5|#ffcc66",
+            "@ARQON_GFX|text|80|500|30|#ffffff|Arqon Graphics API",
+            "@ARQON_GFX|present"
+          ]) {
+            if (!graphicsOutput.includes(command)) throw new Error("Graphics API missing command: " + command);
+          }
 
           const runtimeWorld = {
             title: "Runtime test", width: 200, height: 120,
