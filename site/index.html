@@ -46,13 +46,13 @@
     .workspace-track { display:flex; width:200%; height:100%; transform:translateX(0); transition:transform .38s cubic-bezier(.22,.75,.25,1); will-change:transform; }
     .workspace-track.show-output { transform:translateX(-50%); }
     .workspace-screen { flex:0 0 50%; width:50%; min-width:0; max-width:50%; height:100%; min-height:0; display:flex; flex-direction:column; padding:0; overflow:hidden; }
-    .game-stage { position:relative; flex:1 1 auto; min-height:0; display:none; align-items:center; justify-content:center; padding:10px; overflow:hidden; background:#10191e; border:1px solid #303a3e; border-radius:10px; }
+    .game-stage { position:relative; flex:1 1 auto; min-height:0; display:none; align-items:center; justify-content:center; padding:0; overflow:hidden; background:#171717; border:0; border-radius:0; }
     .graphics-active .game-stage { display:flex; width:100%; height:100%; min-height:0; }
     .graphics-active .panel { overflow:hidden; }
     .graphics-active #output { display:none; }
     #game-log { display:none; }
     .graphics-active #game-log { display:block; }
-    #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:#17242b; border:1px solid #394b50; border-radius:8px; touch-action:none; }
+    #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:transparent; border:0; border-radius:0; touch-action:none; }\n    .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }\n    .graphics-active .fullscreen-game { display:inline-flex; }\n    .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }\n    .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }\n    .game-stage:fullscreen .touch-controls { padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }\n    @media (orientation:landscape) and (max-width:900px) { .game-stage:fullscreen .touch-joystick { width:104px; height:104px; flex-basis:104px; } .game-stage:fullscreen .touch-stick { left:25px; top:25px; } }
     #game-log { flex:0 0 42px; overflow:auto; margin:0 10px 10px; padding:8px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.35 ui-monospace,monospace; }
     .touch-controls { position:absolute; inset:0; z-index:4; display:none; align-items:flex-end; justify-content:space-between; padding:18px 18px 20px; pointer-events:none; }
     .touch-joystick { width:122px; height:122px; flex:0 0 122px; border:2px solid rgba(230,240,230,.28); border-radius:50%; background:rgba(12,24,18,.48); box-shadow:inset 0 0 22px rgba(0,0,0,.24); position:relative; pointer-events:auto; touch-action:none; }
@@ -183,7 +183,7 @@
         <section class="panel" id="output-panel">
           <pre id="output" aria-live="polite"></pre>
           <div class="game-stage" id="game-stage">
-            <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
+            <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>\n            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
             <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
               <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
               <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
@@ -441,6 +441,35 @@
       if (view === "code") source.focus({preventScroll:true});
       else if (view === "output") output.scrollTop = output.scrollHeight;
     }
+    const gameStage = $("game-stage");
+    const fullscreenButton = $("fullscreen-game");
+    async function toggleGameFullscreen() {
+      try {
+        if (document.fullscreenElement === gameStage) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (!gameStage.requestFullscreen) throw new Error("Полноэкранный режим не поддерживается этим браузером.");
+        await gameStage.requestFullscreen({navigationUI:"hide"});
+        const canvas = $("game-canvas");
+        const orientation = canvas.width >= canvas.height ? "landscape" : "portrait";
+        if (screen.orientation?.lock) {
+          try { await screen.orientation.lock(orientation); } catch (_) { /* Браузер может запретить блокировку ориентации. */ }
+        }
+      } catch (error) {
+        $("game-log").textContent = "Не удалось открыть полный экран: " + String(error);
+      }
+    }
+    fullscreenButton.addEventListener("click", toggleGameFullscreen);
+    document.addEventListener("fullscreenchange", () => {
+      const active = document.fullscreenElement === gameStage;
+      fullscreenButton.textContent = active ? "Выйти" : "На весь экран";
+      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полного экрана" : "На весь экран");
+      if (!active && screen.orientation?.unlock) {
+        try { screen.orientation.unlock(); } catch (_) {}
+      }
+    });
+
     $("code-view").addEventListener("click", () => switchView("code"));
     $("output-view").addEventListener("click", () => switchView("output"));
 
