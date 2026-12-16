@@ -225,6 +225,7 @@ fn main() {
         .manage(StudioState::default())
         .invoke_handler(tauri::generate_handler![
             run_arqon,
+            list_libraries,
             submit_input,
             open_file,
             save_file
