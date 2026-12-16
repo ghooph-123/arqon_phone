@@ -18,3 +18,7 @@ fn g_touch_exit(x, y): {
 fn g_touch_start(): {
     say("@ARQON_TOUCH|start")
 }
+
+fn g_platformer_start(title, seed): {
+    say("@ARQON_PLATFORMER|start|{title}|{seed}")
+}
