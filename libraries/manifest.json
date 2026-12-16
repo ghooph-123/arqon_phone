@@ -9,8 +9,7 @@
       "description": "Базовая 2D-графика Arqon: окно сцены, очистка, прямоугольники, окружности, линии и текст.",
       "dependencies": [],
       "targets": [
-        "web",
-        "desktop"
+        "web"
       ],
       "status": "experimental",
       "capabilities": [
@@ -29,8 +28,7 @@
         "graphics"
       ],
       "targets": [
-        "web",
-        "desktop"
+        "web"
       ],
       "status": "experimental",
       "capabilities": [
