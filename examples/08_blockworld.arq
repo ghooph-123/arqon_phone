@@ -112,6 +112,7 @@ while playing == True and health > 0: {
                 ch hunger = hunger - 2
             }
         }
+    }
     elif action == "3":
         say("")
         if pickaxe == 0: {
