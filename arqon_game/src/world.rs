@@ -407,6 +407,11 @@ impl PlatformerBody {
             if body_collides(world, registry, self.x, next_y, self.half_width, self.half_height, previous_bottom, step_y)? {
                 if step_y > 0.0 {
                     self.grounded = true;
+                    let bottom = self.y + self.half_height;
+                    self.y = (bottom / tile_size).round() * tile_size - self.half_height;
+                } else if step_y < 0.0 {
+                    let top = self.y - self.half_height;
+                    self.y = (top / tile_size).round() * tile_size + self.half_height;
                 }
                 self.velocity_y = 0.0;
                 break;
