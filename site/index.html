@@ -398,19 +398,19 @@
           if (touchKeys.has("arrowright")||touchKeys.has("d")) ix+=1;
           if (touchKeys.has("arrowup")||touchKeys.has("w")) iy-=1;
           if (touchKeys.has("arrowdown")||touchKeys.has("s")) iy+=1;
-          const previousCollected=g.world.collected;
-          const previousWon=g.world.won;
-          g.world=JSON.parse(wasmGameStep(JSON.stringify(g.world),ix,iy,touchDashHeld||touchKeys.has("shift"),dt));
+          const update=JSON.parse(wasmGameStep(JSON.stringify(g.world),ix,iy,touchDashHeld||touchKeys.has("shift"),dt));
+          g.world=update.world;
           g.player.x=g.world.player.x;
           g.player.y=g.world.player.y;
           g.crystals=g.world.crystals.map(c=>({x:c.x,y:c.y,active:c.active}));
           g.collected=g.world.collected;
           g.won=g.world.won;
-          if(g.collected>previousCollected){
-            g.message="Кристалл найден: "+g.collected+" / "+g.goal;
+          const collectedEvent=update.events.find(event=>event.Collected);
+          if(collectedEvent){
+            g.message="Кристалл найден: "+collectedEvent.Collected.total+" / "+g.goal;
             $("game-log").textContent=g.message;
           }
-          if(g.won&&!previousWon){
+          if(update.events.includes("Victory")){
             g.message="Ты нашёл все кристаллы и открыл выход. Победа!";
             $("game-log").textContent=g.message;
           }
