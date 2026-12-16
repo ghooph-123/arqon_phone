@@ -528,7 +528,7 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js");
+        const module = await import("./pkg/arqon_web.js?v=19");
         await module.default();
         wasmStep = module.run_arqon_step;
       }
