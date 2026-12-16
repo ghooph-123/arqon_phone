@@ -43,9 +43,13 @@
     }
     input[type=file] { display:none; }
     .workspace { position:relative; width:100%; height:min(74vh, 900px); min-height:420px; overflow:hidden; border:1px solid #414141; border-radius:15px; background:#171717; }
-    .workspace-track { display:flex; width:100%; height:100%; transform:translateX(0); transition:transform .38s cubic-bezier(.22,.75,.25,1); will-change:transform; }
-    .workspace-track.show-output { transform:translateX(-100%); }
-    .workspace-screen { flex:0 0 100%; width:100%; min-width:0; max-width:100%; height:100%; min-height:0; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+    .workspace-track { display:flex; width:300%; height:100%; transform:translateX(0); transition:transform .38s cubic-bezier(.22,.75,.25,1); will-change:transform; }
+    .workspace-track.show-output { transform:translateX(-33.333333%); }
+    .workspace-track.show-game { transform:translateX(-66.666667%); }
+    .workspace-screen { flex:0 0 33.333333%; width:33.333333%; min-width:0; max-width:33.333333%; height:100%; min-height:0; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+    .game-stage { flex:1 1 auto; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px; background:#10191e; }
+    #game-canvas { display:block; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:#17242b; border:1px solid #394b50; border-radius:8px; }
+    #game-log { flex:0 0 112px; overflow:auto; margin:0 10px 10px; padding:9px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace; }
     .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
     .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
@@ -150,6 +154,7 @@
     <button id="new">Новый</button>
     <button class="view-button" id="code-view" type="button" aria-pressed="true">Код</button>
     <button class="view-button" id="output-view" type="button" aria-pressed="false">Вывод</button>
+    <button class="view-button" id="game-view" type="button" aria-pressed="false">Игра</button>
   </div>
   <main class="workspace" aria-label="Рабочая область Arqon Studio">
     <div class="workspace-track" id="workspace-track">
@@ -167,6 +172,11 @@
         <div class="screen-heading"><span>Вывод программы</span><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
         <section class="panel"><pre id="output" aria-live="polite"></pre></section>
       </section>
+      <section class="workspace-screen" aria-label="Игровое окно">
+        <div class="screen-heading"><span>Игровое окно</span><button class="clear-button" id="clear-game" type="button">Очистить</button></div>
+        <div class="game-stage"><canvas id="game-canvas" width="800" height="600" aria-label="Игровая сцена"></canvas></div>
+        <pre id="game-log" aria-live="polite"></pre>
+      </section>
     </div>
   </main>
   <div class="engine-version">Arqon Core v1.0</div>
@@ -179,6 +189,8 @@
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
     let browserInputResolve = null;
+    let graphicsPrelude = "";
+    let gameContext = null;
 
     function paint() {
       const code = source.value;
@@ -213,7 +225,7 @@
       gutter.scrollTop = source.scrollTop;
     }
 
-    async function requestBrowserInput(prompt) {
+    async function requestBrowserInput(prompt, gameMode = false) {
       // Дожидаемся отрисовки уже выведенных строк, затем добавляем строку ввода прямо в терминал.
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       return new Promise(resolve => {
@@ -223,9 +235,10 @@
         field.autocomplete = "off";
         field.spellcheck = false;
         field.setAttribute("aria-label", "Ввод для программы");
-        output.append(document.createTextNode(prompt || ""));
-        output.append(field);
-        output.scrollTop = output.scrollHeight;
+        const target = gameMode ? $("game-log") : output;
+        target.append(document.createTextNode(prompt || ""));
+        target.append(field);
+        target.scrollTop = target.scrollHeight;
         browserInputResolve = resolve;
         field.focus();
         field.addEventListener("keydown", event => {
@@ -234,41 +247,73 @@
           const value = field.value;
           field.replaceWith(document.createTextNode(value + "\n"));
           browserInputResolve = null;
-          output.scrollTop = output.scrollHeight;
+          target.scrollTop = target.scrollHeight;
           resolve(value);
         });
       });
     }
 
+    function graphicsCommand(line) {
+      const parts = line.split("|");
+      const kind = parts[1];
+      const n = value => Number(value);
+      if (kind === "window") {
+        $("game-canvas").width = Math.max(320, Math.min(1600, n(parts[3]) || 800));
+        $("game-canvas").height = Math.max(240, Math.min(1200, n(parts[4]) || 600));
+        return;
+      }
+      if (!gameContext) return;
+      const ctx = gameContext, canvas = $("game-canvas");
+      if (kind === "clear") { ctx.fillStyle=parts[2]||"#000"; ctx.fillRect(0,0,canvas.width,canvas.height); }
+      else if (kind === "rect") { ctx.fillStyle=parts[6]||"#fff"; ctx.fillRect(n(parts[2]),n(parts[3]),n(parts[4]),n(parts[5])); }
+      else if (kind === "circle") { ctx.beginPath(); ctx.arc(n(parts[2]),n(parts[3]),n(parts[4]),0,Math.PI*2); ctx.fillStyle=parts[5]||"#fff"; ctx.fill(); }
+      else if (kind === "text") { ctx.fillStyle=parts[5]||"#fff"; ctx.font=(n(parts[4])||16)+"px system-ui"; ctx.fillText(parts.slice(6).join("|"),n(parts[2]),n(parts[3])); }
+      else if (kind === "line") { ctx.beginPath(); ctx.moveTo(n(parts[2]),n(parts[3])); ctx.lineTo(n(parts[4]),n(parts[5])); ctx.lineWidth=n(parts[6])||1; ctx.strokeStyle=parts[7]||"#fff"; ctx.stroke(); }
+    }
+
+    function consumeOutput(chunk, gameMode) {
+      for (const line of chunk.split("\\n")) {
+        if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line);
+        else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\\n"));
+      }
+      const target = gameMode ? $("game-log") : output;
+      target.scrollTop=target.scrollHeight;
+    }
+
     async function runBrowserProgram(program) {
+      const gameMode = /^\\s*\\/\\/ @arqon:graphics/m.test(program);
+      const executable = gameMode ? graphicsPrelude + "\\n" + program : program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       let shownOutputLength = 0;
       while (true) {
-        const state = wasmStep(program, inputs, seed);
+        const state = wasmStep(executable, inputs, seed);
         const freshOutput = state.output.slice(shownOutputLength);
-        if (freshOutput) output.append(document.createTextNode(freshOutput));
+        if (freshOutput) consumeOutput(freshOutput, gameMode);
         shownOutputLength = state.output.length;
-        output.scrollTop = output.scrollHeight;
         if (state.done) {
-          if (!state.output && !inputs.length) output.textContent = "Программа выполнена без вывода.";
+          if (!state.output && !inputs.length) (gameMode ? $("game-log") : output).textContent = "Программа выполнена без вывода.";
           return state.output || "Программа выполнена без вывода.";
         }
-        inputs.push(await requestBrowserInput(state.prompt));
+        inputs.push(await requestBrowserInput(state.prompt, gameMode));
       }
     }
 
     const workspaceTrack = $("workspace-track");
     function switchView(view) {
-      const showOutput = view === "output";
-      workspaceTrack.classList.toggle("show-output", showOutput);
-      $("code-view").setAttribute("aria-pressed", String(!showOutput));
-      $("output-view").setAttribute("aria-pressed", String(showOutput));
-      if (!showOutput) source.focus({preventScroll:true});
-      else output.scrollTop = output.scrollHeight;
+      workspaceTrack.classList.toggle("show-output", view === "output");
+      workspaceTrack.classList.toggle("show-game", view === "game");
+      $("code-view").setAttribute("aria-pressed", String(view === "code"));
+      $("output-view").setAttribute("aria-pressed", String(view === "output"));
+      $("game-view").setAttribute("aria-pressed", String(view === "game"));
+      if (view === "code") source.focus({preventScroll:true});
+      else if (view === "output") output.scrollTop = output.scrollHeight;
+      else $("game-log").scrollTop = $("game-log").scrollHeight;
     }
     $("code-view").addEventListener("click", () => switchView("code"));
     $("output-view").addEventListener("click", () => switchView("output"));
+    $("game-view").addEventListener("click", () => switchView("game"));
+    $("clear-game").addEventListener("click", () => { $("game-log").textContent=""; gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height); });
 
     source.addEventListener("input", paint);
     source.addEventListener("scroll", syncScroll);
@@ -281,7 +326,7 @@
     });
 
     $("new").addEventListener("click", () => {
-      source.value = ""; output.textContent = ""; output.classList.remove("error");
+      source.value = ""; output.textContent = ""; $("game-log").textContent=""; output.classList.remove("error");
       paint(); switchView("code"); source.focus();
     });
 
@@ -323,12 +368,16 @@
       button.disabled = true;
       switchView("output");
       output.classList.remove("error");
-      output.textContent = "";
+      output.textContent = ""; $("game-log").textContent="";
+      gameContext = $("game-canvas").getContext("2d");
+      gameContext.fillStyle="#17242b"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height);
       try {
         if (desktop) {
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
+          const gameMode = /^\\s*\\/\\/ @arqon:graphics/m.test(source.value);
+          if (gameMode) switchView("game");
           await runBrowserProgram(source.value);
         }
       } catch (error) {
@@ -348,6 +397,9 @@
         const module = await import("./pkg/arqon_web.js");
         await module.default();
         wasmStep = module.run_arqon_step;
+        const graphicsResponse = await fetch("./graphics/graphics.arq");
+        if (!graphicsResponse.ok) throw new Error("Не удалось загрузить Arqon Graphics");
+        graphicsPrelude = await graphicsResponse.text();
       }
       button.disabled = false;
       button.textContent = "Запустить";

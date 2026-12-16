@@ -9,6 +9,9 @@ on:
       - 'arqon_web/**'
       - '.github/workflows/build.yml'
       - 'site/index.html'
+      - 'arqon_graphics/**'
+      - 'examples/09_greenfall_2d.arq'
+      - 'arqon_engine/tests/examples.rs'
 
 permissions:
   contents: read
@@ -332,6 +335,8 @@ jobs:
           mkdir -p /tmp/arqon-site
           cp -a "$GITHUB_WORKSPACE/site/." /tmp/arqon-site/
           cp -a /tmp/arqon-site/. site/
+          mkdir -p site/graphics
+          cp arqon_graphics/graphics.arq site/graphics/graphics.arq
           mkdir -p site/pkg
           cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
