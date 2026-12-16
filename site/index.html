@@ -507,7 +507,7 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
+          const gameMode = /^\s*lib\s+graphics\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
           if (gameMode) $("output-panel").classList.add("graphics-active");
           await runBrowserProgram(source.value);
         }
@@ -528,8 +528,10 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=19");
-        await module.default();
+        const module = await import("./pkg/arqon_web.js?v=20");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=20", { cache: "no-store" });
+        if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
+        await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
       }
       button.disabled = false;
