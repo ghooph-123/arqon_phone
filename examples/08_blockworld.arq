@@ -207,6 +207,7 @@ while playing == True and health > 0: {
                 say("Ты отходишь от верстака.")
             else:
                 say("Такого рецепта нет.")
+            }
         }
         ch hour = hour + 1
         ch hunger = hunger - 1
