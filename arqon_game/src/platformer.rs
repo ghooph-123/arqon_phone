@@ -47,7 +47,9 @@ impl PlatformerSession {
         };
         terrain.validate(&registry)?;
         let world = ChunkedTileWorld::new(32, TileId::AIR, &registry)?;
-        let player = PlatformerBody::new(160.0, 480.0, 10.0, 14.0)?;
+        let spawn_surface = terrain.surface_y(5);
+        let spawn_y = (spawn_surface as f32 - 3.0) * 32.0;
+        let player = PlatformerBody::new(160.0, spawn_y, 10.0, 14.0)?;
         let mut camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
         camera.x = player.x - viewport_width * 0.5;
         camera.y = player.y - viewport_height * 0.5;
