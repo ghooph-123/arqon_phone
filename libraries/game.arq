@@ -1,0 +1,20 @@
+lib graphics
+
+fn g_touch_world(title, width, height, crystals): {
+    say("@ARQON_TOUCH|world|{title}|{width}|{height}|{crystals}")
+}
+fn g_touch_player(x, y): {
+    say("@ARQON_TOUCH|player|{x}|{y}")
+}
+fn g_touch_wall(x, y, width, height): {
+    say("@ARQON_TOUCH|wall|{x}|{y}|{width}|{height}")
+}
+fn g_touch_crystal(x, y): {
+    say("@ARQON_TOUCH|crystal|{x}|{y}")
+}
+fn g_touch_exit(x, y): {
+    say("@ARQON_TOUCH|exit|{x}|{y}")
+}
+fn g_touch_start(): {
+    say("@ARQON_TOUCH|start")
+}
