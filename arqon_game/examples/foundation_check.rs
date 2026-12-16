@@ -1,9 +1,9 @@
 use arqon_game::{
-    ItemAction, ItemDefinition, ItemEffect, ItemId, ItemRegistry, PlatformerBody,
-    PlatformerInput, PhysicsConfig, PropertyValue, TileCollision, TileDefinition,
+    ItemAction, ItemDefinition, ItemEffect, ItemId, ItemRegistry,
+    PropertyValue, TileCollision, TileDefinition,
     TileId, TileMap, TileRegistry,
     objects::{GameObjectDefinition, GameObjectId, GameObjectRegistry},
-    world::{ChunkCoord, ChunkedTileWorld, TerrainProfile},
+    world::{ChunkCoord, ChunkedTileWorld, PlatformerBody, PlatformerInput, PhysicsConfig, TerrainProfile},
 };
 use std::collections::BTreeMap;
 
