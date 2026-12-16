@@ -41,7 +41,9 @@ jobs:
           test -n "$ENGINE_MANIFEST"
           ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
           test -f arqon_engine/src/lib.rs
+          cp arqon_engine/Cargo.toml "$ENGINE_DIR/Cargo.toml"
           cp arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
+          cmp -s arqon_engine/Cargo.toml "$ENGINE_DIR/Cargo.toml"
           cmp -s arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
 
       - name: Run the Engine unit tests
