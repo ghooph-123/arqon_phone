@@ -204,13 +204,12 @@
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
     let browserInputResolve = null;
-    let graphicsPrelude = "";
     let gameContext = null;
 
     function paint() {
       const code = source.value;
       let html = "", i = 0;
-      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","not","and","or","True","False","call"]);
+      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","lib","not","and","or","True","False","call"]);
       while (i < code.length) {
         const rest = code.slice(i);
         let m, cls = "";
@@ -409,8 +408,9 @@
 
     async function runBrowserProgram(program) {
       const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
-      const gameMode = touchMode || /^\s*\/\/ @arqon:graphics/m.test(program);
-      const executable = touchMode ? program : (gameMode ? graphicsPrelude + "\n" + program : program);
+      const libraryGraphics = /^\s*lib\s+graphics\s*$/m.test(program);
+      const gameMode = touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const executable = program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (touchMode) {
@@ -531,9 +531,6 @@
         const module = await import("./pkg/arqon_web.js");
         await module.default();
         wasmStep = module.run_arqon_step;
-        const graphicsResponse = await fetch("./graphics/graphics.arq");
-        if (!graphicsResponse.ok) throw new Error("Не удалось загрузить Arqon Graphics");
-        graphicsPrelude = await graphicsResponse.text();
       }
       button.disabled = false;
       button.textContent = "Запустить";
