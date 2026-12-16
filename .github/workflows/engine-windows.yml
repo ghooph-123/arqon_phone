@@ -34,11 +34,18 @@ jobs:
             throw 'Could not locate the Arqon Engine Cargo.toml in the starter archive'
           }
           $engineDirectory = $manifest.Directory.FullName
+          $canonicalManifest = 'arqon_engine/Cargo.toml'
           Copy-Item -LiteralPath 'arqon_engine/src/lib.rs' -Destination (Join-Path $engineDirectory 'src/lib.rs') -Force
+          Copy-Item -LiteralPath $canonicalManifest -Destination $manifest.FullName -Force
           $sourceHash = (Get-FileHash -Algorithm SHA256 'arqon_engine/src/lib.rs').Hash
           $copiedHash = (Get-FileHash -Algorithm SHA256 (Join-Path $engineDirectory 'src/lib.rs')).Hash
+          $manifestHash = (Get-FileHash -Algorithm SHA256 $canonicalManifest).Hash
+          $copiedManifestHash = (Get-FileHash -Algorithm SHA256 $manifest.FullName).Hash
           if ($sourceHash -ne $copiedHash) {
             throw 'The Windows test crate does not contain the canonical Engine source'
+          }
+          if ($manifestHash -ne $copiedManifestHash) {
+            throw 'The Windows test crate does not contain the canonical Engine manifest'
           }
           "ENGINE_MANIFEST=$($manifest.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
