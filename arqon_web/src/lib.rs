@@ -77,12 +77,13 @@ pub fn step_game_world(
         .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
     world.validate()
         .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
-    world.step(
+    let events = world.step(
         arqon_game::GameInput { x: input_x, y: input_y, dash },
         delta_seconds,
     );
-    serde_json::to_string(&world)
-        .map_err(|error| JsValue::from_str(&format!("Could not encode game state: {error}")))
+    let result = serde_json::json!({ "world": world, "events": events });
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode game step: {error}")))
 }
 
 
