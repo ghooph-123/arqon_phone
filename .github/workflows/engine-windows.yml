@@ -5,6 +5,8 @@ on:
   push:
     paths:
       - 'arqon_engine/src/lib.rs'
+      - 'arqon_engine/tests/**'
+      - 'examples/**'
       - 'arqon_engine/Cargo.toml'
       - 'arqon_studio/**'
       - 'Arqon_Phone_Starter.zip'
