@@ -359,16 +359,9 @@ fn runtime_graphics_showcase_uses_every_graphics_command() {
 
 #[test]
 fn platformer_world_example_emits_runtime_launch_command() {
-    use std::collections::HashMap;
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let output = run_with_libraries(
+    let output = run_with_input(
         include_str!("../../examples/14_platformer_world.arq"),
-        &libraries,
         |_| panic!("Platformer world must not request sequential input"),
-        |_| {},
     ).expect("Platformer example must execute through frozen Arqon Core");
     assert!(output.contains("@ARQON_PLATFORMER|start|Arqon: Большой мир|20261216"));
 }
