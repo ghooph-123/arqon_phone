@@ -271,6 +271,10 @@ jobs:
 
           const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
           const forestOutput = run_arqon(forestSource);
+          const forestStep = run_arqon_step(forestSource, [], 123);
+          if (!forestStep.done || forestStep.prompt !== null || forestStep.output !== forestOutput) {
+            throw new Error("WASM mobile graphics step regression: " + JSON.stringify(forestStep));
+          }
           if (!forestOutput.includes("@ARQON_TOUCH|world|Лесные огни|800|600|8") ||
               (forestOutput.match(/@ARQON_TOUCH\|crystal\|/g) || []).length !== 8 ||
               !forestOutput.includes("@ARQON_TOUCH|start")) {
@@ -393,7 +397,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v16";
+          worker = '''const CACHE = "arqon-studio-v17";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
