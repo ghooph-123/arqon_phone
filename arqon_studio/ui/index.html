@@ -247,7 +247,7 @@
           details.append(title, description, meta);
           const connect = document.createElement("button");
           connect.type = "button";
-          connect.textContent = /^\\s*lib\\s+/m.test(source.value) && new RegExp("^\\\\s*lib\\\\s+" + library.name + "\\\\s*$","m").test(source.value)
+          connect.textContent = /^\s*lib\s+/m.test(source.value) && new RegExp("^\\s*lib\\s+" + library.name + "\\s*$","m").test(source.value)
             ? "Уже подключена" : "Подключить";
           connect.disabled = connect.textContent === "Уже подключена";
           connect.addEventListener("click", () => {
