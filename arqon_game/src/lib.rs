@@ -1,5 +1,158 @@
 use serde::{Deserialize, Serialize};
 
+/// Tile types used by the tile-based world. Air is non-solid; all other
+/// current terrain types are solid and can later participate in mining.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub enum TileKind {
+    Air,
+    Grass,
+    Dirt,
+    Stone,
+    Sand,
+    Wood,
+    Leaves,
+    CopperOre,
+    IronOre,
+}
+
+impl TileKind {
+    pub fn is_solid(self) -> bool {
+        !matches!(self, Self::Air)
+    }
+
+    pub fn is_mineable(self) -> bool {
+        !matches!(self, Self::Air)
+    }
+}
+
+/// A bounded, row-major tile grid owned by the Rust game runtime.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TileMap {
+    pub width: u32,
+    pub height: u32,
+    pub tile_size: u16,
+    tiles: Vec<TileKind>,
+}
+
+impl TileMap {
+    pub const MAX_DIMENSION: u32 = 4096;
+    pub const MAX_TILES: usize = 1_000_000;
+    pub const MAX_TILE_SIZE: u16 = 256;
+
+    pub fn new(width: u32, height: u32, tile_size: u16, fill: TileKind) -> Result<Self, String> {
+        if width == 0 || height == 0
+            || width > Self::MAX_DIMENSION || height > Self::MAX_DIMENSION
+        {
+            return Err("Tile map dimensions must be between 1 and 4096".into());
+        }
+        if tile_size == 0 || tile_size > Self::MAX_TILE_SIZE {
+            return Err("Tile size must be between 1 and 256".into());
+        }
+        let count = (width as usize).checked_mul(height as usize)
+            .ok_or_else(|| "Tile map size overflow".to_string())?;
+        if count > Self::MAX_TILES {
+            return Err("Tile map exceeds the limit of 1,000,000 tiles".into());
+        }
+
+        Ok(Self {
+            width,
+            height,
+            tile_size,
+            tiles: vec![fill; count],
+        })
+    }
+
+    pub fn get(&self, x: u32, y: u32) -> Option<TileKind> {
+        self.index(x, y).and_then(|index| self.tiles.get(index).copied())
+    }
+
+    pub fn set(&mut self, x: u32, y: u32, tile: TileKind) -> Result<(), String> {
+        let index = self.index(x, y)
+            .ok_or_else(|| "Tile coordinates are outside the map".to_string())?;
+        self.tiles[index] = tile;
+        Ok(())
+    }
+
+    pub fn tile_count(&self) -> usize {
+        self.tiles.len()
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.width == 0 || self.height == 0
+            || self.width > Self::MAX_DIMENSION || self.height > Self::MAX_DIMENSION
+        {
+            return Err("Tile map dimensions must be between 1 and 4096".into());
+        }
+        if self.tile_size == 0 || self.tile_size > Self::MAX_TILE_SIZE {
+            return Err("Tile size must be between 1 and 256".into());
+        }
+        let expected = (self.width as usize).checked_mul(self.height as usize)
+            .ok_or_else(|| "Tile map size overflow".to_string())?;
+        if expected > Self::MAX_TILES || self.tiles.len() != expected {
+            return Err("Tile data length does not match map dimensions or exceeds the limit".into());
+        }
+        Ok(())
+    }
+
+    fn index(&self, x: u32, y: u32) -> Option<usize> {
+        if x >= self.width || y >= self.height {
+            return None;
+        }
+        (y as usize).checked_mul(self.width as usize)?.checked_add(x as usize)
+    }
+}
+
+#[cfg(test)]
+mod tile_map_tests {
+    use super::*;
+
+    #[test]
+    fn tile_map_stores_and_reads_tiles_in_row_major_order() {
+        let mut map = TileMap::new(4, 3, 16, TileKind::Air).unwrap();
+        map.set(2, 1, TileKind::CopperOre).unwrap();
+        map.set(3, 2, TileKind::Grass).unwrap();
+
+        assert_eq!(map.get(2, 1), Some(TileKind::CopperOre));
+        assert_eq!(map.get(3, 2), Some(TileKind::Grass));
+        assert_eq!(map.get(0, 0), Some(TileKind::Air));
+        assert_eq!(map.tile_count(), 12);
+    }
+
+    #[test]
+    fn tile_map_rejects_out_of_bounds_access() {
+        let mut map = TileMap::new(2, 2, 16, TileKind::Dirt).unwrap();
+        assert_eq!(map.get(2, 0), None);
+        assert_eq!(map.get(0, 2), None);
+        assert!(map.set(2, 0, TileKind::Stone).is_err());
+    }
+
+    #[test]
+    fn tile_map_rejects_invalid_or_oversized_dimensions() {
+        assert!(TileMap::new(0, 4, 16, TileKind::Air).is_err());
+        assert!(TileMap::new(4097, 1, 16, TileKind::Air).is_err());
+        assert!(TileMap::new(1024, 1024, 16, TileKind::Air).is_err());
+        assert!(TileMap::new(4, 4, 0, TileKind::Air).is_err());
+        assert!(TileMap::new(4, 4, 257, TileKind::Air).is_err());
+    }
+
+    #[test]
+    fn tile_solid_properties_are_consistent() {
+        assert!(!TileKind::Air.is_solid());
+        assert!(!TileKind::Air.is_mineable());
+        assert!(TileKind::Stone.is_solid());
+        assert!(TileKind::CopperOre.is_mineable());
+    }
+
+    #[test]
+    fn tile_map_validation_detects_corrupt_dimensions() {
+        let mut map = TileMap::new(3, 3, 16, TileKind::Dirt).unwrap();
+        assert!(map.validate().is_ok());
+        map.width = 4;
+        assert!(map.validate().is_err());
+    }
+}
+
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 pub struct Point {
     pub x: f32,
