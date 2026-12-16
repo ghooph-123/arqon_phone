@@ -562,7 +562,7 @@
     dash.addEventListener("pointerdown",event=>{event.preventDefault();touchDashHeld=true;dash.setPointerCapture(event.pointerId);});
     const releaseDash=event=>{touchDashHeld=false;if(dash.hasPointerCapture(event.pointerId))dash.releasePointerCapture(event.pointerId);};
     dash.addEventListener("pointerup",releaseDash);dash.addEventListener("pointercancel",releaseDash);dash.addEventListener("lostpointercapture",()=>touchDashHeld=false);
-    window.addEventListener("keydown",event=>{const key=event.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright","w","a","s","d","shift"].includes(key)&&touchGame){touchKeys.add(key);event.preventDefault();}});
+    window.addEventListener("keydown",event=>{const key=event.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright","w","a","s","d","shift"," "].includes(key)&&touchGame){touchKeys.add(key);event.preventDefault();}});
     window.addEventListener("keyup",event=>touchKeys.delete(event.key.toLowerCase()));
     window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
 
