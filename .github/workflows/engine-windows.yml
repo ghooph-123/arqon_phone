@@ -9,6 +9,9 @@ on:
       - 'examples/**'
       - 'arqon_engine/Cargo.toml'
       - 'arqon_studio/**'
+      - 'arqon_graphics/**'
+      - 'libraries/**'
+      - 'LIBRARY_SYSTEM.md'
       - 'Arqon_Phone_Starter.zip'
       - '.github/workflows/engine-windows.yml'
 
