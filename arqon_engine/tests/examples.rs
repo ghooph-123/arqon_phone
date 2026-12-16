@@ -78,3 +78,28 @@ fn random_choice_example_runs() {
     assert!(output.starts_with("Направление: "));
     assert!(output.contains("\nРезультат броска: "));
 }
+
+#[test]
+fn last_signal_story_runs_through_all_three_inputs() {
+    let source = include_str!("../../examples/07_last_signal.arq");
+
+    let mut first_answers = vec!["1", "1", "1"].into_iter();
+    let mut first_prompts = Vec::new();
+    let first_output = run_with_input(source, |prompt| {
+        first_prompts.push(prompt.to_string());
+        Ok(first_answers.next().expect("unexpected extra input request").to_string())
+    }).expect("truth route should execute without Engine errors");
+
+    assert_eq!(
+        first_prompts,
+        vec!["Куда пойдёшь? ", "Что проверишь? ", "Последнее решение: "]
+    );
+    assert!(first_output.contains("КОНЦОВКА: ПРАВДА"));
+
+    let mut second_answers = vec!["2", "2", "2"].into_iter();
+    let second_output = run_with_input(source, |_| {
+        Ok(second_answers.next().expect("unexpected extra input request").to_string())
+    }).expect("protocol route should execute without Engine errors");
+
+    assert!(second_output.contains("КОНЦОВКА: ПОСЛЕДНИЙ ПРОТОКОЛ"));
+}
