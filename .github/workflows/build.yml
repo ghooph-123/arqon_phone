@@ -226,8 +226,10 @@ jobs:
           test -f "$PROJECT_DIR/arqon_game/Cargo.toml"
           mkdir -p "$PROJECT_DIR/libraries"
           cp libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cp libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
           cp libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cmp -s libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
           cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
 
@@ -398,8 +400,10 @@ jobs:
           cp -a "$GITHUB_WORKSPACE/site/." /tmp/arqon-site/
           cp -a /tmp/arqon-site/. site/
           mkdir -p site/graphics
-          cp libraries/graphics.arq site/graphics/graphics.arq
-          cp libraries/manifest.json site/graphics/manifest.json
+          mkdir -p site/libraries
+          cp libraries/graphics.arq site/libraries/graphics.arq
+          cp libraries/game.arq site/libraries/game.arq
+          cp libraries/manifest.json site/libraries/manifest.json
           mkdir -p site/pkg
           cp -a "$WEB_DIR/pkg/." site/pkg/
           test -f site/index.html
@@ -454,7 +458,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v23";
+          worker = '''const CACHE = "arqon-studio-v24";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
