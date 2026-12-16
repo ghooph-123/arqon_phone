@@ -101,6 +101,21 @@ fn validate_library_metadata(libraries: &[LibraryMetadata]) -> Result<(), String
     Ok(())
 }
 
+fn declared_library_dependencies(source: &str) -> Vec<String> {
+    let mut dependencies = Vec::new();
+    for line in source.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with("//") {
+            continue;
+        }
+        let Some(rest) = trimmed.strip_prefix("lib ") else {
+            break;
+        };
+        dependencies.push(rest.trim().to_string());
+    }
+    dependencies
+}
+
 fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, String>, String> {
     let first_command = source.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
     if !first_command.is_some_and(|line| line.starts_with("lib ")) {
@@ -110,13 +125,22 @@ fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, Strin
     validate_library_metadata(&metadata)?;
     let mut libraries = HashMap::new();
     for library in metadata {
-        if !library.targets.iter().any(|target| target == "desktop") {
-            continue;
-        }
         let path = root.join(&library.entry);
-        let source = std::fs::read_to_string(&path)
+        let library_source = std::fs::read_to_string(&path)
             .map_err(|error| format!("Could not read library '{}': {error}", library.name))?;
-        libraries.insert(library.name, source);
+        let mut declared = declared_library_dependencies(&library_source);
+        let mut documented = library.dependencies.clone();
+        declared.sort();
+        documented.sort();
+        if declared != documented {
+            return Err(format!(
+                "Dependency mismatch for library '{}': manifest declares {:?}, source declares {:?}",
+                library.name, documented, declared
+            ));
+        }
+        if library.targets.iter().any(|target| target == "desktop") {
+            libraries.insert(library.name, library_source);
+        }
     }
     Ok(libraries)
 }
