@@ -444,7 +444,9 @@ fn body_collides(
     let left = ((center_x - half_width) / size).floor() as i64;
     let right = ((center_x + half_width - 0.001) / size).floor() as i64;
     let top = ((center_y - half_height) / size).floor() as i64;
-    let bottom = ((center_y + half_height - 0.001) / size).floor() as i64;
+    // Include the tile row touched by the body's lower edge. This is
+    // required to detect a one-way platform on the exact crossing frame.
+    let bottom = ((center_y + half_height) / size).floor() as i64;
     for tile_y in top..=bottom {
         for tile_x in left..=right {
             let id = world.get(tile_x, tile_y);
@@ -538,7 +540,9 @@ mod tests {
 
     fn physics_world() -> (TileRegistry, ChunkedTileWorld) {
         let mut registry = TileRegistry::new();
-        registry.register(TileDefinition::new(TileId(1), "stone")).unwrap();
+        let mut stone = TileDefinition::new(TileId(1), "stone");
+        stone.collision = TileCollision::Solid;
+        registry.register(stone).unwrap();
         let mut world = ChunkedTileWorld::new(16, TileId::AIR, &registry).unwrap();
         for x in -8..=8 {
             world.set(x, 10, TileId(1), &registry).unwrap();
