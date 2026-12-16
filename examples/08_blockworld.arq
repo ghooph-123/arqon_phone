@@ -108,11 +108,11 @@ while playing == True and health > 0: {
                     say("Зомби появляется из темноты, но ты отбиваешься мечом.")
                 else:
                     say("Путь обратно свободен.")
+                }
                 ch hour = hour + 3
                 ch hunger = hunger - 2
             }
         }
-    }
     elif action == "3":
         say("")
         if pickaxe == 0: {
@@ -236,6 +236,7 @@ while playing == True and health > 0: {
             say("Еды нет. Поищи припасы.")
         else:
             say("Ты пока не голоден.")
+        }
         ch hour = hour + 1
     elif action == "7":
         say("")
