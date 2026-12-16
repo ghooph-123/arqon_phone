@@ -446,8 +446,18 @@ fn body_collides(
     let top = ((center_y - half_height) / size).floor() as i64;
     // Include the tile row touched by the body's lower edge. This is
     // required to detect a one-way platform on the exact crossing frame.
-    let bottom = ((center_y + half_height) / size).floor() as i64;
-    for tile_y in top..=bottom {
+    let current_bottom = center_y + half_height;
+    // Solid tiles require actual overlap; merely touching the floor must not
+    // block horizontal movement. One-way platforms also inspect the row being
+    // crossed by the lower edge during downward motion.
+    let bottom = ((current_bottom - 0.001) / size).floor() as i64;
+    let crossing_bottom = if delta_y > 0.0 {
+        (current_bottom / size).floor() as i64
+    } else {
+        bottom
+    };
+    let scan_bottom = bottom.max(crossing_bottom);
+    for tile_y in top..=scan_bottom {
         for tile_x in left..=right {
             let id = world.get(tile_x, tile_y);
             if id == TileId::AIR { continue; }
@@ -455,10 +465,10 @@ fn body_collides(
                 .ok_or_else(|| format!("World references unregistered tile ID {}", id.0))?;
             match definition.collision {
                 TileCollision::None => {}
-                TileCollision::Solid => return Ok(true),
+                TileCollision::Solid if tile_y <= bottom => return Ok(true),
+                TileCollision::Solid => {}
                 TileCollision::OneWay if delta_y > 0.0 => {
                     let tile_top = tile_y as f32 * size;
-                    let current_bottom = center_y + half_height;
                     if previous_bottom <= tile_top + 0.01 && current_bottom >= tile_top {
                         return Ok(true);
                     }
