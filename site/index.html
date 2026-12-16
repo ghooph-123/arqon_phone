@@ -617,6 +617,13 @@
       let shownOutputLength = 0;
       while (true) {
         const state = wasmStep(executable, inputs, seed);
+        // Runtime launch protocols are authoritative: start the game even if
+        // the optional editor marker was removed or the source was pasted below
+        // existing text in the mobile editor.
+        if (state.done && state.output.includes("@ARQON_PLATFORMER|start|")) {
+          startPlatformerGame(state.output);
+          return state.output;
+        }
         const freshOutput = state.output.slice(shownOutputLength);
         if (freshOutput) consumeOutput(freshOutput, gameMode);
         shownOutputLength = state.output.length;
@@ -755,8 +762,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=27");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=27", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=28");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=28", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
