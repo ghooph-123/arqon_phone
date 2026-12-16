@@ -272,7 +272,7 @@ jobs:
           const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
           const forestOutput = run_arqon(forestSource);
           if (!forestOutput.includes("@ARQON_TOUCH|world|Лесные огни|800|600|8") ||
-              (forestOutput.match(/@ARQON_TOUCH\\|crystal\\|/g) || []).length !== 8 ||
+              (forestOutput.match(/@ARQON_TOUCH\|crystal\|/g) || []).length !== 8 ||
               !forestOutput.includes("@ARQON_TOUCH|start")) {
             throw new Error("WASM mobile graphics program regression: " + JSON.stringify(forestOutput));
           }
