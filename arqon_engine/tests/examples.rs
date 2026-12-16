@@ -140,5 +140,5 @@ fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
     assert!(output.contains("@ARQON_GFX|window|GREENFALL — Долина|800|600"));
     assert!(output.contains("@ARQON_GFX|present"));
     assert!(output.contains("Ты срубил дерево."));
-    assert!(output.contains("Дерево: 1, камень: 0, кристаллы: 0"));
+    assert!(output.contains("Дерево: 1   Камень: 0   Кристаллы: 0"));
 }
