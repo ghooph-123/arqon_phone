@@ -8,6 +8,7 @@ on:
       - 'arqon_engine/src/lib.rs'
       - 'arqon_web/**'
       - 'arqon_game/**'
+      - 'arqon_studio/**'
       - '.github/workflows/build.yml'
       - 'site/index.html'
       - 'arqon_graphics/**'
@@ -415,6 +416,16 @@ jobs:
           Path("/tmp/arqon-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
           PY
           node --check /tmp/arqon-studio-check.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("arqon_studio/ui/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one desktop Studio module script, found {len(scripts)}")
+          Path("/tmp/arqon-desktop-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-desktop-studio-check.mjs
 
       - name: Add installable app support
         run: |
