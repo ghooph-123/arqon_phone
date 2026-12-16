@@ -90,6 +90,7 @@ while playing == True and health > 0: {
                     else:
                         ch stone = stone + 3
                         say("Железо слишком твёрдое. Ты добываешь +3 камня.")
+                    }
                 else:
                     if pickaxe >= 3: {
                         ch diamonds = diamonds + 1
@@ -97,6 +98,7 @@ while playing == True and health > 0: {
                     else:
                         ch stone = stone + 5
                         say("Ты находишь богатую каменную жилу: +5.")
+                    }
                 }
                 ch danger = random(1, 4)
                 if danger == 1 and sword == 0: {
