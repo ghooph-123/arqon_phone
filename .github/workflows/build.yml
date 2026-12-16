@@ -7,6 +7,7 @@ on:
       - 'Arqon_Phone_Starter.zip'
       - 'arqon_engine/src/lib.rs'
       - 'arqon_web/**'
+      - 'arqon_game/**'
       - '.github/workflows/build.yml'
       - 'site/index.html'
       - 'arqon_graphics/**'
@@ -219,6 +220,9 @@ jobs:
           cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
           PROJECT_DIR="$(dirname "$WEB_DIR")"
+          rm -rf "$PROJECT_DIR/arqon_game"
+          cp -a arqon_game "$PROJECT_DIR/arqon_game"
+          test -f "$PROJECT_DIR/arqon_game/Cargo.toml"
           mkdir -p "$PROJECT_DIR/libraries"
           cp libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
           cp libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
@@ -264,10 +268,22 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
+
+          const runtimeWorld = {
+            title: "Runtime test", width: 200, height: 120,
+            player: { x: 20, y: 60, radius: 8, speed: 100, dash_speed: 200 },
+            walls: [{ x: 50, y: 40, width: 12, height: 40 }],
+            crystals: [{ x: 90, y: 60, active: true }],
+            exit: { x: 170, y: 60 }, collected: 0, won: false
+          };
+          const movedWorld = JSON.parse(step_game_world(JSON.stringify(runtimeWorld), 1, 0, false, 0.05));
+          if (!(movedWorld.player.x > 20 && movedWorld.player.x < 43)) {
+            throw new Error("Rust game runtime movement/collision regression: " + JSON.stringify(movedWorld));
+          }
 
           const listProgram = [
             'let mods = ["Fabric", "OptiFine", "Sodium"]',
@@ -426,7 +442,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v22";
+          worker = '''const CACHE = "arqon-studio-v23";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
