@@ -57,6 +57,40 @@ pub enum GameEvent {
 }
 
 impl GameWorld {
+    pub fn validate(&self) -> Result<(), String> {
+        let finite = |value: f32| value.is_finite();
+        if !finite(self.width) || !finite(self.height) || self.width <= 0.0 || self.height <= 0.0
+            || self.width > 1_000_000.0 || self.height > 1_000_000.0
+        {
+            return Err("World dimensions must be finite, positive, and at most 1,000,000".into());
+        }
+        if !finite(self.player.x) || !finite(self.player.y) || !finite(self.player.radius)
+            || !finite(self.player.speed) || !finite(self.player.dash_speed)
+            || self.player.radius < 0.0 || self.player.speed < 0.0 || self.player.dash_speed < 0.0
+        {
+            return Err("Player position, radius, and speeds must be finite and non-negative".into());
+        }
+        if !finite(self.exit.x) || !finite(self.exit.y) {
+            return Err("Exit coordinates must be finite".into());
+        }
+        for wall in &self.walls {
+            if !finite(wall.x) || !finite(wall.y) || !finite(wall.width) || !finite(wall.height)
+                || wall.width < 0.0 || wall.height < 0.0
+            {
+                return Err("Wall coordinates and dimensions must be finite; dimensions cannot be negative".into());
+            }
+        }
+        for crystal in &self.crystals {
+            if !finite(crystal.x) || !finite(crystal.y) {
+                return Err("Collectible coordinates must be finite".into());
+            }
+        }
+        if self.collected > self.crystals.len() {
+            return Err("Collected count cannot exceed the number of collectibles".into());
+        }
+        Ok(())
+    }
+
     pub fn step(&mut self, input: GameInput, delta_seconds: f32) -> Vec<GameEvent> {
         if self.won || !delta_seconds.is_finite() || delta_seconds <= 0.0 {
             return Vec::new();
