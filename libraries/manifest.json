@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "libraries": [
+    {
+      "name": "graphics",
+      "version": "0.1.0",
+      "api_version": "1",
+      "entry": "graphics.arq",
+      "description": "Базовая 2D-графика Arqon: окно сцены, очистка, прямоугольники, окружности, линии и текст.",
+      "dependencies": [],
+      "targets": ["web", "desktop"],
+      "status": "experimental",
+      "capabilities": ["2d-canvas", "shapes", "text"]
+    }
+  ]
+}
