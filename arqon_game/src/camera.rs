@@ -98,7 +98,7 @@ mod tests {
         let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
         camera.follow(-640.0, -320.0, 1.0).unwrap();
         let screen = camera.world_to_screen(-600.0, -280.0);
-        assert_eq!(screen, (160.0, 90.0));
+        assert_eq!(screen, (200.0, 130.0));
         assert_eq!(camera.screen_to_world(screen.0, screen.1), (-600.0, -280.0));
     }
 
