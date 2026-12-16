@@ -451,7 +451,7 @@
         const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), Math.max(-1, Math.min(1, axis)), jump, dt, g.width, g.height));
         g.session = frame.session;
         drawPlatformer(g, frame.tiles, time);
-        $("game-log").textContent = g.title + " · X: " + Math.round(g.session.player.x) + " · Чанков: " + g.session.world.chunks.length;
+        $("game-log").textContent = g.title + " · X: " + Math.round(g.session.player.x) + " · Чанков: " + Object.keys(g.session.world.chunks).length;
         touchFrame = requestAnimationFrame(platformerLoop);
       } catch (error) {
         stopTouchGame();
