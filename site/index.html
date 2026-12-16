@@ -54,7 +54,11 @@
     .graphics-active #game-log { display:block; }
     #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:pixelated; background:transparent; border:0; border-radius:0; touch-action:none; }
     .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
-    .graphics-active .fullscreen-game { display:inline-flex; }\n    .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }\n    .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }\n    .game-stage:fullscreen .touch-controls { padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }\n    @media (orientation:landscape) and (max-width:900px) { .game-stage:fullscreen .touch-joystick { width:104px; height:104px; flex-basis:104px; } .game-stage:fullscreen .touch-stick { left:25px; top:25px; } }
+    .graphics-active .fullscreen-game { display:inline-flex; }
+    .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
+    .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }
+    .game-stage:fullscreen .touch-controls { padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
+    @media (orientation:landscape) and (max-width:900px) { .game-stage:fullscreen .touch-joystick { width:104px; height:104px; flex-basis:104px; } .game-stage:fullscreen .touch-stick { left:25px; top:25px; } }
     #game-log { flex:0 0 42px; overflow:auto; margin:0 10px 10px; padding:8px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.35 ui-monospace,monospace; }
     .touch-controls { position:absolute; inset:0; z-index:4; display:none; align-items:flex-end; justify-content:space-between; padding:18px 18px 20px; pointer-events:none; }
     .touch-joystick { width:122px; height:122px; flex:0 0 122px; border:2px solid rgba(230,240,230,.28); border-radius:50%; background:rgba(12,24,18,.48); box-shadow:inset 0 0 22px rgba(0,0,0,.24); position:relative; pointer-events:auto; touch-action:none; }
@@ -205,7 +209,8 @@
     const desktop = Boolean(window.__TAURI__);
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
-    let wasmStep = null;\n    let wasmGameStep = null;
+    let wasmStep = null;
+    let wasmGameStep = null;
     let browserInputResolve = null;
     let gameContext = null;
 
@@ -577,7 +582,8 @@
         const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=20", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
-        wasmStep = module.run_arqon_step;\n        wasmGameStep = module.step_game_world;
+        wasmStep = module.run_arqon_step;
+        wasmGameStep = module.step_game_world;
       }
       button.disabled = false;
       button.textContent = "Запустить";
