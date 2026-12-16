@@ -395,9 +395,9 @@
     window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
 
     async function runBrowserProgram(program) {
-      const touchMode = /^\\s*\\/\\/ @arqon:touchgame/m.test(program);
-      const gameMode = touchMode || /^\\s*\\/\\/ @arqon:graphics/m.test(program);
-      const executable = gameMode ? graphicsPrelude + "\\n" + program : program;
+      const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
+      const gameMode = touchMode || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const executable = gameMode ? graphicsPrelude + "\n" + program : program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (touchMode) {
