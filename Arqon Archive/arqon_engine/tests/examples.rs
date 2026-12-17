@@ -383,7 +383,9 @@ say(removed nm 0)
 say(call game_inventory_count(removed nm 1, 1))
 let full = call game_inventory_insert_result(removed nm 1, 1, 99, registry)
 say(full nm 0)
-say(full nm 1 == (removed nm 1))
+let full_inventory = full nm 1
+let removed_inventory = removed nm 1
+say(full_inventory == removed_inventory)
 let tags = ["world.interactable", "custom.type"]
 let properties = [["mass", 2.5], ["label", "crate"]]
 let components = [["custom.health", [["current", 50], ["maximum", 50]]]]
