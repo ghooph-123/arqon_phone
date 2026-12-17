@@ -78,7 +78,7 @@ function render(){
    case "push_state":draw.save();stack.push(1);break;
    case "pop_state":if(stack.length){draw.restore();stack.pop()}break;
    case "image":{const e=imageFor(a[4]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
-   case "sprite":{const e=imageFor(a[8]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
+   case "sprite":{const e=imageFor(a[8]),sx=num(a[0]),sy=num(a[1]),sw=num(a[2]),sh=num(a[3]);if(e.loaded&&sw>0&&sh>0)draw.drawImage(e.image,sx,sy,sw,sh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
    case "animated_sprite":{
     const e=imageFor(a[8]),fw=Math.max(1,num(a[0],1)),fh=Math.max(1,num(a[1],1)),fps=clamp(num(a[3],8),1,60);
     if(e.loaded&&fw<=e.image.width&&fh<=e.image.height){const columns=Math.floor(e.image.width/fw),rows=Math.floor(e.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(num(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));hasAnimation=count>1}
