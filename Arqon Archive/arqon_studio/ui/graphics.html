@@ -35,8 +35,8 @@ function imageFor(url){
  if(!images.has(url)){
   const image=new Image(),entry={image,loaded:false};
   image.onload=()=>{entry.loaded=true;scheduleRender()};
-  image.onerror=()=>{entry.failed=true};
-  images.set(url,entry);image.crossOrigin="anonymous";image.src=url;
+  image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
+  images.set(url,entry);image.src=url;
  }
  return images.get(url);
 }
@@ -80,8 +80,8 @@ function render(){
    case "image":{const e=imageFor(a[4]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
    case "sprite":{const e=imageFor(a[8]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
    case "animated_sprite":{
-    const e=imageFor(a[8]),fw=Math.max(1,num(a[0],1)),fh=Math.max(1,num(a[1],1)),count=Math.max(1,num(a[2],1)),fps=clamp(num(a[3],8),1,60);
-    if(e.loaded){const columns=Math.max(1,Math.floor(e.image.width/fw)),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;if(sx+fw<=e.image.width&&sy+fh<=e.image.height)draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));hasAnimation=true}
+    const e=imageFor(a[8]),fw=Math.max(1,num(a[0],1)),fh=Math.max(1,num(a[1],1)),fps=clamp(num(a[3],8),1,60);
+    if(e.loaded&&fw<=e.image.width&&fh<=e.image.height){const columns=Math.floor(e.image.width/fw),rows=Math.floor(e.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(num(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));hasAnimation=count>1}
     break;
    }
    case "gradient_rect":{const gradient=draw.createLinearGradient(num(a[0]),num(a[1]),num(a[0]),num(a[1])+num(a[3]));gradient.addColorStop(0,a[4]||"#fff");gradient.addColorStop(1,a[5]||"#000");draw.fillStyle=gradient;draw.fillRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
