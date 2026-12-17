@@ -272,7 +272,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 .parse::<f64>()
                 .map_err(|_| error("Syntax Error", "Invalid number", line))?;
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line,
+                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+                chars[line_start..start].contains(&'\t'))?;
             continue;
         }
 
@@ -516,9 +518,9 @@ impl Parser {
         Ok(opening)
     }
 
-    fn close_block(&mut self, opening: &Token) -> Result<Token, ArqonError> {
+    fn close_block(&mut self, opening: &Token, keyword_line: usize) -> Result<Token, ArqonError> {
         let closing = self.expect(&TokenKind::RightBrace, "Expected '}' after block body")?;
-        if opening.line < closing.line && opening.column != closing.column {
+        if opening.line > keyword_line && opening.column != closing.column {
             return Err(error("Syntax Error", "A multiline '}' must align with its opening '{'", closing.line));
         }
         Ok(closing)
@@ -659,7 +661,7 @@ impl Parser {
                 let opening = self.open_block(line, token.column)?;
 
                 let body = self.parse_statements(false)?;
-                self.close_block(&opening)?;
+                self.close_block(&opening, line)?;
 
                 Ok(Stmt::Function(function, params, body, line))
             }
