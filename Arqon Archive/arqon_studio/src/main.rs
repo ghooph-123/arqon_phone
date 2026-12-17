@@ -527,4 +527,43 @@ mod graphics_protocol_tests {
             assert!(parse_graphics_command(command).is_some(), "command was rejected: {command}");
         }
     }
+
+    #[test]
+    fn graphics_geometry_commands_preserve_every_argument_in_order() {
+        let cases: [(&str, &[&str]); 11] = [
+            ("@ARQON_GFX|rect|10|20|30|40|#123456", &["10", "20", "30", "40", "#123456"]),
+            ("@ARQON_GFX|rect_outline|10|20|30|40|2|#123456", &["10", "20", "30", "40", "2", "#123456"]),
+            ("@ARQON_GFX|round_rect|10|20|30|40|6|#123456", &["10", "20", "30", "40", "6", "#123456"]),
+            ("@ARQON_GFX|circle|50|60|12|#123456", &["50", "60", "12", "#123456"]),
+            ("@ARQON_GFX|circle_outline|50|60|12|3|#123456", &["50", "60", "12", "3", "#123456"]),
+            ("@ARQON_GFX|ellipse|50|60|20|10|#123456", &["50", "60", "20", "10", "#123456"]),
+            ("@ARQON_GFX|ellipse_outline|50|60|20|10|3|#123456", &["50", "60", "20", "10", "3", "#123456"]),
+            ("@ARQON_GFX|triangle|10|20|30|40|50|60|#123456", &["10", "20", "30", "40", "50", "60", "#123456"]),
+            ("@ARQON_GFX|arc|50|60|20|15|270|3|#123456", &["50", "60", "20", "15", "270", "3", "#123456"]),
+            ("@ARQON_GFX|line|10|20|30|40|4|#123456", &["10", "20", "30", "40", "4", "#123456"]),
+            ("@ARQON_GFX|quadratic|10|20|30|40|50|60|4|#123456", &["10", "20", "30", "40", "50", "60", "4", "#123456"]),
+        ];
+
+        for (raw, expected) in cases {
+            let (kind, args) = parse_graphics_command(raw).expect("geometry command should parse");
+            assert_eq!(args, expected.iter().map(|value| value.to_string()).collect::<Vec<_>>(), "wrong arguments for {kind}");
+        }
+
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|bezier|10|20|30|40|50|60|70|80|4|#123456").unwrap();
+        assert_eq!(kind, "bezier");
+        assert_eq!(args, ["10", "20", "30", "40", "50", "60", "70", "80", "4", "#123456"]);
+    }
+
+    #[test]
+    fn graphics_parser_rejects_incomplete_geometry_commands() {
+        for raw in [
+            "@ARQON_GFX|rect|10|20|30|40",
+            "@ARQON_GFX|arc|50|60|20|15|270|3",
+            "@ARQON_GFX|line|10|20|30|40|4",
+            "@ARQON_GFX|quadratic|10|20|30|40|50|60|4",
+            "@ARQON_GFX|bezier|10|20|30|40|50|60|70|80|4",
+        ] {
+            assert!(parse_graphics_command(raw).is_none(), "incomplete command was accepted: {raw}");
+        }
+    }
 }
