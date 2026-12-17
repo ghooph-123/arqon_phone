@@ -10,6 +10,7 @@ pub mod platformer;
 pub mod runtime;
 pub mod scenes;
 pub mod session;
+pub mod snapshot;
 pub mod systems;
 pub mod save;
 pub mod world;
