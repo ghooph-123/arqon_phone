@@ -67,6 +67,8 @@
     #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:auto; background:transparent; border:0; border-radius:0; touch-action:none; }
     .pause-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .pause-game { display:inline-flex; }
+    .reset-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:104px; z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
+    .graphics-active .reset-game { display:inline-flex; }
     .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .fullscreen-game { display:inline-flex; }
     .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
@@ -218,6 +220,7 @@
           <div class="game-stage" id="game-stage">
             <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
             <button class="pause-game" id="pause-game" type="button" aria-label="Поставить игру на паузу">Пауза</button>
+            <button class="reset-game" id="reset-game" type="button" aria-label="Перезапустить игру">Заново</button>
             <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
             <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
               <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
@@ -242,6 +245,7 @@
     let wasmPlatformerLaunch = null;
     let wasmPlatformerStep = null;
     let wasmPlatformerPause = null;
+    let wasmPlatformerReset = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
@@ -426,7 +430,7 @@
       if (!launch || !launch.session || typeof launch.title !== "string") {
         throw new Error("Rust Game Runtime returned an invalid platformer session.");
       }
-      if (typeof wasmPlatformerStep !== "function" || typeof wasmPlatformerPause !== "function") {
+      if (typeof wasmPlatformerStep !== "function" || typeof wasmPlatformerPause !== "function" || typeof wasmPlatformerReset !== "function") {
         throw new Error("Rust Platformer Runtime is not loaded.");
       }
       const canvas = $("game-canvas");
@@ -466,6 +470,20 @@
         $("game-log").textContent = g.title + (paused ? " · Пауза" : " · Игра продолжается");
       } catch (error) {
         $("game-log").textContent = "Не удалось изменить состояние игры: " + String(error);
+      }
+    });
+
+    $("reset-game").addEventListener("click", () => {
+      const g = touchGame;
+      if (!g || !g.platformer || typeof wasmPlatformerReset !== "function") return;
+      try {
+        g.session = JSON.parse(wasmPlatformerReset(JSON.stringify(g.session)));
+        g.last = 0;
+        $("pause-game").textContent = "Пауза";
+        $("pause-game").setAttribute("aria-label", "Поставить игру на паузу");
+        $("game-log").textContent = g.title + " · Мир перезапущен";
+      } catch (error) {
+        $("game-log").textContent = "Не удалось перезапустить игру: " + String(error);
       }
     });
 
@@ -798,6 +816,7 @@
         wasmPlatformerLaunch = module.run_platformer_program;
         wasmPlatformerStep = module.step_platformer_session;
         wasmPlatformerPause = module.set_platformer_paused;
+        wasmPlatformerReset = module.reset_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
