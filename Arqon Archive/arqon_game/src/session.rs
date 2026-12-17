@@ -81,6 +81,7 @@ impl GameSession {
         self.state = RuntimeState::Ready;
         self.elapsed_seconds = 0.0;
         self.frame = 0;
+        self.scheduler.reset();
         self.events.drain_all();
     }
 
@@ -176,6 +177,9 @@ mod tests {
         assert_eq!(session.frame(), 0);
         assert_eq!(session.elapsed_seconds(), 0.0);
         assert!(session.events.is_empty());
+        session.start().unwrap();
+        assert!(session.advance(0.02, &InputFrame::default()).unwrap());
+        assert_eq!(session.frame(), 1);
     }
 
     #[test]
