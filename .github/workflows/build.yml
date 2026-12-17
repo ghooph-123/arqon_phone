@@ -281,7 +281,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, register_platformer_object, spawn_platformer_object, set_platformer_object_velocity, despawn_platformer_object, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -398,18 +398,37 @@ jobs:
           const interactionFrame = JSON.parse(step_platformer_session(JSON.stringify(resetSession), 0, false, 1 / 60, 640, 360));
           const surfaceBlock = interactionFrame.tiles.find(tile => tile.x === 5 && tile.id === 1);
           if (!surfaceBlock) throw new Error("Platformer test could not locate the seeded surface block.");
-          const mined = JSON.parse(mine_platformer_tile(JSON.stringify(interactionFrame.session), surfaceBlock.x, surfaceBlock.y));
+          const mined = JSON.parse(mine_platformer_tile(JSON.stringify(interactionFrame.session), BigInt(surfaceBlock.x), BigInt(surfaceBlock.y)));
           const grassCount = mined.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
             .reduce((total, stack) => total + stack.count, 0);
           if (grassCount !== 1 || mined.session.world.chunks.length === 0) {
             throw new Error("Mining did not add the configured block drop to inventory.");
           }
-          const placed = JSON.parse(place_platformer_tile(JSON.stringify(mined.session), surfaceBlock.x, surfaceBlock.y, 1));
+          const placed = JSON.parse(place_platformer_tile(JSON.stringify(mined.session), BigInt(surfaceBlock.x), BigInt(surfaceBlock.y), 1));
           const placedTile = placed.tiles.find(tile => tile.x === surfaceBlock.x && tile.y === surfaceBlock.y);
           const remainingGrass = placed.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
             .reduce((total, stack) => total + stack.count, 0);
           if (!placedTile || placedTile.id !== 1 || remainingGrass !== 0) {
             throw new Error("Block placement did not restore the tile and consume its inventory item.");
+          }
+
+          const objectDefinition = JSON.stringify({
+            id: 99, name: "CI Moving Object", tags: ["test", "moving"],
+            properties: {}, components: { "test.state": { "enabled": { type: "bool", value: true } } }
+          });
+          let objectSession = JSON.parse(register_platformer_object(JSON.stringify(placed.session), objectDefinition));
+          const spawnedObject = JSON.parse(spawn_platformer_object(JSON.stringify(objectSession), 99, 100, 120, 0, 1, 1));
+          objectSession = JSON.parse(set_platformer_object_velocity(JSON.stringify(spawnedObject.session), spawnedObject.instance_id, 10, 0));
+          const objectBefore = Object.values(objectSession.objects.instances)[0];
+          const objectMoved = JSON.parse(step_platformer_session(JSON.stringify(objectSession), 0, false, 0.05, 640, 360));
+          const objectAfter = Object.values(objectMoved.session.objects.instances)[0];
+          if (Math.abs(objectAfter.transform.x - objectBefore.transform.x - 0.5) > 0.0001 ||
+              !objectAfter.components["test.state"]) {
+            throw new Error("Game object runtime did not advance its instance state.");
+          }
+          const objectRemoved = JSON.parse(despawn_platformer_object(JSON.stringify(objectMoved.session), spawnedObject.instance_id));
+          if (Object.keys(objectRemoved.objects.instances).length !== 0) {
+            throw new Error("Game object despawn did not remove the instance.");
           }
 
           const listProgram = [
