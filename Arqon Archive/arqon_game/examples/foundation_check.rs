@@ -234,6 +234,6 @@ fn main() -> Result<(), String> {
     assert_eq!(render_frame.items[0].layer, -10);
     assert_eq!(render_frame.items[1].entity_name, "title");
     println!("[PASS] renderer-neutral 2D scene extraction; deterministic draw ordering");
-\n    println!("ALL FOUNDATION CHECKS PASSED");
+    println!("ALL FOUNDATION CHECKS PASSED");
     Ok(())
 }
