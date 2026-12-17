@@ -188,7 +188,7 @@
     function paint() {
       const code = source.value;
       let html = "", i = 0;
-      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","not","and","or","True","False","call","lib"]);
+      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","clear","del","as","not","and","or","True","False","call","lib"]);
       while (i < code.length) {
         const rest = code.slice(i);
         let m, cls = "";
@@ -197,7 +197,7 @@
         else if ((m = rest.match(/^(?:\d+\.\d*|\.\d+|\d+)/))) cls = "number";
         else if ((m = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/))) {
           cls = keywords.has(m[0]) ? (["True","False"].includes(m[0]) ? "bool" : "key") : "";
-          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type","root","flr","cel"].includes(m[0])) cls = "fn";
+          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type","root","flr","cel","has","cln"].includes(m[0])) cls = "fn";
         }
         if (m) {
           const value = escapeHtml(m[0]);
