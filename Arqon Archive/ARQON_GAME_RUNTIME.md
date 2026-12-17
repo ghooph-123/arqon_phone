@@ -59,7 +59,9 @@ The WebAssembly host exposes:
 - `register_platformer_object` — registers a reusable object definition;
 - `spawn_platformer_object` — creates an instance from a registered definition;
 - `set_platformer_object_velocity` — updates instance velocity for Rust-side frame simulation;
-- `despawn_platformer_object` — removes an instance.
+- `despawn_platformer_object` — removes an instance;
+- `save_platformer_session` — creates a versioned, validated save container;
+- `load_platformer_session` — validates a save and restores its complete session.
 
 The browser platformer view provides pause, resume, and restart controls. These controls update the Rust session rather than maintaining an independent JavaScript pause flag.
 
@@ -76,6 +78,12 @@ The initial platformer registers grass, dirt, and stone as stackable block items
 `GameObjectRegistry` stores reusable type definitions. `GameObjectStore` owns live instances with stable IDs, transforms, linear velocity, active state, and mutable component payloads copied from the definition at spawn time. The store supports bounded spawning, lookup, tag queries, despawning, validation, and serialization.
 
 Active instances advance in the Rust platformer frame step. Inactive instances retain their state. The update is atomic if a velocity would produce a non-finite position. Component payloads are data-driven; custom component behavior and collision integration still require gameplay systems.
+
+## Save and load
+
+`PlatformerSave` wraps the complete session in a format identifier and explicit save version. Encoding and loading both validate the session; loading rejects unknown formats, unsupported versions, malformed JSON, and payloads larger than 64 MiB. The save includes generated and edited chunks, player and camera state, inventory, item definitions, object definitions and instances, and pause state.
+
+The browser host provides Save and Load controls backed by local browser storage. This is browser-local persistence; exporting files and native desktop save locations remain separate host work.
 
 ## Library boundary
 
