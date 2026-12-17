@@ -193,3 +193,19 @@ Current limits are intentional and must not be confused with a complete physics 
 ## Generic Game rendering status
 
 The generic GameSession and collision system do not yet produce graphics output themselves. Graphics 1.0 remains a separate drawing library, and the existing browser smoke tests verify its drawing-command output and the legacy platformer rendering path. There is not yet a generic Game-to-Graphics bridge that traverses active scenes/entities and submits their render data. Manual visual testing of the universal Game runtime is therefore not ready; the Rust runtime, physics queries and event flow can be tested independently, but visual scene rendering still requires the host/Graphics integration step.
+
+
+## Renderer-neutral scene extraction added
+
+The Game runtime now exposes an opt-in 2D visual component contract:
+
+- Entities may carry `arqon.render2d` with a rectangle, circle, line, or text primitive.
+- `GameSession::render_frame_2d()` extracts only the active scene.
+- Inactive entities and invisible renderables are skipped; entities without render components remain logic-only.
+- Items are sorted deterministically by layer and then stable entity ID.
+- Generic 3D transforms are projected into 2D position, Z depth, XY scale and rotation around Z.
+- The resulting `RenderFrame2D` is renderer-neutral and serializable. It does not create a window, issue Graphics commands, or own GPU/Canvas resources.
+
+This is the Game-side render contract and extraction stage, not yet a complete Game-to-Graphics host bridge. The browser and Desktop hosts still need a shared adapter that consumes `RenderFrame2D` and submits the corresponding Graphics drawing operations. Graphics 1.0 remains unchanged. The current Graphics browser renderer is Canvas 2D; it does not provide a 3D renderer, so this bridge is initially limited to 2D output.
+
+The foundation example now verifies extraction of a background rectangle and text item, including stable layer ordering. Manual visual testing of generic Game scenes is still gated on the host adapter and a runnable scene entry point.
