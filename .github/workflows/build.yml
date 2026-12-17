@@ -382,7 +382,7 @@ jobs:
           const pausedPlayerX = platformerSession.player.x;
           const pausedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, true, 1 / 60, 640, 360));
           if (!pausedFrame.session.paused || pausedFrame.session.player.x !== pausedPlayerX) {
-            throw new Error("Platformer pause did not freeze the authoritative runtime state.");
+            throw new Error("Platformer pause did not freeze authoritative state: " + JSON.stringify({ paused: pausedFrame.session.paused, beforePlayerX: pausedPlayerX, afterPlayerX: pausedFrame.session.player.x, beforeCamera: platformerSession.camera, afterCamera: pausedFrame.session.camera }));
           }
           platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(pausedFrame.session), false));
           const resumedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
