@@ -81,7 +81,7 @@ fn ensure_graphics_window(
         return Ok(label);
     }
 
-    let url = WebviewUrl::App(format!("graphics.html?run_id={run_id}").into());
+    let url = WebviewUrl::App("graphics.html".into());
     let mut builder = WebviewWindowBuilder::new(app, &label, url)
         .title(title)
         .inner_size(width as f64, height as f64)

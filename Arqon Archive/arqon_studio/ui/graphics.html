@@ -12,8 +12,8 @@ body{display:grid;place-items:center}canvas{display:block;max-width:100%;max-hei
 <body>
 <canvas id="scene"></canvas>
 <script>
-const params=new URLSearchParams(location.search);
-const runId=params.get("run_id");
+const currentWindow=window.__TAURI__?.window?.getCurrentWindow?.();
+const runId=currentWindow?.label?.replace(/^arqon-graphics-/,"")||null;
 const canvas=document.getElementById("scene");
 const ctx=canvas.getContext("2d");
 const commands=new Map();
