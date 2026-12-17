@@ -3,7 +3,7 @@
   "libraries": [
     {
       "name": "graphics",
-      "version": "0.3.0",
+      "version": "1.0.0",
       "api_version": "1",
       "entry": "graphics.arq",
       "description": "Кроссплатформенная 2D-графика: фигуры, кривые, градиенты, текст, трансформации, камера, изображения и анимация спрайтов.",
@@ -12,7 +12,7 @@
         "web",
         "desktop"
       ],
-      "status": "experimental",
+      "status": "stable",
       "capabilities": [
         "2d-canvas",
         "shapes",
