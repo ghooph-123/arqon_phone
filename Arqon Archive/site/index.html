@@ -549,8 +549,14 @@
       const canvas = $("game-canvas");
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const localX = (clientX - rect.left) * g.width / rect.width;
-      const localY = (clientY - rect.top) * g.height / rect.height;
+      const scale = Math.min(rect.width / g.width, rect.height / g.height);
+      const renderedWidth = g.width * scale;
+      const renderedHeight = g.height * scale;
+      const offsetX = rect.left + (rect.width - renderedWidth) * 0.5;
+      const offsetY = rect.top + (rect.height - renderedHeight) * 0.5;
+      const localX = (clientX - offsetX) / scale;
+      const localY = (clientY - offsetY) / scale;
+      if (localX < 0 || localY < 0 || localX >= g.width || localY >= g.height) return;
       const size = g.session.world.tile_size;
       const tileX = Math.floor((localX + g.session.camera.x) / size);
       const tileY = Math.floor((localY + g.session.camera.y) / size);
