@@ -159,9 +159,249 @@ impl GameObjectRegistry {
     }
 }
 
+/// Stable runtime identifier for one spawned object instance.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GameObjectInstanceId(pub u64);
+
+/// World-space transform for a runtime object.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Transform2D {
+    pub x: f32,
+    pub y: f32,
+    pub rotation: f32,
+    pub scale_x: f32,
+    pub scale_y: f32,
+}
+
+impl Default for Transform2D {
+    fn default() -> Self {
+        Self { x: 0.0, y: 0.0, rotation: 0.0, scale_x: 1.0, scale_y: 1.0 }
+    }
+}
+
+impl Transform2D {
+    pub fn validate(&self) -> Result<(), String> {
+        if ![self.x, self.y, self.rotation, self.scale_x, self.scale_y].iter().all(|v| v.is_finite())
+            || self.scale_x <= 0.0 || self.scale_y <= 0.0 {
+            return Err("Object transform must be finite and scales must be positive".into());
+        }
+        Ok(())
+    }
+}
+
+/// A live object instance. Its component data is copied from the definition
+/// at spawn time and can then evolve independently.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GameObjectInstance {
+    pub id: GameObjectInstanceId,
+    pub definition: GameObjectId,
+    pub transform: Transform2D,
+    pub velocity_x: f32,
+    pub velocity_y: f32,
+    pub active: bool,
+    pub components: BTreeMap<String, ComponentData>,
+}
+
+impl GameObjectInstance {
+    pub fn validate(&self, registry: &GameObjectRegistry) -> Result<(), String> {
+        if registry.get(self.definition).is_none() {
+            return Err("Object instance references an unregistered definition".into());
+        }
+        self.transform.validate()?;
+        if !self.velocity_x.is_finite() || !self.velocity_y.is_finite() || self.components.len() > 128 {
+            return Err("Object instance contains invalid motion or component data".into());
+        }
+        for (name, fields) in &self.components {
+            if name.trim().is_empty() || name.len() > 128 || fields.len() > 256 {
+                return Err("Object instance component metadata is invalid".into());
+            }
+            validate_properties(fields)?;
+        }
+        Ok(())
+    }
+}
+
+/// Bounded runtime store for spawned objects. Definitions remain in a
+/// separate registry; instances own transforms and mutable component state.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GameObjectStore {
+    instances: BTreeMap<GameObjectInstanceId, GameObjectInstance>,
+    next_id: u64,
+}
+
+impl Default for GameObjectStore {
+    fn default() -> Self { Self::new() }
+}
+
+impl GameObjectStore {
+    pub const MAX_INSTANCES: usize = 100_000;
+
+    pub fn new() -> Self {
+        Self { instances: BTreeMap::new(), next_id: 1 }
+    }
+
+    pub fn spawn(
+        &mut self,
+        registry: &GameObjectRegistry,
+        definition: GameObjectId,
+        transform: Transform2D,
+    ) -> Result<GameObjectInstanceId, String> {
+        if self.instances.len() >= Self::MAX_INSTANCES {
+            return Err("Game object store exceeds 100,000 instances".into());
+        }
+        transform.validate()?;
+        let definition_data = registry.get(definition)
+            .ok_or_else(|| "Cannot spawn an unregistered game object definition".to_string())?;
+        let id = GameObjectInstanceId(self.next_id);
+        let next_id = self.next_id.checked_add(1)
+            .ok_or_else(|| "Game object instance ID space is exhausted".to_string())?;
+        let instance = GameObjectInstance {
+            id,
+            definition,
+            transform,
+            velocity_x: 0.0,
+            velocity_y: 0.0,
+            active: true,
+            components: definition_data.components.clone(),
+        };
+        self.instances.insert(id, instance);
+        self.next_id = next_id;
+        Ok(id)
+    }
+
+    pub fn get(&self, id: GameObjectInstanceId) -> Option<&GameObjectInstance> {
+        self.instances.get(&id)
+    }
+
+    pub fn get_mut(&mut self, id: GameObjectInstanceId) -> Option<&mut GameObjectInstance> {
+        self.instances.get_mut(&id)
+    }
+
+    pub fn despawn(&mut self, id: GameObjectInstanceId) -> bool {
+        self.instances.remove(&id).is_some()
+    }
+
+    pub fn iter(&self) -> impl Iterator<Item = &GameObjectInstance> {
+        self.instances.values()
+    }
+
+    pub fn len(&self) -> usize { self.instances.len() }
+
+    pub fn is_empty(&self) -> bool { self.instances.is_empty() }
+
+    pub fn find_by_tag(&self, registry: &GameObjectRegistry, tag: &str) -> Vec<GameObjectInstanceId> {
+        self.instances.values()
+            .filter(|instance| registry.get(instance.definition).is_some_and(|definition| definition.has_tag(tag)))
+            .map(|instance| instance.id)
+            .collect()
+    }
+
+    /// Advances active objects using their linear velocity. The update is
+    /// atomic: invalid resulting positions do not partially move the store.
+    pub fn step(&mut self, delta_seconds: f32) -> Result<(), String> {
+        if !delta_seconds.is_finite() || delta_seconds < 0.0 {
+            return Err("Object update delta must be finite and non-negative".into());
+        }
+        let dt = delta_seconds.min(0.25);
+        let mut updates = Vec::new();
+        for instance in self.instances.values().filter(|instance| instance.active) {
+            let x = instance.transform.x + instance.velocity_x * dt;
+            let y = instance.transform.y + instance.velocity_y * dt;
+            if !x.is_finite() || !y.is_finite() {
+                return Err("Object update produced a non-finite position".into());
+            }
+            updates.push((instance.id, x, y));
+        }
+        for (id, x, y) in updates {
+            if let Some(instance) = self.instances.get_mut(&id) {
+                instance.transform.x = x;
+                instance.transform.y = y;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self, registry: &GameObjectRegistry) -> Result<(), String> {
+        if self.instances.len() > Self::MAX_INSTANCES {
+            return Err("Game object store exceeds its instance limit".into());
+        }
+        let mut max_id = 0;
+        for (id, instance) in &self.instances {
+            if *id != instance.id || id.0 == 0 {
+                return Err("Game object store contains an inconsistent instance ID".into());
+            }
+            max_id = max_id.max(id.0);
+            instance.validate(registry)?;
+        }
+        if self.next_id == 0 || self.next_id <= max_id {
+            return Err("Game object store next ID is not ahead of existing instances".into());
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spawned_instances_copy_components_and_receive_stable_ids() {
+        let mut registry = GameObjectRegistry::new();
+        let mut definition = GameObjectDefinition::new(GameObjectId(7), "Moving Platform");
+        definition.tags.push("platform".into());
+        definition.components.insert("physics".into(), BTreeMap::from([
+            ("mass".into(), PropertyValue::Number(2.0)),
+        ]));
+        registry.register(definition).unwrap();
+
+        let mut store = GameObjectStore::new();
+        let first = store.spawn(&registry, GameObjectId(7), Transform2D::default()).unwrap();
+        let second = store.spawn(&registry, GameObjectId(7), Transform2D { x: 10.0, ..Transform2D::default() }).unwrap();
+        assert_eq!(first, GameObjectInstanceId(1));
+        assert_eq!(second, GameObjectInstanceId(2));
+        assert!(store.get(first).unwrap().components.contains_key("physics"));
+        assert_eq!(store.find_by_tag(&registry, "PLATFORM"), vec![first, second]);
+        store.validate(&registry).unwrap();
+    }
+
+    #[test]
+    fn object_step_moves_active_instances_and_skips_inactive_instances() {
+        let mut registry = GameObjectRegistry::new();
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Entity")).unwrap();
+        let mut store = GameObjectStore::new();
+        let active = store.spawn(&registry, GameObjectId(1), Transform2D::default()).unwrap();
+        let inactive = store.spawn(&registry, GameObjectId(1), Transform2D { x: 5.0, ..Transform2D::default() }).unwrap();
+        store.get_mut(active).unwrap().velocity_x = 10.0;
+        store.get_mut(inactive).unwrap().velocity_x = 10.0;
+        store.get_mut(inactive).unwrap().active = false;
+        store.step(0.5).unwrap();
+        assert_eq!(store.get(active).unwrap().transform.x, 2.5);
+        assert_eq!(store.get(inactive).unwrap().transform.x, 5.0);
+    }
+
+    #[test]
+    fn object_store_despawns_instances_and_round_trips() {
+        let mut registry = GameObjectRegistry::new();
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Entity")).unwrap();
+        let mut store = GameObjectStore::new();
+        let id = store.spawn(&registry, GameObjectId(1), Transform2D::default()).unwrap();
+        let encoded = serde_json::to_string(&store).unwrap();
+        let decoded: GameObjectStore = serde_json::from_str(&encoded).unwrap();
+        decoded.validate(&registry).unwrap();
+        assert!(store.despawn(id));
+        assert!(!store.despawn(id));
+        assert!(store.is_empty());
+        store.validate(&registry).unwrap();
+    }
+
+    #[test]
+    fn object_store_rejects_invalid_transforms_and_missing_definitions() {
+        let registry = GameObjectRegistry::new();
+        let mut store = GameObjectStore::new();
+        assert!(store.spawn(&registry, GameObjectId(99), Transform2D::default()).is_err());
+        assert!(store.spawn(&registry, GameObjectId(99), Transform2D { scale_x: 0.0, ..Transform2D::default() }).is_err());
+        assert!(store.step(f32::NAN).is_err());
+    }
 
     #[test]
     fn registry_accepts_unrelated_custom_object_types() {
