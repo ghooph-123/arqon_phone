@@ -243,7 +243,7 @@ mod tests {
         let mut first = InputContext::new("first", 10).unwrap();
         first.bind_button("host.fire", "weapon.fire").unwrap();
         first.bind_axis("host.x", "move", 1.0, 0.0).unwrap();
-        let mut second = InputContext::new("second", 0).unwrap();
+        let mut second = InputContext::new("second", 10).unwrap();
         second.bind_axis("host.x", "move", 1.0, 0.0).unwrap();
         let mut map = InputActionMap::new();
         map.register_context(first).unwrap();
