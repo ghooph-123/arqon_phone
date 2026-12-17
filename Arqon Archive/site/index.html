@@ -173,6 +173,135 @@
     @media (max-height:650px) and (max-width:700px) {
       .workspace { height:clamp(250px, calc(100dvh - 262px), 820px); min-height:250px; }
     }
+    /* Responsive workspace and unobtrusive fullscreen control */
+    html { min-height:100%; }
+    body { min-height:100dvh; }
+    .workspace { min-width:0; }
+    .workspace-track,.workspace-screen,.panel,.game-stage { min-width:0; min-height:0; }
+    .game-stage { isolation:isolate; }
+    #game-canvas {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      max-width:100%;
+      max-height:100%;
+      margin:auto;
+      object-fit:contain;
+    }
+    .fullscreen-game {
+      display:none;
+      position:absolute;
+      top:max(12px,env(safe-area-inset-top));
+      right:max(12px,env(safe-area-inset-right));
+      z-index:20;
+      width:48px;
+      height:48px;
+      min-width:48px;
+      min-height:48px;
+      padding:9px;
+      border:1px solid rgba(255,255,255,.24);
+      border-radius:14px;
+      background:rgba(18,18,18,.86);
+      color:#fff;
+      box-shadow:0 5px 18px rgba(0,0,0,.32);
+      backdrop-filter:blur(12px);
+      -webkit-backdrop-filter:blur(12px);
+      display:none;
+      align-items:center;
+      justify-content:center;
+    }
+    .graphics-active .fullscreen-game { display:inline-flex; }
+    .fullscreen-icon {
+      display:none;
+      width:27px;
+      height:27px;
+      fill:none;
+      stroke:currentColor;
+      stroke-width:3.5;
+      stroke-linecap:round;
+      stroke-linejoin:round;
+      pointer-events:none;
+    }
+    .fullscreen-icon-expand { display:block; }
+    .fullscreen-game[aria-pressed="true"] .fullscreen-icon-expand { display:none; }
+    .fullscreen-game[aria-pressed="true"] .fullscreen-icon-contract { display:block; }
+    .fullscreen-game:active { transform:scale(.93); }
+    .game-stage:fullscreen {
+      position:fixed;
+      inset:0;
+      width:100vw;
+      height:100dvh;
+      min-width:0;
+      min-height:0;
+      padding:0;
+      margin:0;
+      border:0;
+      border-radius:0;
+      overflow:hidden;
+      background:#171717;
+    }
+    .game-stage:fullscreen #game-canvas {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      max-width:100%;
+      max-height:100%;
+      object-fit:contain;
+    }
+    .game-stage:fullscreen .fullscreen-game {
+      top:max(14px,env(safe-area-inset-top));
+      right:max(14px,env(safe-area-inset-right));
+      z-index:30;
+    }
+    @media (max-width:700px) {
+      body {
+        display:flex;
+        flex-direction:column;
+        min-height:100dvh;
+        padding-top:max(12px,env(safe-area-inset-top));
+        padding-bottom:max(14px,env(safe-area-inset-bottom));
+      }
+      .toolbar { flex:0 0 auto; }
+      .workspace {
+        flex:0 0 clamp(280px,calc(100dvh - 300px),820px);
+        height:clamp(280px,calc(100dvh - 300px),820px);
+        min-height:280px;
+        max-height:calc(100dvh - 210px);
+        width:100%;
+      }
+      .workspace-screen { flex:0 0 50%; }
+      .screen-heading { flex:0 0 42px; }
+      .panel { flex:1 1 0; overflow:hidden; }
+      .game-stage { flex:1 1 0; width:100%; height:auto; }
+      #game-log { flex:0 0 auto; max-height:22%; }
+      .fullscreen-game {
+        width:46px;
+        height:46px;
+        min-width:46px;
+        min-height:46px;
+        padding:8px;
+        border-radius:13px;
+      }
+    }
+    @media (max-width:360px) {
+      .workspace {
+        flex-basis:clamp(260px,calc(100dvh - 285px),820px);
+        height:clamp(260px,calc(100dvh - 285px),820px);
+        min-height:260px;
+      }
+      .fullscreen-game { width:42px;height:42px;min-width:42px;min-height:42px; }
+      .fullscreen-icon { width:25px;height:25px; }
+    }
+    @media (max-height:650px) and (max-width:700px) {
+      body { padding-top:max(8px,env(safe-area-inset-top)); }
+      .workspace {
+        flex-basis:clamp(230px,calc(100dvh - 235px),820px);
+        height:clamp(230px,calc(100dvh - 235px),820px);
+        min-height:230px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -215,7 +344,14 @@
           <pre id="output" aria-live="polite"></pre>
           <div class="game-stage" id="game-stage">
             <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
-            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
+            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="Развернуть на весь экран" aria-pressed="false">
+              <svg class="fullscreen-icon fullscreen-icon-expand" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 4h7v7 M20 4l-9 9 M11 20H4v-7 M4 20l9-9"/>
+              </svg>
+              <svg class="fullscreen-icon fullscreen-icon-contract" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 4l7 7 M5 11h6V5 M20 20l-7-7 M19 13h-6v6"/>
+              </svg>
+            </button>
             <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
               <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
               <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
@@ -768,8 +904,8 @@
     fullscreenButton.addEventListener("click", toggleGameFullscreen);
     document.addEventListener("fullscreenchange", () => {
       const active = document.fullscreenElement === gameStage;
-      fullscreenButton.textContent = active ? "Выйти" : "На весь экран";
-      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полного экрана" : "На весь экран");
+      fullscreenButton.setAttribute("aria-pressed", String(active));
+      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полноэкранного режима" : "Развернуть на весь экран");
       if (!active && screen.orientation?.unlock) {
         try { screen.orientation.unlock(); } catch (_) {}
       }
