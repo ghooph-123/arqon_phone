@@ -308,7 +308,7 @@ jobs:
           clear mods
           say(mods nm)
           `);
-          const expectedCoreV11Output = "True\\nFalse\\n1, 2\\nIris\\nOptiFine\\n0\\n";
+          const expectedCoreV11Output = "True\nFalse\n1, 2\nIris\nOptiFine\n0\n";
           if (coreV11Output !== expectedCoreV11Output) {
             throw new Error("Arqon Core v1.1 WASM regression: " + JSON.stringify(coreV11Output));
           }
