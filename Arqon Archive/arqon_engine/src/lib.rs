@@ -154,12 +154,16 @@ enum TokenKind {
 struct Token {
     kind: TokenKind,
     line: usize,
+    column: usize,
+    tab_prefix: bool,
 }
 
 fn push_token(
     tokens: &mut Vec<Token>,
     kind: TokenKind,
     line: usize,
+    column: usize,
+    tab_prefix: bool,
 ) -> Result<(), ArqonError> {
     if tokens.len() >= MAX_TOKEN_COUNT {
         return Err(error(
@@ -168,7 +172,7 @@ fn push_token(
             line,
         ));
     }
-    tokens.push(Token { kind, line });
+    tokens.push(Token { kind, line, column, tab_prefix });
     Ok(())
 }
 
@@ -177,25 +181,43 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
     let mut tokens = Vec::new();
     let mut pos = 0;
     let mut line = 1;
+    let mut column = 0usize;
+    let mut line_has_tab = false;
 
     while pos < chars.len() {
         let c = chars[pos];
 
-        if c == ' ' || c == '\t' || c == '\r' {
+        if c == ' ' {
+            column += 1;
+            pos += 1;
+            continue;
+        }
+
+        if c == '\t' {
+            column = (column / 4 + 1) * 4;
+            line_has_tab = true;
+            pos += 1;
+            continue;
+        }
+
+        if c == '\r' {
             pos += 1;
             continue;
         }
 
         if c == '\n' {
-            push_token(&mut tokens, TokenKind::Newline, line)?;
+            push_token(&mut tokens, TokenKind::Newline, line, column, line_has_tab)?;
             line += 1;
             pos += 1;
+            column = 0;
+            line_has_tab = false;
             continue;
         }
 
         if c == '/' && chars.get(pos + 1) == Some(&'/') {
             while pos < chars.len() && chars[pos] != '\n' {
                 pos += 1;
+                column += 1;
             }
             continue;
         }
@@ -204,6 +226,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
         // Например, 2age — имя, а не число 2 и имя age.
         if c.is_ascii_digit() {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
 
             while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
                 pos += 1;
@@ -216,7 +240,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             if has_letters {
                 let name: String = chars[start..pos].iter().collect();
                 validate_name(&name, line)?;
-                push_token(&mut tokens, TokenKind::Identifier(name), line)?;
+                column += pos - start;
+                push_token(&mut tokens, TokenKind::Identifier(name), line, token_column, token_tab_prefix)?;
                 continue;
             }
 
@@ -240,12 +265,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Invalid number", line));
             }
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c == '.' && chars.get(pos + 1).is_some_and(|x| x.is_ascii_digit()) {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
             let mut precision = 0;
 
@@ -259,11 +287,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 .parse::<f64>()
                 .map_err(|_| error("Syntax Error", "Invalid number", line))?;
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c == '"' {
+            let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
             let mut value = String::new();
             let mut closed = false;
@@ -313,12 +345,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Unclosed string", line));
             }
 
-            push_token(&mut tokens, TokenKind::String(value), line)?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::String(value), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c.is_alphabetic() || c == '_' {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
 
             while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
@@ -328,10 +363,13 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             let name: String = chars[start..pos].iter().collect();
             validate_name(&name, line)?;
 
-            push_token(&mut tokens, TokenKind::Identifier(name), line)?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Identifier(name), line, token_column, token_tab_prefix)?;
             continue;
         }
 
+        let token_column = column;
+        let token_tab_prefix = line_has_tab;
         let next = chars.get(pos + 1).copied();
 
         let (kind, advance) = match (c, next) {
@@ -372,11 +410,12 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             }
         };
 
-        push_token(&mut tokens, kind, line)?;
+        push_token(&mut tokens, kind, line, token_column, token_tab_prefix)?;
         pos += advance;
+        column += advance;
     }
 
-    push_token(&mut tokens, TokenKind::End, line)?;
+    push_token(&mut tokens, TokenKind::End, line, column, line_has_tab)?;
 
     Ok(tokens)
 }
@@ -414,6 +453,9 @@ enum Stmt {
     ChangeList(String, Expr, Expr, usize),
     Say(Vec<Expr>, usize),
     Add(String, Option<Expr>, Expr, usize),
+    ClearList(String, usize),
+    DeleteList(String, Expr, usize),
+    ListLoop(String, String, Vec<Stmt>, usize),
     Function(String, Vec<String>, Vec<Stmt>, usize),
     Call(String, Vec<Expr>, usize),
     If(Vec<(Option<Expr>, Vec<Stmt>)>, usize),
@@ -477,6 +519,25 @@ impl Parser {
         while self.check(&TokenKind::Newline) {
             self.advance();
         }
+    }
+
+    fn open_block(&mut self, keyword_line: usize, keyword_column: usize) -> Result<Token, ArqonError> {
+        self.skip_newlines();
+        let opening = self.expect(&TokenKind::LeftBrace, "Expected '{' before block body")?;
+        if opening.line > keyword_line {
+            if opening.line != keyword_line + 1 || opening.column != keyword_column || opening.tab_prefix {
+                return Err(error("Syntax Error", "A multiline '{' must be on the next line, aligned with the block keyword, without a tab", opening.line));
+            }
+        }
+        Ok(opening)
+    }
+
+    fn close_block(&mut self, opening: &Token, keyword_line: usize) -> Result<Token, ArqonError> {
+        let closing = self.expect(&TokenKind::RightBrace, "Expected '}' after block body")?;
+        if opening.line > keyword_line && opening.column != closing.column {
+            return Err(error("Syntax Error", "A multiline '}' must align with its opening '{'", closing.line));
+        }
+        Ok(closing)
     }
 
     fn identifier(&mut self) -> Result<(String, usize), ArqonError> {
@@ -611,11 +672,10 @@ impl Parser {
 
                 self.expect(&TokenKind::RightParen, "Expected ')' after parameters")?;
                 self.expect(&TokenKind::Colon, "Expected ':' after function declaration")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before function body")?;
+                let opening = self.open_block(line, token.column)?;
 
                 let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after function body")?;
+                self.close_block(&opening, line)?;
 
                 Ok(Stmt::Function(function, params, body, line))
             }
@@ -630,26 +690,46 @@ impl Parser {
                 Ok(Stmt::Call(function, args, line))
             }
 
-            TokenKind::Identifier(name) if name == "if" => self.parse_if(line),
+            TokenKind::Identifier(name) if name == "if" => self.parse_if(line, token.column),
 
             TokenKind::Identifier(name) if name == "while" => {
                 let condition = self.expression()?;
                 self.expect(&TokenKind::Colon, "Expected ':' after while condition")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before while body")?;
+                let opening = self.open_block(line, token.column)?;
                 let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after while body")?;
+                self.close_block(&opening, line)?;
                 Ok(Stmt::While(condition, body, line))
             }
 
             TokenKind::Identifier(name) if name == "lp" => {
-                let count = self.expression()?;
-                self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
-                let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
-                Ok(Stmt::Loop(count, body, line))
+                let loop_stmt = if let TokenKind::Identifier(list_name) = &self.current().kind {
+                    if matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Identifier(as_word)) if as_word == "as") {
+                        let list_name = list_name.clone();
+                        self.advance();
+                        self.advance();
+                        let (item_name, _) = self.identifier()?;
+                        self.expect(&TokenKind::Colon, "Expected ':' after lp list iterator")?;
+                        let opening = self.open_block(line, token.column)?;
+                        let body = self.parse_statements(false)?;
+                        self.close_block(&opening, line)?;
+                        Stmt::ListLoop(list_name, item_name, body, line)
+                    } else {
+                        let count = self.expression()?;
+                        self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
+                        let opening = self.open_block(line, token.column)?;
+                        let body = self.parse_statements(false)?;
+                        self.close_block(&opening, line)?;
+                        Stmt::Loop(count, body, line)
+                    }
+                } else {
+                    let count = self.expression()?;
+                    self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
+                    let opening = self.open_block(line, token.column)?;
+                    let body = self.parse_statements(false)?;
+                    self.close_block(&opening, line)?;
+                    Stmt::Loop(count, body, line)
+                };
+                Ok(loop_stmt)
             }
 
             TokenKind::Identifier(name) if name == "break" => Ok(Stmt::Break(line)),
@@ -674,15 +754,25 @@ impl Parser {
                 }
             }
 
+            TokenKind::Identifier(name) if name == "clear" => {
+                let (list_name, _) = self.identifier()?;
+                Ok(Stmt::ClearList(list_name, line))
+            }
+
+            TokenKind::Identifier(name) if name == "del" => {
+                let (list_name, _) = self.identifier()?;
+                let index = self.expression()?;
+                Ok(Stmt::DeleteList(list_name, index, line))
+            }
+
             _ => Err(error("Syntax Error", "Unknown command", line)),
         }
     }
 
-    fn parse_if(&mut self, line: usize) -> Result<Stmt, ArqonError> {
+    fn parse_if(&mut self, line: usize, keyword_column: usize) -> Result<Stmt, ArqonError> {
         let condition = self.expression()?;
         self.expect(&TokenKind::Colon, "Expected ':' after if condition")?;
-        self.skip_newlines();
-        self.expect(&TokenKind::LeftBrace, "Expected '{' after if condition")?;
+        let opening = self.open_block(line, keyword_column)?;
 
         let mut branches = Vec::new();
         let body = self.parse_statements(true)?;
@@ -716,7 +806,7 @@ impl Parser {
             }
         }
 
-        self.expect(&TokenKind::RightBrace, "Expected '}' after if chain")?;
+        self.close_block(&opening, line)?;
         Ok(Stmt::If(branches, line))
     }
 
@@ -1000,7 +1090,9 @@ impl Parser {
                     || name == "type"
                     || name == "root"
                     || name == "flr"
-                    || name == "cel")
+                    || name == "cel"
+                    || name == "has"
+                    || name == "cln")
                     && self.check(&TokenKind::LeftParen) =>
             {
                 let args = self.arguments()?;
@@ -1089,6 +1181,7 @@ struct Runtime<'a> {
     total_loop_iterations: usize,
     replay_seed: Option<u64>,
     replay_random_counter: u64,
+    active_list_loops: Vec<String>,
 }
 
 impl<'a> Runtime<'a> {
@@ -1123,6 +1216,7 @@ impl<'a> Runtime<'a> {
             total_loop_iterations: 0,
             replay_seed,
             replay_random_counter: 0,
+            active_list_loops: Vec::new(),
         }
     }
 
@@ -1172,6 +1266,9 @@ impl<'a> Runtime<'a> {
     }
 
     fn change(&mut self, name: &str, value: Value, line: usize) -> Result<(), ArqonError> {
+        if self.active_list_loops.iter().any(|active| active == name) {
+            return Err(error("Runtime Error", format!("List '{name}' cannot be modified while it is being iterated"), line));
+        }
         for scope in self.locals.iter_mut().rev() {
             if let Some(old) = scope.get_mut(name) {
                 *old = value;
@@ -1232,6 +1329,31 @@ impl<'a> Runtime<'a> {
         }
 
         Ok(values)
+    }
+
+    fn evaluate_has(&mut self, args: &[Expr], line: usize) -> Result<Value, ArqonError> {
+        if args.len() != 2 {
+            return Err(error("Argument Error", "has expects two arguments", line));
+        }
+        let list_name = match &args[0] {
+            Expr::Variable(variable, _) => variable,
+            _ => return Err(error("Type Error", "has expects a list variable as its first argument", line)),
+        };
+        let list = self.get(list_name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), line))?;
+        let items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("has expects a list, got {}", other.type_name()), line)),
+        };
+        let sought = self.evaluate(&args[1])?;
+        Ok(Value::Bool(items.iter().any(|item| strict_value_equal(item, &sought))))
+    }
+
+    fn evaluate_cln(&mut self, args: &[Expr], line: usize) -> Result<Value, ArqonError> {
+        if args.len() != 1 {
+            return Err(error("Argument Error", "cln expects one argument", line));
+        }
+        self.evaluate(&args[0])
     }
 
     fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
@@ -1367,6 +1489,13 @@ impl<'a> Runtime<'a> {
             }
 
             Expr::Call(name, args, line) => {
+                if name == "has" {
+                    return self.evaluate_has(args, *line);
+                }
+                if name == "cln" {
+                    return self.evaluate_cln(args, *line);
+                }
+
                 let values = self.evaluate_arguments(args, *line)?;
 
                 match name.as_str() {
@@ -1688,6 +1817,88 @@ impl<'a> Runtime<'a> {
         }
     }
 
+    fn clear_list(&mut self, name: &str, line: usize) -> Result<(), ArqonError> {
+        let list = self.get(name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), line))?;
+        match list {
+            Value::List(_) => self.change(name, Value::List(Vec::new()), line),
+            other => Err(error("Type Error", format!("clear expects a list, got {}", other.type_name()), line)),
+        }
+    }
+
+    fn delete_list(&mut self, name: &str, index_expression: &Expr, line: usize) -> Result<(), ArqonError> {
+        let index = expect_list_index(self.evaluate(index_expression)?, line)?;
+        let list = self.get(name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), line))?;
+        let mut items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("del expects a list, got {}", other.type_name()), line)),
+        };
+        if index >= items.len() {
+            return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), line));
+        }
+        items.remove(index);
+        self.change(name, Value::List(items), line)
+    }
+
+    fn execute_list_loop(
+        &mut self,
+        list_name: &str,
+        item_name: &str,
+        body: &[Stmt],
+        line: usize,
+    ) -> Result<Flow, ArqonError> {
+        let list = self.get(list_name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), line))?;
+        let items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("lp expects a list, got {}", other.type_name()), line)),
+        };
+
+        self.active_list_loops.push(list_name.to_string());
+        self.locals.push(HashMap::new());
+        let mut loop_result = Ok(Flow::Normal);
+
+        for item in items {
+            if let Err(issue) = self.consume_loop_iteration(line) {
+                loop_result = Err(issue);
+                break;
+            }
+
+            if let Some(scope) = self.locals.last_mut() {
+                scope.insert(item_name.to_string(), item);
+            } else {
+                loop_result = Err(error("Runtime Error", "List-loop scope is unavailable", line));
+                break;
+            }
+
+            self.loop_depth += 1;
+            let result = self.execute_block(body);
+            self.loop_depth -= 1;
+
+            match result {
+                Ok(Flow::Normal) => {}
+                Ok(Flow::Break) => break,
+                Ok(Flow::Return(value)) => {
+                    loop_result = Ok(Flow::Return(value));
+                    break;
+                }
+                Err(issue) => {
+                    loop_result = Err(issue);
+                    break;
+                }
+            }
+        }
+
+        self.locals.pop();
+        self.active_list_loops.pop();
+
+        match loop_result? {
+            Flow::Normal | Flow::Break => Ok(Flow::Normal),
+            Flow::Return(value) => Ok(Flow::Return(value)),
+        }
+    }
+
     fn execute_block(&mut self, statements: &[Stmt]) -> Result<Flow, ArqonError> {
         for statement in statements {
             match self.execute(statement)? {
@@ -1787,6 +1998,14 @@ impl<'a> Runtime<'a> {
                 (self.on_output)(&line_output);
             }
 
+            Stmt::ClearList(name, line) => {
+                self.clear_list(name, *line)?;
+            }
+
+            Stmt::DeleteList(name, index_expression, line) => {
+                self.delete_list(name, index_expression, *line)?;
+            }
+
             Stmt::Add(name, index, expression, line) => {
                 let index = if let Some(index_expr) = index {
                     Some(expect_list_index(self.evaluate(index_expr)?, *line)?)
@@ -1843,6 +2062,10 @@ impl<'a> Runtime<'a> {
                 }
 
                 self.change(name, Value::List(items), *line)?;
+            }
+
+            Stmt::ListLoop(list_name, item_name, body, line) => {
+                return self.execute_list_loop(list_name, item_name, body, *line);
             }
 
             Stmt::Function(name, params, body, line) => {
@@ -1974,6 +2197,18 @@ impl<'a> Runtime<'a> {
         }
 
         Ok(Flow::Normal)
+    }
+}
+
+fn strict_value_equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => a == b,
+        (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => a == b,
+        (Value::Number(a), Value::FixedNumber(b, _)) | (Value::FixedNumber(a, _), Value::Number(b)) => a == b,
+        (Value::Text(a), Value::Text(b)) => a == b,
+        (Value::Bool(a), Value::Bool(b)) => a == b,
+        (Value::List(a), Value::List(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| strict_value_equal(x, y)),
+        _ => false,
     }
 }
 
@@ -3016,6 +3251,156 @@ say(name)"#;
         assert!(run("say(up(10))").unwrap_err().contains("Type Error"));
         assert!(run("say(low())").unwrap_err().contains("Argument Error"));
         assert!(run("say(type())").unwrap_err().contains("Argument Error"));
+    }
+
+    #[test]
+    fn clear_and_delete_lists_work() {
+        let program = r#"
+let mods = ["Iris", "Sodium", "OptiFine"]
+del mods 1
+say(mods)
+clear mods
+say(mods nm)
+"#;
+        assert_eq!(run(program).unwrap(), "Iris, OptiFine\n0\n");
+    }
+
+    #[test]
+    fn clear_and_delete_validate_types_and_indices() {
+        assert!(run("let x = 1 :: clear x").unwrap_err().contains("Type Error"));
+        assert!(run("let x = [1] :: del x 2").unwrap_err().contains("Index Error"));
+        assert!(run("let x = [1] :: del missing 0").unwrap_err().contains("Name Error"));
+    }
+
+    #[test]
+    fn has_checks_strict_membership() {
+        let program = r#"
+let values = [16, "16", True, [1]]
+say(has(values, 16))
+say(has(values, "16"))
+say(has(values, False))
+say(has(values, [1]))
+"#;
+        assert_eq!(run(program).unwrap(), "True\nTrue\nFalse\nTrue\n");
+        assert!(run("say(has([1], 1))").unwrap_err().contains("Type Error"));
+        assert!(run("let x = 1 :: say(has(x, 1))").unwrap_err().contains("Type Error"));
+        assert!(run("let x = [1] :: say(has(x))").unwrap_err().contains("Argument Error"));
+    }
+
+    #[test]
+    fn cln_deep_copies_lists() {
+        let program = r#"
+let original = [1, [2, "x"]]
+let copied = cln(original)
+ch original nm 1 = [3]
+say(copied)
+say(original)
+"#;
+        assert_eq!(run(program).unwrap(), "1, 2, x\n1, 3\n");
+        assert!(run("say(cln())").unwrap_err().contains("Argument Error"));
+        assert!(run("say(cln(1, 2))").unwrap_err().contains("Argument Error"));
+        assert!(run("say(cln(missing))").unwrap_err().contains("Name Error"));
+    }
+
+    #[test]
+    fn list_loop_iterates_and_restores_shadowed_item() {
+        let program = r#"
+let item = "outside"
+let values = [1, "two", True]
+lp values as item:
+{
+    say(type(item), ":", item)
+}
+say(item)
+"#;
+        assert_eq!(run(program).unwrap(), "Number:1\nText:two\nBoolean:True\noutside\n");
+    }
+
+    #[test]
+    fn list_loop_rejects_invalid_sources_and_all_mutation_paths() {
+        assert!(run("let value = 3 :: lp value as item: { say(item) }").unwrap_err().contains("Type Error"));
+        assert!(run("lp missing as item: { say(item) }").unwrap_err().contains("Name Error"));
+        assert!(run("let values = [1] :: lp values as item: { ch values nm 0 = 2 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { ch values = [2] }").unwrap_err().contains("Runtime Error"));
+        let through_function = r#"
+let values = [1]
+fn mutate(): {
+    clear values
+}
+lp values as item: {
+    call mutate()
+}
+"#;
+        assert!(run(through_function).unwrap_err().contains("Runtime Error"));
+        assert_eq!(run("let values = [1] :: let result = [] :: lp values as item: { add result item } :: say(result)").unwrap(), "1\n");
+    }
+
+    #[test]
+    fn list_loop_handles_empty_lists_and_blocks_mutation() {
+        assert_eq!(run("let values = [] :: lp values as item: { say(item) } :: say(\"done\")").unwrap(), "done\n");
+        assert!(run("let values = [1] :: lp values as item: { add values 2 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { del values 0 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { clear values }").unwrap_err().contains("Runtime Error"));
+    }
+
+    #[test]
+    fn lists_accept_variables_and_function_calls_as_elements() {
+        let program = r#"
+let name = "Arqon"
+let count = 15
+fn get_name(): {
+    ret "Engine"
+}
+let values = [name, count, call get_name(), inp()]
+say(type(values nm 0), ":", values nm 0)
+say(type(values nm 1), ":", values nm 1)
+say(type(values nm 2), ":", values nm 2)
+say(type(values nm 3), ":", values nm 3)
+"#;
+        let output = run_with_input(program, |_| Ok("input, with commas".into())).unwrap();
+        assert_eq!(output, "Text:Arqon\nNumber:15\nText:Engine\nText:input, with commas\n");
+    }
+
+    #[test]
+    fn list_loop_preserves_the_existing_counting_loop() {
+        assert_eq!(run("lp 3: { say(\"old\") }").unwrap(), "old\nold\nold\n");
+    }
+
+    #[test]
+    fn aligned_multiline_braces_are_valid_and_misalignment_is_rejected() {
+        assert_eq!(run("if True:\n{\n    say(\"ok\")\n}").unwrap(), "ok\n");
+        assert!(run("if True:\n    {\n        say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
+        assert!(run("if True:\n{\n    say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
+        assert!(run("if True:\n\t{\n    say(\"bad\")\n}").unwrap_err().contains("Syntax Error"));
+    }
+
+    #[test]
+    fn aligned_multiline_blocks_work_for_functions_conditions_and_loops() {
+        let program = r#"
+fn answer():
+{
+    ret 7
+}
+if False:
+{
+    say("wrong")
+elif True:
+    say("correct")
+else:
+    say("wrong")
+}
+while False:
+{
+    say("wrong")
+}
+lp 0:
+{
+    say("wrong")
+}
+say(call answer())
+"#;
+        assert_eq!(run(program).unwrap(), "correct\n7\n");
+        assert!(run("say(\n 1,\n 2\n)").unwrap_err().contains("Syntax Error"));
     }
 
     #[test]
