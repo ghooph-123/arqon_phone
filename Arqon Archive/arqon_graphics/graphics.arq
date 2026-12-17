@@ -1,4 +1,6 @@
-// Arqon Graphics 2D library — host protocol for Arqon Studio Web
+// Arqon Graphics 2D library — cross-platform drawing API.
+// Coordinates are measured from the top-left corner of the scene.
+
 fn g_window(title, width, height): {
     say("@ARQON_GFX|window|{title}|{width}|{height}")
 }
@@ -8,14 +10,77 @@ fn g_clear(color): {
 fn g_rect(x, y, width, height, color): {
     say("@ARQON_GFX|rect|{x}|{y}|{width}|{height}|{color}")
 }
+fn g_rect_outline(x, y, width, height, line_width, color): {
+    say("@ARQON_GFX|rect_outline|{x}|{y}|{width}|{height}|{line_width}|{color}")
+}
+fn g_round_rect(x, y, width, height, radius, color): {
+    say("@ARQON_GFX|round_rect|{x}|{y}|{width}|{height}|{radius}|{color}")
+}
 fn g_circle(x, y, radius, color): {
     say("@ARQON_GFX|circle|{x}|{y}|{radius}|{color}")
+}
+fn g_circle_outline(x, y, radius, line_width, color): {
+    say("@ARQON_GFX|circle_outline|{x}|{y}|{radius}|{line_width}|{color}")
+}
+fn g_ellipse(x, y, radius_x, radius_y, color): {
+    say("@ARQON_GFX|ellipse|{x}|{y}|{radius_x}|{radius_y}|{color}")
+}
+fn g_ellipse_outline(x, y, radius_x, radius_y, line_width, color): {
+    say("@ARQON_GFX|ellipse_outline|{x}|{y}|{radius_x}|{radius_y}|{line_width}|{color}")
+}
+fn g_triangle(x1, y1, x2, y2, x3, y3, color): {
+    say("@ARQON_GFX|triangle|{x1}|{y1}|{x2}|{y2}|{x3}|{y3}|{color}")
+}
+fn g_arc(x, y, radius, start_degrees, end_degrees, line_width, color): {
+    say("@ARQON_GFX|arc|{x}|{y}|{radius}|{start_degrees}|{end_degrees}|{line_width}|{color}")
+}
+fn g_line(x1, y1, x2, y2, width, color): {
+    say("@ARQON_GFX|line|{x1}|{y1}|{x2}|{y2}|{width}|{color}")
 }
 fn g_text(x, y, size, color, value): {
     say("@ARQON_GFX|text|{x}|{y}|{size}|{color}|{value}")
 }
-fn g_line(x1, y1, x2, y2, width, color): {
-    say("@ARQON_GFX|line|{x1}|{y1}|{x2}|{y2}|{width}|{color}")
+fn g_text_align(align): {
+    say("@ARQON_GFX|text_align|{align}")
+}
+fn g_font(family, weight): {
+    say("@ARQON_GFX|font|{family}|{weight}")
+}
+fn g_alpha(opacity): {
+    say("@ARQON_GFX|alpha|{opacity}")
+}
+fn g_shadow(color, blur, offset_x, offset_y): {
+    say("@ARQON_GFX|shadow|{color}|{blur}|{offset_x}|{offset_y}")
+}
+fn g_translate(x, y): {
+    say("@ARQON_GFX|translate|{x}|{y}")
+}
+fn g_rotate(degrees): {
+    say("@ARQON_GFX|rotate|{degrees}")
+}
+fn g_scale(x, y): {
+    say("@ARQON_GFX|scale|{x}|{y}")
+}
+fn g_reset_transform(): {
+    say("@ARQON_GFX|reset_transform")
+}
+fn g_camera(x, y, zoom): {
+    say("@ARQON_GFX|camera|{x}|{y}|{zoom}")
+}
+fn g_clip_rect(x, y, width, height): {
+    say("@ARQON_GFX|clip_rect|{x}|{y}|{width}|{height}")
+}
+fn g_push_state(): {
+    say("@ARQON_GFX|push_state")
+}
+fn g_pop_state(): {
+    say("@ARQON_GFX|pop_state")
+}
+fn g_image(x, y, width, height, url): {
+    say("@ARQON_GFX|image|{x}|{y}|{width}|{height}|{url}")
+}
+fn g_sprite(source_x, source_y, source_width, source_height, x, y, width, height, url): {
+    say("@ARQON_GFX|sprite|{source_x}|{source_y}|{source_width}|{source_height}|{x}|{y}|{width}|{height}|{url}")
 }
 fn g_present(): {
     say("@ARQON_GFX|present")

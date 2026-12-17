@@ -60,12 +60,35 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
     }
 
     let count = match kind.as_str() {
-        "clear" => 2,
-        "rect" => 6,
-        "circle" => 5,
-        "text" => 6,
+        "clear" | "alpha" | "rotate" | "reset_transform" | "push_state" | "pop_state" | "present" => {
+            if kind == "reset_transform" || kind == "push_state" || kind == "pop_state" || kind == "present" { 1 } else { 2 }
+        }
+        "rect" | "circle" | "ellipse" | "translate" | "scale" | "camera" | "clip_rect" | "text_align" => {
+            match kind.as_str() {
+                "rect" => 6,
+                "circle" => 5,
+                "ellipse" => 6,
+                "translate" | "scale" | "text_align" => 3,
+                "camera" => 4,
+                "clip_rect" => 5,
+                _ => unreachable!(),
+            }
+        }
+        "rect_outline" | "round_rect" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
+            match kind.as_str() {
+                "rect_outline" | "round_rect" | "ellipse_outline" => 7,
+                "circle_outline" => 6,
+                "font" => 3,
+                "shadow" => 5,
+                _ => unreachable!(),
+            }
+        }
+        "triangle" => 8,
+        "arc" => 8,
         "line" => 7,
-        "present" => 1,
+        "text" => 6,
+        "image" => 6,
+        "sprite" => 10,
         _ => return None,
     };
     let mut parts = payload.splitn(count, '|');

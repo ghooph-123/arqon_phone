@@ -3,10 +3,10 @@
   "libraries": [
     {
       "name": "graphics",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api_version": "1",
       "entry": "graphics.arq",
-      "description": "Базовая 2D-графика Arqon: окно сцены, очистка, прямоугольники, окружности, линии и текст.",
+      "description": "Кроссплатформенная 2D-графика: фигуры, текст, трансформации, камера, эффекты, изображения и спрайты.",
       "dependencies": [],
       "targets": [
         "web",
@@ -16,7 +16,12 @@
       "capabilities": [
         "2d-canvas",
         "shapes",
-        "text"
+        "text",
+        "transforms",
+        "camera",
+        "images",
+        "sprites",
+        "effects"
       ]
     },
     {

@@ -395,3 +395,51 @@ fn platformer_library_calls_a_real_host_native_function() {
     assert!(output.is_empty(), "Game startup must not fake a runtime call through say(); unexpected output: {output:?}; launch: {launch:?}");
     assert_eq!(launch, Some(("Arqon: Большой мир".to_string(), 20261216)));
 }
+
+
+#[test]
+fn graphics_advanced_api_emits_shapes_transforms_and_assets() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let source = r##"lib graphics
+call g_window("Advanced | Graphics", 960, 640)
+call g_clear("#101820")
+call g_round_rect(20, 20, 180, 90, 12, "#334455")
+call g_rect_outline(30, 30, 160, 70, 3, "#ffffff")
+call g_ellipse(300, 100, 80, 40, "#55aaff")
+call g_triangle(400, 40, 500, 180, 350, 180, "#ffaa55")
+call g_arc(600, 100, 50, 0, 270, 4, "#ffffff")
+call g_alpha(0.5)
+call g_translate(10, 20)
+call g_rotate(15)
+call g_scale(2, 2)
+call g_reset_transform()
+call g_camera(0, 0, 1.25)
+call g_clip_rect(0, 0, 900, 600)
+call g_push_state()
+call g_pop_state()
+call g_text_align("center")
+call g_font("sans-serif", "bold")
+call g_shadow("#000000", 8, 2, 3)
+call g_image(10, 10, 100, 100, "https://example.com/image.png")
+call g_sprite(0, 0, 32, 32, 100, 100, 64, 64, "https://example.com/sheet.png")
+call g_present()
+"##;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("advanced Graphics API must execute");
+    for expected in [
+        "@ARQON_GFX|window|Advanced | Graphics|960|640",
+        "@ARQON_GFX|round_rect|20|20|180|90|12|#334455",
+        "@ARQON_GFX|ellipse|300|100|80|40|#55aaff",
+        "@ARQON_GFX|triangle|400|40|500|180|350|180|#ffaa55",
+        "@ARQON_GFX|arc|600|100|50|0|270|4|#ffffff",
+        "@ARQON_GFX|camera|0|0|1.25",
+        "@ARQON_GFX|image|10|10|100|100|https://example.com/image.png",
+        "@ARQON_GFX|sprite|0|0|32|32|100|100|64|64|https://example.com/sheet.png",
+        "@ARQON_GFX|present",
+    ] {
+        assert!(output.contains(expected), "missing advanced Graphics command: {expected}");
+    }
+}
