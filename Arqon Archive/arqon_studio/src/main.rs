@@ -50,8 +50,16 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
     let line = text.trim();
     let payload = line.strip_prefix("@ARQON_GFX|")?;
     let kind = payload.split('|').next()?.to_string();
+    if kind == "window" {
+        // Parse dimensions from the right so a title may safely contain '|'.
+        let mut parts = payload.rsplitn(3, '|');
+        let height = parts.next()?.to_string();
+        let width = parts.next()?.to_string();
+        let title = parts.next()?.strip_prefix("window|")?.to_string();
+        return Some((kind, vec![title, width, height]));
+    }
+
     let count = match kind.as_str() {
-        "window" => 4,
         "clear" => 2,
         "rect" => 6,
         "circle" => 5,
@@ -430,4 +438,21 @@ fn main() {
         ])
         .run(tauri::generate_context!())
         .expect("failed to run Arqon Studio");
+}
+
+
+#[cfg(test)]
+mod graphics_protocol_tests {
+    use super::*;
+
+    #[test]
+    fn graphics_parser_preserves_delimiters_in_window_titles_and_text() {
+        let window = parse_graphics_command("@ARQON_GFX|window|Level | Chapter 1|960|540").unwrap();
+        assert_eq!(window.0, "window");
+        assert_eq!(window.1, vec!["Level | Chapter 1", "960", "540"]);
+
+        let text = parse_graphics_command("@ARQON_GFX|text|10|20|18|#ffffff|A | B").unwrap();
+        assert_eq!(text.0, "text");
+        assert_eq!(text.1, vec!["10", "20", "18", "#ffffff", "A | B"]);
+    }
 }
