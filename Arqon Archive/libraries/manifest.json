@@ -20,10 +20,10 @@
     },
     {
       "name": "game",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Игровая сцена и сенсорные элементы управления; использует graphics для вывода.",
+      "description": "Начальный универсальный 2D API поверх Graphics; игровой runtime и сцены подключаются поэтапно.",
       "dependencies": [
         "graphics"
       ],
@@ -32,9 +32,9 @@
       ],
       "status": "experimental",
       "capabilities": [
-        "game-world",
-        "touch-controls",
-        "virtual-joystick"
+        "2d-rendering-facade",
+        "graphics-integration",
+        "legacy-touch-controls"
       ]
     }
   ]
