@@ -1,0 +1,12 @@
+// Минимальная 2D-сцена на универсальном API Arqon Game.
+lib game
+
+call game_window("Arqon Game — первая сцена", 800, 600)
+
+call game_frame_clear("#151515")
+call game_draw_rect(80, 90, 640, 420, "#292929")
+call game_draw_rect(110, 120, 180, 110, "#e6e6e6")
+call game_draw_circle(430, 260, 72, "#9b9b9b")
+call game_draw_line(110, 390, 690, 390, 4, "#ffffff")
+call game_draw_text(110, 465, 28, "#ffffff", "Первая сцена Arqon Game")
+call game_frame_present()
