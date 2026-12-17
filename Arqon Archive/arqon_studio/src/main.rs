@@ -555,6 +555,29 @@ mod graphics_protocol_tests {
     }
 
     #[test]
+    fn graphics_text_commands_preserve_font_and_alignment_arguments() {
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|text|24|48|22|#eeeeee|A | B | C").unwrap();
+        assert_eq!(kind, "text");
+        assert_eq!(args, vec!["24", "48", "22", "#eeeeee", "A | B | C"].into_iter().map(str::to_string).collect::<Vec<_>>());
+
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|font|Arial Black, sans-serif|700").unwrap();
+        assert_eq!(kind, "font");
+        assert_eq!(args, vec!["Arial Black, sans-serif", "700"].into_iter().map(str::to_string).collect::<Vec<_>>());
+
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|text_align|right").unwrap();
+        assert_eq!(kind, "text_align");
+        assert_eq!(args, vec!["right".to_string()]);
+
+        for raw in [
+            "@ARQON_GFX|text|24|48|22|#eeeeee",
+            "@ARQON_GFX|font|Arial Black",
+            "@ARQON_GFX|text_align",
+        ] {
+            assert!(parse_graphics_command(raw).is_none(), "incomplete text command was accepted: {raw}");
+        }
+    }
+
+    #[test]
     fn graphics_parser_rejects_incomplete_geometry_commands() {
         for raw in [
             "@ARQON_GFX|rect|10|20|30|40",
