@@ -43,7 +43,7 @@ async function start(){
  const frame=await window.__TAURI__.core.invoke("graphics_get_frame",{runId});
  if(!frame)return;
  canvas.width=frame.width||800;canvas.height=frame.height||600;
- document.title="Arqon Graphics";
+ document.title=frame.title||"Arqon Graphics";
  for(const command of frame.commands||[])commands.set(command.sequence,command);
  ready=true;render();
 }

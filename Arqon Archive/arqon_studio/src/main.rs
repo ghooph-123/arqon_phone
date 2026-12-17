@@ -25,6 +25,7 @@ struct GraphicsCommand {
 
 #[derive(Clone, Serialize)]
 struct GraphicsFrame {
+    title: String,
     width: u32,
     height: u32,
     commands: Vec<GraphicsCommand>,
@@ -39,6 +40,7 @@ struct GraphicsEvent {
 #[derive(Default)]
 struct GraphicsRun {
     label: String,
+    title: String,
     width: u32,
     height: u32,
     commands: Vec<GraphicsCommand>,
@@ -130,12 +132,14 @@ fn route_graphics_output(
         };
         let run = runs.entry(run_id.to_string()).or_insert_with(|| GraphicsRun {
             label: label.clone(),
+            title: title.clone(),
             width,
             height,
             commands: Vec::new(),
         });
         run.label = label.clone();
         if kind == "window" {
+            run.title = title.clone();
             run.width = width;
             run.height = height;
         }
@@ -160,6 +164,7 @@ fn graphics_get_frame(state: State<'_, GraphicsState>, run_id: String) -> Option
     let runs = state.runs.lock().ok()?;
     let run = runs.get(&run_id)?;
     Some(GraphicsFrame {
+        title: run.title.clone(),
         width: run.width,
         height: run.height,
         commands: run.commands.clone(),
