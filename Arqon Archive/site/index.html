@@ -82,6 +82,7 @@
     .touch-stick { position:absolute; width:52px; height:52px; left:33px; top:33px; border:2px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(205,225,205,.42); box-shadow:0 3px 12px rgba(0,0,0,.35); transform:translate(0,0); }
     .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
     .touch-dash:active { transform:scale(.94); }
+    .touch-mode { min-width:104px; min-height:42px; padding:9px 12px; border:1px solid rgba(255,255,255,.45); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:13px; backdrop-filter:blur(8px); pointer-events:auto; touch-action:manipulation; }
     @media (max-width:700px) { .touch-controls.active { display:flex; } }
     /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
     .game-stage:fullscreen .touch-controls.active { display:flex; }
@@ -224,6 +225,7 @@
             <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
             <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
               <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
+              <button class="touch-mode" id="touch-mode" type="button" hidden>Режим: добыча</button>
               <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
             </div>
           </div>
@@ -246,6 +248,8 @@
     let wasmPlatformerStep = null;
     let wasmPlatformerPause = null;
     let wasmPlatformerReset = null;
+    let wasmPlatformerMine = null;
+    let wasmPlatformerPlace = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
@@ -417,6 +421,7 @@
       if (typeof wasmGameStep !== "function") throw new Error("Rust Game Runtime не загружен.");
       touchGame=game;
       $("touch-dash").textContent = "РЫВОК";
+      $("touch-mode").hidden = true;
       $("touch-controls").classList.add("active");
       $("game-log").textContent=game.message;
       $("output-panel").classList.add("graphics-active");
@@ -430,7 +435,7 @@
       if (!launch || !launch.session || typeof launch.title !== "string") {
         throw new Error("Rust Game Runtime returned an invalid platformer session.");
       }
-      if (typeof wasmPlatformerStep !== "function" || typeof wasmPlatformerPause !== "function" || typeof wasmPlatformerReset !== "function") {
+      if (typeof wasmPlatformerStep !== "function" || typeof wasmPlatformerPause !== "function" || typeof wasmPlatformerReset !== "function" || typeof wasmPlatformerMine !== "function" || typeof wasmPlatformerPlace !== "function") {
         throw new Error("Rust Platformer Runtime is not loaded.");
       }
       const canvas = $("game-canvas");
@@ -447,8 +452,11 @@
         width:canvas.width,
         height:canvas.height,
         input:{x:0,y:0},
+        interactionMode:"mine",
         last:0
       };
+      $("touch-mode").hidden = false;
+      $("touch-mode").textContent = "Режим: добыча";
       $("touch-controls").classList.add("active");
       $("game-log").textContent = launch.output
         ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
@@ -485,6 +493,61 @@
       } catch (error) {
         $("game-log").textContent = "Не удалось перезапустить игру: " + String(error);
       }
+    });
+
+    function interactPlatformerAt(g, clientX, clientY, mode) {
+      if (!g || !g.platformer || g.session.paused) return;
+      const canvas = $("game-canvas");
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const localX = (clientX - rect.left) * g.width / rect.width;
+      const localY = (clientY - rect.top) * g.height / rect.height;
+      const size = g.session.world.tile_size;
+      const tileX = Math.floor((localX + g.session.camera.x) / size);
+      const tileY = Math.floor((localY + g.session.camera.y) / size);
+      try {
+        let result;
+        if (mode === "place") {
+          const slots = g.session.inventory?.slots || [];
+          const definitions = Object.values(g.session.item_registry?.definitions || {});
+          const stack = slots.find(entry => entry && entry.count > 0 &&
+            definitions.some(definition => definition.id === entry.item &&
+              definition.actions?.some(action => action.action === "place_tile")));
+          if (!stack) throw new Error("В инвентаре нет блока для установки.");
+          result = JSON.parse(wasmPlatformerPlace(JSON.stringify(g.session), tileX, tileY, stack.item));
+        } else {
+          result = JSON.parse(wasmPlatformerMine(JSON.stringify(g.session), tileX, tileY));
+        }
+        g.session = result.session;
+        drawPlatformer(g, result.tiles);
+        const total = (g.session.inventory?.slots || []).flat().filter(Boolean)
+          .reduce((sum, stack) => sum + stack.count, 0);
+        $("game-log").textContent = g.title + " · " +
+          (mode === "place" ? "Блок установлен" : "Блок добыт") +
+          " · Предметов в инвентаре: " + total;
+      } catch (error) {
+        $("game-log").textContent = String(error);
+      }
+    }
+
+    $("game-canvas").addEventListener("contextmenu", event => {
+      if (touchGame?.platformer) event.preventDefault();
+    });
+    $("game-canvas").addEventListener("pointerdown", event => {
+      const g = touchGame;
+      if (!g || !g.platformer) return;
+      if (event.button === 2) {
+        event.preventDefault();
+        interactPlatformerAt(g, event.clientX, event.clientY, "place");
+      } else if (event.button === 0) {
+        interactPlatformerAt(g, event.clientX, event.clientY, g.interactionMode || "mine");
+      }
+    });
+    $("touch-mode").addEventListener("click", () => {
+      const g = touchGame;
+      if (!g || !g.platformer) return;
+      g.interactionMode = g.interactionMode === "mine" ? "place" : "mine";
+      $("touch-mode").textContent = g.interactionMode === "mine" ? "Режим: добыча" : "Режим: установка";
     });
 
     function platformerLoop(time) {
@@ -807,8 +870,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=29");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=29", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=30");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=30", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
@@ -817,6 +880,8 @@
         wasmPlatformerStep = module.step_platformer_session;
         wasmPlatformerPause = module.set_platformer_paused;
         wasmPlatformerReset = module.reset_platformer_session;
+        wasmPlatformerMine = module.mine_platformer_tile;
+        wasmPlatformerPlace = module.place_platformer_tile;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
