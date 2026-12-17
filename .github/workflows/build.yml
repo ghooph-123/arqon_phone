@@ -281,7 +281,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -393,6 +393,23 @@ jobs:
           const resetSession = JSON.parse(reset_platformer_session(JSON.stringify(resumedFrame.session)));
           if (resetSession.paused || resetSession.player.x !== initialPlayerX || resetSession.terrain.seed !== platformerLaunch.seed) {
             throw new Error("Platformer reset did not restore its seeded initial state.");
+          }
+
+          const interactionFrame = JSON.parse(step_platformer_session(JSON.stringify(resetSession), 0, false, 1 / 60, 640, 360));
+          const surfaceBlock = interactionFrame.tiles.find(tile => tile.x === 5 && tile.id === 1);
+          if (!surfaceBlock) throw new Error("Platformer test could not locate the seeded surface block.");
+          const mined = JSON.parse(mine_platformer_tile(JSON.stringify(interactionFrame.session), surfaceBlock.x, surfaceBlock.y));
+          const grassCount = mined.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
+            .reduce((total, stack) => total + stack.count, 0);
+          if (grassCount !== 1 || mined.session.world.chunks.length === 0) {
+            throw new Error("Mining did not add the configured block drop to inventory.");
+          }
+          const placed = JSON.parse(place_platformer_tile(JSON.stringify(mined.session), surfaceBlock.x, surfaceBlock.y, 1));
+          const placedTile = placed.tiles.find(tile => tile.x === surfaceBlock.x && tile.y === surfaceBlock.y);
+          const remainingGrass = placed.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
+            .reduce((total, stack) => total + stack.count, 0);
+          if (!placedTile || placedTile.id !== 1 || remainingGrass !== 0) {
+            throw new Error("Block placement did not restore the tile and consume its inventory item.");
           }
 
           const listProgram = [
