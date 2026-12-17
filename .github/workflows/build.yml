@@ -281,7 +281,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -376,6 +376,18 @@ jobs:
               player: platformerSession.player, camera: platformerSession.camera,
               visibleTiles: platformerFrame.tiles?.length, chunks: platformerSession.world.chunks?.length
             }));
+          }
+
+          platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(platformerSession), true));
+          const pausedPlayerX = platformerSession.player.x;
+          const pausedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, true, 1 / 60, 640, 360));
+          if (!pausedFrame.session.paused || pausedFrame.session.player.x !== pausedPlayerX) {
+            throw new Error("Platformer pause did not freeze the authoritative runtime state.");
+          }
+          platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(pausedFrame.session), false));
+          const resumedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
+          if (resumedFrame.session.paused || !(resumedFrame.session.player.x > pausedPlayerX)) {
+            throw new Error("Platformer resume did not continue the authoritative runtime state.");
           }
 
           const listProgram = [
