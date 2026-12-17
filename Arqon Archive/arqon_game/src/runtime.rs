@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -85,6 +85,43 @@ impl Entity {
     }
 }
 
+impl Entity {
+    /// Stores a typed, serializable component under a stable caller-defined key.
+    pub fn set_component<T: Serialize>(&mut self, key: impl Into<String>, component: &T) -> Result<(), String> {
+        let key = key.into();
+        if key.trim().is_empty() || key.len() > 1024 {
+            return Err("Component names must contain 1 to 1024 bytes".into());
+        }
+        let value = serde_json::to_value(component)
+            .map_err(|error| format!("Could not serialize component '{}': {error}", key))?;
+        if value.to_string().len() > 1_048_576 {
+            return Err("A component payload exceeds 1 MiB".into());
+        }
+        self.components.insert(key, value);
+        Ok(())
+    }
+
+    /// Reads a component into its requested Rust type.
+    pub fn component<T: DeserializeOwned>(&self, key: &str) -> Result<Option<T>, String> {
+        self.components.get(key).map(|value| {
+            serde_json::from_value(value.clone())
+                .map_err(|error| format!("Could not deserialize component '{}': {error}", key))
+        }).transpose()
+    }
+
+    pub fn has_component(&self, key: &str) -> bool {
+        self.components.contains_key(key)
+    }
+
+    pub fn remove_component(&mut self, key: &str) -> Option<Value> {
+        self.components.remove(key)
+    }
+
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.iter().any(|value| value == tag)
+    }
+}
+
 /// General-purpose scene/world storage. It does not assume tiles, players,
 /// inventories, cameras, a genre, or a particular physics model.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -125,6 +162,16 @@ impl RuntimeWorld {
     pub fn entity(&self, id: EntityId) -> Option<&Entity> { self.entities.get(&id) }
     pub fn entity_mut(&mut self, id: EntityId) -> Option<&mut Entity> { self.entities.get_mut(&id) }
     pub fn entities(&self) -> impl Iterator<Item = &Entity> { self.entities.values() }
+    /// Iterates entities containing a named component.
+    pub fn entities_with_component(&self, key: &str) -> impl Iterator<Item = &Entity> {
+        self.entities.values().filter(move |entity| entity.has_component(key))
+    }
+
+    /// Iterates entities carrying an exact tag.
+    pub fn entities_with_tag(&self, tag: &str) -> impl Iterator<Item = &Entity> {
+        self.entities.values().filter(move |entity| entity.has_tag(tag))
+    }
+
     pub fn len(&self) -> usize { self.entities.len() }
     pub fn is_empty(&self) -> bool { self.entities.is_empty() }
 
@@ -225,6 +272,25 @@ mod tests {
         let id = world.spawn(entity).unwrap();
         assert_eq!(world.entity(id).unwrap().transform.position, [10.0, -2.0, 900.0]);
         assert_eq!(world.entity(id).unwrap().components["custom.flight_model"]["warp"], true);
+    }
+
+    #[test]
+    fn typed_components_can_be_added_read_queried_and_removed() {
+        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+        struct Health { current: u32, maximum: u32 }
+
+        let mut world = RuntimeWorld::new("typed-components").unwrap();
+        let mut entity = Entity::new(EntityId(0), "player");
+        entity.tags.push("actor".into());
+        entity.set_component("game.health", &Health { current: 75, maximum: 100 }).unwrap();
+        let id = world.spawn(entity).unwrap();
+
+        let stored: Health = world.entity(id).unwrap().component("game.health").unwrap().unwrap();
+        assert_eq!(stored, Health { current: 75, maximum: 100 });
+        assert_eq!(world.entities_with_component("game.health").count(), 1);
+        assert_eq!(world.entities_with_tag("actor").count(), 1);
+        assert!(world.entity_mut(id).unwrap().remove_component("game.health").is_some());
+        assert_eq!(world.entities_with_component("game.health").count(), 0);
     }
 
     #[test]
