@@ -997,7 +997,10 @@ impl Parser {
                     || name == "max"
                     || name == "up"
                     || name == "low"
-                    || name == "type")
+                    || name == "type"
+                    || name == "root"
+                    || name == "flr"
+                    || name == "cel")
                     && self.check(&TokenKind::LeftParen) =>
             {
                 let args = self.arguments()?;
@@ -1581,6 +1584,33 @@ impl<'a> Runtime<'a> {
                             _ => unreachable!(),
                         };
                         Ok(Value::Text(type_name.to_string()))
+                    }
+
+                    "root" => {
+                        if values.len() != 1 {
+                            return Err(error("Argument Error", "root expects one argument", *line));
+                        }
+                        let number = values[0].number().ok_or_else(|| {
+                            error("Type Error", "root expects a number", *line)
+                        })?;
+                        if number < 0.0 {
+                            return Err(error("Value Error", "root requires a non-negative number", *line));
+                        }
+                        Ok(Value::Number(number.sqrt()))
+                    }
+
+                    "flr" | "cel" => {
+                        if values.len() != 1 {
+                            return Err(error("Argument Error", format!("{name} expects one argument"), *line));
+                        }
+                        let number = values[0].number().ok_or_else(|| {
+                            error("Type Error", format!("{name} expects a number"), *line)
+                        })?;
+                        let result = if name == "flr" { number.floor() } else { number.ceil() };
+                        if !result.is_finite() {
+                            return Err(error("Overflow Error", format!("{name} result is not finite"), *line));
+                        }
+                        Ok(Value::Number(result))
                     }
 
                     "random" => self.random(values, *line, false),
@@ -2937,6 +2967,31 @@ say(type([1, 2]))
             run(program).unwrap(),
             "15\n2.50\n3\n4\n8\n15\nHELLO\nhello\nNumber\nText\nBoolean\nList\n"
         );
+    }
+
+    #[test]
+    fn root_flr_and_cel_work() {
+        let program = r#"
+say(root(81))
+say(root(0))
+say(root(2.25))
+say(flr(3.9))
+say(flr(-3.2))
+say(flr(0))
+say(cel(3.2))
+say(cel(-3.2))
+say(cel(0))
+"#;
+        assert_eq!(run(program).unwrap(), "9\n0\n1.5\n3\n-4\n0\n4\n-3\n0\n");
+    }
+
+    #[test]
+    fn root_flr_and_cel_reject_invalid_arguments() {
+        assert!(run("say(root())").unwrap_err().contains("Argument Error"));
+        assert!(run("say(flr(1, 2))").unwrap_err().contains("Argument Error"));
+        assert!(run("say(cel(\"x\"))").unwrap_err().contains("Type Error"));
+        assert!(run("say(root(\"x\"))").unwrap_err().contains("Type Error"));
+        assert!(run("say(root(-1))").unwrap_err().contains("Value Error"));
     }
 
     #[test]
