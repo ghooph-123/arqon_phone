@@ -991,7 +991,13 @@ impl Parser {
                     || name == "cnt"
                     || name == "round"
                     || name == "str"
-                    || name == "num")
+                    || name == "num"
+                    || name == "abs"
+                    || name == "min"
+                    || name == "max"
+                    || name == "up"
+                    || name == "low"
+                    || name == "type")
                     && self.check(&TokenKind::LeftParen) =>
             {
                 let args = self.arguments()?;
@@ -1493,6 +1499,88 @@ impl<'a> Runtime<'a> {
                         }
 
                         Ok(Value::Number(number))
+                    }
+
+                    "abs" => {
+                        if values.len() != 1 {
+                            return Err(error("Argument Error", "abs expects one argument", *line));
+                        }
+                        match &values[0] {
+                            Value::Number(number) => Ok(Value::Number(number.abs())),
+                            Value::FixedNumber(number, digits) => Ok(Value::FixedNumber(number.abs(), *digits)),
+                            other => Err(error(
+                                "Type Error",
+                                format!("abs expects a number, got {}", other.type_name()),
+                                *line,
+                            )),
+                        }
+                    }
+
+                    "min" | "max" => {
+                        if values.len() < 2 {
+                            return Err(error(
+                                "Argument Error",
+                                format!("{name} expects at least two arguments"),
+                                *line,
+                            ));
+                        }
+                        let mut best = values[0].clone();
+                        let mut best_number = best.number().ok_or_else(|| {
+                            error("Type Error", format!("{name} expects numbers only"), *line)
+                        })?;
+                        for value in values.iter().skip(1) {
+                            let number = value.number().ok_or_else(|| {
+                                error("Type Error", format!("{name} expects numbers only"), *line)
+                            })?;
+                            let is_better = if name == "min" {
+                                number < best_number
+                            } else {
+                                number > best_number
+                            };
+                            if is_better {
+                                best = value.clone();
+                                best_number = number;
+                            }
+                        }
+                        Ok(best)
+                    }
+
+                    "up" | "low" => {
+                        if values.len() != 1 {
+                            return Err(error(
+                                "Argument Error",
+                                format!("{name} expects one argument"),
+                                *line,
+                            ));
+                        }
+                        match &values[0] {
+                            Value::Text(text) => {
+                                if name == "up" {
+                                    Ok(Value::Text(text.to_uppercase()))
+                                } else {
+                                    Ok(Value::Text(text.to_lowercase()))
+                                }
+                            }
+                            other => Err(error(
+                                "Type Error",
+                                format!("{name} expects text, got {}", other.type_name()),
+                                *line,
+                            )),
+                        }
+                    }
+
+                    "type" => {
+                        if values.len() != 1 {
+                            return Err(error("Argument Error", "type expects one argument", *line));
+                        }
+                        let type_name = match values[0].type_name() {
+                            "number" => "Number",
+                            "text" => "Text",
+                            "boolean" => "Boolean",
+                            "list" => "List",
+                            _ => unreachable!(),
+                        };
+                        Ok(Value::Text(type_name.to_string()))
                     }
 
                     "random" => self.random(values, *line, false),
@@ -2827,6 +2915,52 @@ say(cnt("Hello Arqon", "Arqon"))
 say(round(3.14159, 2))
 "#;
         assert_eq!(run(program).unwrap(), "5\nTrue\n3.14\n");
+    }
+
+    #[test]
+    fn v11_builtins_work() {
+        let program = r#"
+say(abs(-15))
+say(abs(-2.50))
+say(min(8, 3))
+say(min(15, 4, 9))
+say(max(8, 3))
+say(max(15, 4, 9))
+say(up("Hello"))
+say(low("HELLO"))
+say(type(15))
+say(type("Hello"))
+say(type(True))
+say(type([1, 2]))
+"#;
+        assert_eq!(
+            run(program).unwrap(),
+            "15\\n2.50\\n3\\n4\\n8\\n15\\nHELLO\\nhello\\nNumber\\nText\\nBoolean\\nList\\n"
+        );
+    }
+
+    #[test]
+    fn v11_nested_text_function_can_transform_input() {
+        let program = r#"let name = low(inp("Введите имя"))
+say(name)"#;
+        assert_eq!(
+            run_with_input(program, |_| Ok("MAKAR".into())).unwrap(),
+            "makar\\n"
+        );
+    }
+
+    #[test]
+    fn v11_numeric_functions_reject_wrong_arguments() {
+        assert!(run("say(abs(\"x\"))").unwrap_err().contains("Type Error"));
+        assert!(run("say(min(1))").unwrap_err().contains("Argument Error"));
+        assert!(run("say(max(1, \"x\"))").unwrap_err().contains("Type Error"));
+    }
+
+    #[test]
+    fn v11_text_functions_reject_wrong_arguments() {
+        assert!(run("say(up(10))").unwrap_err().contains("Type Error"));
+        assert!(run("say(low())").unwrap_err().contains("Argument Error"));
+        assert!(run("say(type())").unwrap_err().contains("Argument Error"));
     }
 
     #[test]
