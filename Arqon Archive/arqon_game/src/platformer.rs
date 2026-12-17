@@ -18,6 +18,8 @@ pub struct PlatformerSession {
     pub player: PlatformerBody,
     pub camera: Camera2D,
     pub physics: PhysicsConfig,
+    #[serde(default)]
+    pub paused: bool,
 }
 
 impl PlatformerSession {
@@ -53,7 +55,7 @@ impl PlatformerSession {
         let mut camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
         camera.x = player.x - viewport_width * 0.5;
         camera.y = player.y - viewport_height * 0.5;
-        let mut session = Self { registry, terrain, world, player, camera, physics: PhysicsConfig::default() };
+        let mut session = Self { registry, terrain, world, player, camera, physics: PhysicsConfig::default(), paused: false };
         session.prepare_visible_world()?;
         Ok(session)
     }
@@ -63,11 +65,38 @@ impl PlatformerSession {
             self.camera.viewport_width = viewport_width;
             self.camera.viewport_height = viewport_height;
         }
+        if self.paused {
+            return self.visible_tiles();
+        }
         self.prepare_player_chunks()?;
         self.player.step(&self.world, &self.registry, input, self.physics, delta_seconds)?;
         self.camera.follow(self.player.x, self.player.y, delta_seconds)?;
         self.prepare_visible_world()?;
         self.visible_tiles()
+    }
+
+    /// Stops simulation updates while keeping the session and rendered world intact.
+    pub fn pause(&mut self) {
+        self.paused = true;
+    }
+
+    /// Resumes simulation updates for this session.
+    pub fn resume(&mut self) {
+        self.paused = false;
+    }
+
+    /// Returns whether the session is currently paused.
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    /// Restores the session to its initial state using the same seed and viewport.
+    pub fn reset(&mut self) -> Result<(), String> {
+        let seed = self.terrain.seed;
+        let width = self.camera.viewport_width;
+        let height = self.camera.viewport_height;
+        *self = Self::new(seed, width, height)?;
+        Ok(())
     }
 
     pub fn visible_tiles(&self) -> Result<Vec<VisibleTile>, String> {
@@ -163,6 +192,44 @@ mod tests {
         }
         assert!(session.player.x > start_x);
         assert!(session.camera.x > start_camera_x);
+    }
+
+    #[test]
+    fn paused_session_does_not_advance_player_or_camera() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        session.pause();
+        let player = session.player;
+        let camera = session.camera;
+        for _ in 0..30 {
+            session.step(PlatformerInput { move_x: 1.0, jump: true }, 1.0 / 60.0, 640.0, 360.0).unwrap();
+        }
+        assert_eq!(session.player, player);
+        assert_eq!(session.camera, camera);
+        assert!(session.is_paused());
+    }
+
+    #[test]
+    fn resumed_session_advances_again() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        session.pause();
+        session.resume();
+        let start_x = session.player.x;
+        session.step(PlatformerInput { move_x: 1.0, jump: false }, 1.0 / 60.0, 640.0, 360.0).unwrap();
+        assert!(session.player.x > start_x);
+        assert!(!session.is_paused());
+    }
+
+    #[test]
+    fn reset_restores_seeded_initial_session_and_unpauses() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        let initial = session.clone();
+        for _ in 0..30 {
+            session.step(PlatformerInput { move_x: 1.0, jump: true }, 1.0 / 60.0, 640.0, 360.0).unwrap();
+        }
+        session.pause();
+        session.reset().unwrap();
+        assert_eq!(session, initial);
+        assert!(!session.is_paused());
     }
 
     #[test]
