@@ -214,6 +214,48 @@ pub fn reset_platformer_session(session_json: &str) -> Result<String, JsValue> {
         .map_err(|error| JsValue::from_str(&format!("Could not encode reset platformer session: {error}")))
 }
 
+/// Mines a reachable platformer tile and returns the updated authoritative session.
+#[wasm_bindgen]
+pub fn mine_platformer_tile(session_json: &str, tile_x: i64, tile_y: i64) -> Result<String, JsValue> {
+    let mut session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
+    session.validate().map_err(|error| JsValue::from_str(&error))?;
+    session.mine_tile(tile_x, tile_y).map_err(|error| JsValue::from_str(&error))?;
+    let tiles = session.visible_tiles().map_err(|error| JsValue::from_str(&error))?;
+    let result = serde_json::json!({
+        "session": session,
+        "tiles": tiles,
+        "camera": session.camera,
+        "player": session.player,
+    });
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode mining result: {error}")))
+}
+
+/// Places a tile using an inventory item and returns the updated session.
+#[wasm_bindgen]
+pub fn place_platformer_tile(
+    session_json: &str,
+    tile_x: i64,
+    tile_y: i64,
+    item_id: u32,
+) -> Result<String, JsValue> {
+    let mut session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
+    session.validate().map_err(|error| JsValue::from_str(&error))?;
+    session.place_tile(tile_x, tile_y, arqon_game::ItemId(item_id as u64))
+        .map_err(|error| JsValue::from_str(&error))?;
+    let tiles = session.visible_tiles().map_err(|error| JsValue::from_str(&error))?;
+    let result = serde_json::json!({
+        "session": session,
+        "tiles": tiles,
+        "camera": session.camera,
+        "player": session.player,
+    });
+    serde_json::to_string(&result)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode placement result: {error}")))
+}
+
 /// Returns the metadata catalogue embedded into this browser build.
 #[wasm_bindgen]
 pub fn list_arqon_libraries() -> Result<String, JsValue> {
