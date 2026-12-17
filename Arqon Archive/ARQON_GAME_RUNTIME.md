@@ -1,40 +1,90 @@
 # Arqon Game Runtime
 
 **Status:** separate Rust runtime foundation, under development.
-**Core compatibility:** Arqon Core v1.0 is not modified.
+**Core compatibility:** Arqon Core v1.0/v1.1 is not modified by Game Runtime.
+**Graphics compatibility:** the stable Graphics library remains a separate rendering layer.
 
 ## Responsibility split
 
-- **Arqon Core v1.0** remains the general-purpose language interpreter.
-- **Arqon Game Runtime** owns persistent world state, frame updates, movement, collision checks, collectible state, and game events.
-- **Graphics Library** describes the scene and exposes drawing commands.
-- **Browser host** samples keyboard/touch input and draws the state returned by the runtime. It does not decide movement, collisions, collection, or victory.
+- **Arqon Core** parses and executes the user's program.
+- **Arqon Game Runtime** owns game state: world data, chunks, movement, collision, camera, and game-session lifecycle.
+- **Graphics Library** draws shapes, images, sprites, text, and other visual output. It does not own game rules or world state.
+- **Host (Web/Studio)** collects input, advances the Rust runtime, and renders the returned state. It must not maintain a second authoritative copy of physics or world rules.
 
-The runtime is a separate crate at `arqon_game/`. It can evolve without changing Core v1.0 language semantics.
+Game is a separate Rust crate at `arqon_game/`. It must not add game-specific syntax to Core.
 
-## Current runtime model
+## Runtime models
 
-The first runtime model contains:
-- world dimensions and title;
-- player position, radius, normal speed, and dash speed;
-- rectangular obstacles;
-- collectible objects;
-- an exit point;
-- collected count and victory state.
+The crate currently contains two models:
 
-Each frame the host supplies normalized input axes, a dash flag, and elapsed time. The runtime clamps invalid input and frame delta, normalizes diagonal movement, applies wall collision, updates collectibles, and returns typed events such as collectible pickup and victory. The WASM bridge returns both the updated world state and those events; the browser host only displays the event messages.
+### General-purpose demo world
 
-The WASM host exposes the same Rust update implementation through `step_game_world`. The browser does not implement a second copy of the physics rules.
+`GameWorld` is the earlier bounded top-down model used by the Forest Lights-style demo. It stores a player, walls, collectibles, an exit, and victory state. `GameInput` advances it and returns typed collection/victory events. The WASM bridge exposes this model through `step_game_world`.
 
-## Important boundary
+### Chunked platformer world
 
-This is not yet a general Arqon-authored event loop. Current Arqon code can declare the Forest Lights scene through the graphics library, while the runtime currently supplies the reusable movement/obstacle/collectible rules for that demo.
+`PlatformerSession` is the newer side-view world model used by the native platformer launch path. It owns:
 
-The next language-level design must be specified separately before implementation. Candidate areas include:
-- persistent game sessions;
-- frame and input events;
-- entities/components;
-- update callbacks;
-- rendering submission.
+- extensible tile definitions and collision properties;
+- a sparse world split into 32×32 chunks, including negative world coordinates;
+- deterministic seed-based terrain generation;
+- player body, movement physics, and tile collision;
+- a 2D camera that follows the player;
+- the visible tile list used by the renderer;
+- session lifecycle state.
 
-No syntax such as `game`, `player`, `key()`, or `draw()` is part of Core v1.0 or approved merely by appearing in design examples.
+The runtime is authoritative for player movement, collisions, camera position, and generated world data. The host sends normalized horizontal input, jump state, frame delta, and viewport dimensions to `step_platformer_session`.
+
+## Platformer session lifecycle
+
+A platformer session supports:
+
+- `pause()` — freezes simulation updates while retaining the current world and player state;
+- `resume()` — resumes simulation updates;
+- `is_paused()` — reports the current pause state;
+- `reset()` — rebuilds the initial session using the same terrain seed and current viewport dimensions.
+
+The serialized `paused` field has a default value of `false`, so session data written before this field existed remains readable.
+
+The WebAssembly host exposes:
+- `run_platformer_program` — executes the Arqon program and handles the `g_platformer_start_native` host function;
+- `step_platformer_session` — advances the authoritative Rust session and returns the updated session, player, camera, and visible tiles;
+- `set_platformer_paused` — pauses or resumes a serialized session;
+- `reset_platformer_session` — resets a serialized session to its seeded initial state.
+
+The browser platformer view provides pause, resume, and restart controls. These controls update the Rust session rather than maintaining an independent JavaScript pause flag.
+
+## Library boundary
+
+`libraries/game.arq` depends on Graphics for rendering and provides the Arqon-facing wrapper:
+
+```arqon
+lib game
+call g_platformer_start("My game", 2026)
+```
+
+The wrapper calls the host-native `g_platformer_start_native` function. It is not a Core built-in and does not send game commands through `say()`.
+
+The legacy `g_touch_*` functions and `@ARQON_TOUCH` output protocol belong to the earlier demo path. They are not the transport for the native platformer runtime.
+
+## Current architectural boundaries
+
+- Rust owns authoritative simulation state. JavaScript may collect input and render returned data, but must not duplicate physics or world mutation rules.
+- Graphics remains responsible for drawing; Game remains responsible for game state and rules.
+- Game-specific features belong in the Game crate, library, or host integration—not in Core syntax.
+- New serialized fields should use compatible defaults where practical.
+- Every runtime behavior change should include Rust tests and, when exposed to WebAssembly, a browser-host regression check.
+
+## Remaining development areas
+
+The runtime is not yet a complete general-purpose game engine. The next major areas include:
+- connecting tile mining and placement to player interaction and input;
+- inventory state, item stacks, and item use;
+- runtime instances and updates for registered game objects/components;
+- general game events and reusable gameplay systems;
+- asset/resource handling and richer rendering integration;
+- save/load APIs for complete worlds and sessions;
+- a documented Arqon-facing Game API and a complete sample game;
+- consistent Web and Desktop host support and performance validation.
+
+No syntax such as `game`, `player`, `key()`, or `draw()` becomes part of Core merely by appearing in examples.
