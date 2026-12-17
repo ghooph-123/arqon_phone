@@ -76,7 +76,7 @@ fn positive(value: f64, label: &str) -> Result<(), String> {
 }
 
 fn validate_color(color: &str) -> Result<(), String> {
-    if color.trim().is_empty() || color.len() > 128 || color.contains(['\\n', '\\r']) {
+    if color.trim().is_empty() || color.len() > 128 || color.chars().any(|character| character == '\n' || character == '\r') {
         return Err("Render color must contain 1 to 128 characters on one line".into());
     }
     Ok(())
