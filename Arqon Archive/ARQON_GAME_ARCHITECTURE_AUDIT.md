@@ -98,3 +98,15 @@ This establishes an execution extension point, not a complete ECS: component sto
 - General save/snapshot versioning and restore validation.
 - Desktop/WASM host bridge and Studio integration.
 - End-to-end tests proving system scheduling through the actual host runtime.
+
+## Scene management foundation added
+
+The generic `scenes` module now provides:
+
+- Stable `SceneId` values and a `SceneManager` that owns multiple independent `RuntimeWorld` instances.
+- Scene creation from a name or insertion of an existing validated world.
+- Explicit activation and removal, with the active reference cleared when the active scene is removed.
+- Read/write access to individual scenes and the active scene/world.
+- Validation of scene IDs, active-scene references and contained worlds.
+
+The manager activates the first inserted scene by default. Scene switching is currently an explicit host/game operation; transition effects, async loading, additive scene layers and scheduler wiring are not implemented yet.
