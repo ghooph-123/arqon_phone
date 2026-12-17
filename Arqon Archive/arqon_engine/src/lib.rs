@@ -414,6 +414,9 @@ enum Stmt {
     ChangeList(String, Expr, Expr, usize),
     Say(Vec<Expr>, usize),
     Add(String, Option<Expr>, Expr, usize),
+    ClearList(String, usize),
+    DeleteList(String, Expr, usize),
+    ListLoop(String, String, Vec<Stmt>, usize),
     Function(String, Vec<String>, Vec<Stmt>, usize),
     Call(String, Vec<Expr>, usize),
     If(Vec<(Option<Expr>, Vec<Stmt>)>, usize),
@@ -643,13 +646,37 @@ impl Parser {
             }
 
             TokenKind::Identifier(name) if name == "lp" => {
-                let count = self.expression()?;
-                self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
-                let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
-                Ok(Stmt::Loop(count, body, line))
+                let loop_stmt = if let TokenKind::Identifier(list_name) = &self.current().kind {
+                    if matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::Identifier(as_word)) if as_word == "as") {
+                        let list_name = list_name.clone();
+                        self.advance();
+                        self.advance();
+                        let (item_name, _) = self.identifier()?;
+                        self.expect(&TokenKind::Colon, "Expected ':' after lp list iterator")?;
+                        self.skip_newlines();
+                        self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                        let body = self.parse_statements(false)?;
+                        self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                        Stmt::ListLoop(list_name, item_name, body, line)
+                    } else {
+                        let count = self.expression()?;
+                        self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
+                        self.skip_newlines();
+                        self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                        let body = self.parse_statements(false)?;
+                        self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                        Stmt::Loop(count, body, line)
+                    }
+                } else {
+                    let count = self.expression()?;
+                    self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
+                    self.skip_newlines();
+                    self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                    let body = self.parse_statements(false)?;
+                    self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                    Stmt::Loop(count, body, line)
+                };
+                Ok(loop_stmt)
             }
 
             TokenKind::Identifier(name) if name == "break" => Ok(Stmt::Break(line)),
@@ -672,6 +699,17 @@ impl Parser {
                     let value = self.expression()?;
                     Ok(Stmt::Add(list_name, Some(first), value, line))
                 }
+            }
+
+            TokenKind::Identifier(name) if name == "clear" => {
+                let (list_name, _) = self.identifier()?;
+                Ok(Stmt::ClearList(list_name, line))
+            }
+
+            TokenKind::Identifier(name) if name == "del" => {
+                let (list_name, _) = self.identifier()?;
+                let index = self.expression()?;
+                Ok(Stmt::DeleteList(list_name, index, line))
             }
 
             _ => Err(error("Syntax Error", "Unknown command", line)),
@@ -1000,7 +1038,9 @@ impl Parser {
                     || name == "type"
                     || name == "root"
                     || name == "flr"
-                    || name == "cel")
+                    || name == "cel"
+                    || name == "has"
+                    || name == "cln")
                     && self.check(&TokenKind::LeftParen) =>
             {
                 let args = self.arguments()?;
@@ -1089,6 +1129,7 @@ struct Runtime<'a> {
     total_loop_iterations: usize,
     replay_seed: Option<u64>,
     replay_random_counter: u64,
+    active_list_loops: Vec<String>,
 }
 
 impl<'a> Runtime<'a> {
@@ -1123,6 +1164,7 @@ impl<'a> Runtime<'a> {
             total_loop_iterations: 0,
             replay_seed,
             replay_random_counter: 0,
+            active_list_loops: Vec::new(),
         }
     }
 
@@ -1172,6 +1214,9 @@ impl<'a> Runtime<'a> {
     }
 
     fn change(&mut self, name: &str, value: Value, line: usize) -> Result<(), ArqonError> {
+        if self.active_list_loops.iter().any(|active| active == name) {
+            return Err(error("Runtime Error", format!("List '{name}' cannot be modified while it is being iterated"), line));
+        }
         for scope in self.locals.iter_mut().rev() {
             if let Some(old) = scope.get_mut(name) {
                 *old = value;
@@ -1367,6 +1412,31 @@ impl<'a> Runtime<'a> {
             }
 
             Expr::Call(name, args, line) => {
+                if name == "has" {
+                    if args.len() != 2 {
+                        return Err(error("Argument Error", "has expects two arguments", *line));
+                    }
+                    let list_name = match &args[0] {
+                        Expr::Variable(variable, _) => variable,
+                        _ => return Err(error("Type Error", "has expects a list variable as its first argument", *line)),
+                    };
+                    let list = self.get(list_name)
+                        .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), *line))?;
+                    let items = match list {
+                        Value::List(items) => items,
+                        other => return Err(error("Type Error", format!("has expects a list, got {}", other.type_name()), *line)),
+                    };
+                    let sought = self.evaluate(&args[1])?;
+                    return Ok(Value::Bool(items.iter().any(|item| strict_value_equal(item, &sought))));
+                }
+
+                if name == "cln" {
+                    if args.len() != 1 {
+                        return Err(error("Argument Error", "cln expects one argument", *line));
+                    }
+                    return Ok(self.evaluate(&args[0])?.clone());
+                }
+
                 let values = self.evaluate_arguments(args, *line)?;
 
                 match name.as_str() {
@@ -1787,6 +1857,30 @@ impl<'a> Runtime<'a> {
                 (self.on_output)(&line_output);
             }
 
+            Stmt::ClearList(name, line) => {
+                let list = self.get(name)
+                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
+                match list {
+                    Value::List(_) => self.change(name, Value::List(Vec::new()), *line)?,
+                    other => return Err(error("Type Error", format!("clear expects a list, got {}", other.type_name()), *line)),
+                }
+            }
+
+            Stmt::DeleteList(name, index_expression, line) => {
+                let index = expect_list_index(self.evaluate(index_expression)?, *line)?;
+                let list = self.get(name)
+                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
+                let mut items = match list {
+                    Value::List(items) => items,
+                    other => return Err(error("Type Error", format!("del expects a list, got {}", other.type_name()), *line)),
+                };
+                if index >= items.len() {
+                    return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), *line));
+                }
+                items.remove(index);
+                self.change(name, Value::List(items), *line)?;
+            }
+
             Stmt::Add(name, index, expression, line) => {
                 let index = if let Some(index_expr) = index {
                     Some(expect_list_index(self.evaluate(index_expr)?, *line)?)
@@ -1843,6 +1937,47 @@ impl<'a> Runtime<'a> {
                 }
 
                 self.change(name, Value::List(items), *line)?;
+            }
+
+            Stmt::ListLoop(list_name, item_name, body, line) => {
+                let list = self.get(list_name)
+                    .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), *line))?;
+                let items = match list {
+                    Value::List(items) => items,
+                    other => return Err(error("Type Error", format!("lp expects a list, got {}", other.type_name()), *line)),
+                };
+                self.active_list_loops.push(list_name.clone());
+                self.locals.push(HashMap::new());
+                let mut loop_result = Ok(Flow::Normal);
+                for item in items {
+                    if let Err(issue) = self.consume_loop_iteration(*line) {
+                        loop_result = Err(issue);
+                        break;
+                    }
+                    self.locals.last_mut().expect("temporary list-loop scope").insert(item_name.clone(), item);
+                    self.loop_depth += 1;
+                    let result = self.execute_block(body);
+                    self.loop_depth -= 1;
+                    match result {
+                        Ok(Flow::Normal) => {}
+                        Ok(Flow::Break) => break,
+                        Ok(Flow::Return(value)) => {
+                            loop_result = Ok(Flow::Return(value));
+                            break;
+                        }
+                        Err(issue) => {
+                            loop_result = Err(issue);
+                            break;
+                        }
+                    }
+                }
+                self.locals.pop();
+                self.active_list_loops.pop();
+                match loop_result? {
+                    Flow::Normal => {}
+                    Flow::Break => {}
+                    Flow::Return(value) => return Ok(Flow::Return(value)),
+                }
             }
 
             Stmt::Function(name, params, body, line) => {
@@ -1974,6 +2109,18 @@ impl<'a> Runtime<'a> {
         }
 
         Ok(Flow::Normal)
+    }
+}
+
+fn strict_value_equal(left: &Value, right: &Value) -> bool {
+    match (left, right) {
+        (Value::Number(a), Value::Number(b)) => a == b,
+        (Value::FixedNumber(a, _), Value::FixedNumber(b, _)) => a == b,
+        (Value::Number(a), Value::FixedNumber(b, _)) | (Value::FixedNumber(a, _), Value::Number(b)) => a == b,
+        (Value::Text(a), Value::Text(b)) => a == b,
+        (Value::Bool(a), Value::Bool(b)) => a == b,
+        (Value::List(a), Value::List(b)) => a.len() == b.len() && a.iter().zip(b).all(|(x, y)| strict_value_equal(x, y)),
+        _ => false,
     }
 }
 
@@ -3016,6 +3163,77 @@ say(name)"#;
         assert!(run("say(up(10))").unwrap_err().contains("Type Error"));
         assert!(run("say(low())").unwrap_err().contains("Argument Error"));
         assert!(run("say(type())").unwrap_err().contains("Argument Error"));
+    }
+
+    #[test]
+    fn clear_and_delete_lists_work() {
+        let program = r#"
+let mods = ["Iris", "Sodium", "OptiFine"]
+del mods 1
+say(mods)
+clear mods
+say(mods nm)
+"#;
+        assert_eq!(run(program).unwrap(), "Iris, OptiFine\n0\n");
+    }
+
+    #[test]
+    fn clear_and_delete_validate_types_and_indices() {
+        assert!(run("let x = 1 :: clear x").unwrap_err().contains("Type Error"));
+        assert!(run("let x = [1] :: del x 2").unwrap_err().contains("Index Error"));
+        assert!(run("let x = [1] :: del missing 0").unwrap_err().contains("Name Error"));
+    }
+
+    #[test]
+    fn has_checks_strict_membership() {
+        let program = r#"
+let values = [16, "16", True, [1]]
+say(has(values, 16))
+say(has(values, "16"))
+say(has(values, False))
+say(has(values, [1]))
+"#;
+        assert_eq!(run(program).unwrap(), "True\nTrue\nFalse\nTrue\n");
+        assert!(run("say(has([1], 1))").unwrap_err().contains("Type Error"));
+        assert!(run("let x = 1 :: say(has(x, 1))").unwrap_err().contains("Type Error"));
+        assert!(run("let x = [1] :: say(has(x))").unwrap_err().contains("Argument Error"));
+    }
+
+    #[test]
+    fn cln_deep_copies_lists() {
+        let program = r#"
+let original = [1, [2, "x"]]
+let copied = cln(original)
+ch original nm 1 = [3]
+say(copied)
+say(original)
+"#;
+        assert_eq!(run(program).unwrap(), "1, 2, x\n1, 3\n");
+        assert!(run("say(cln())").unwrap_err().contains("Argument Error"));
+        assert!(run("say(cln(1, 2))").unwrap_err().contains("Argument Error"));
+        assert!(run("say(cln(missing))").unwrap_err().contains("Name Error"));
+    }
+
+    #[test]
+    fn list_loop_iterates_and_restores_shadowed_item() {
+        let program = r#"
+let item = "outside"
+let values = [1, "two", True]
+lp values as item:
+{
+    say(type(item), ":", item)
+}
+say(item)
+"#;
+        assert_eq!(run(program).unwrap(), "Number:1\nText:two\nBoolean:True\noutside\n");
+    }
+
+    #[test]
+    fn list_loop_handles_empty_lists_and_blocks_mutation() {
+        assert_eq!(run("let values = [] :: lp values as item: { say(item) } :: say(\"done\")").unwrap(), "done\n");
+        assert!(run("let values = [1] :: lp values as item: { add values 2 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { del values 0 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { clear values }").unwrap_err().contains("Runtime Error"));
     }
 
     #[test]
