@@ -379,10 +379,22 @@ jobs:
           }
 
           platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(platformerSession), true));
-          const pausedPlayerX = platformerSession.player.x;
+          const pausedPlayerState = [
+            platformerSession.player.x, platformerSession.player.y,
+            platformerSession.player.velocity_x, platformerSession.player.velocity_y,
+            platformerSession.camera.x, platformerSession.camera.y
+          ];
           const pausedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, true, 1 / 60, 640, 360));
-          if (!pausedFrame.session.paused || pausedFrame.session.player.x !== pausedPlayerX) {
-            throw new Error("Platformer pause did not freeze authoritative state: " + JSON.stringify({ paused: pausedFrame.session.paused, beforePlayerX: pausedPlayerX, afterPlayerX: pausedFrame.session.player.x, beforeCamera: platformerSession.camera, afterCamera: pausedFrame.session.camera }));
+          const resumedPlayerState = [
+            pausedFrame.session.player.x, pausedFrame.session.player.y,
+            pausedFrame.session.player.velocity_x, pausedFrame.session.player.velocity_y,
+            pausedFrame.session.camera.x, pausedFrame.session.camera.y
+          ];
+          const pauseStateChanged = pausedPlayerState.some((value, index) =>
+            Math.abs(resumedPlayerState[index] - value) > 1e-4
+          );
+          if (!pausedFrame.session.paused || pauseStateChanged) {
+            throw new Error("Platformer pause did not freeze authoritative state: " + JSON.stringify({ paused: pausedFrame.session.paused, before: pausedPlayerState, after: resumedPlayerState }));
           }
           platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(pausedFrame.session), false));
           const resumedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
