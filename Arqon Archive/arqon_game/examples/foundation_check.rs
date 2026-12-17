@@ -178,6 +178,32 @@ fn main() -> Result<(), String> {
     assert_eq!(game.scenes.active_world().unwrap().len(), 1);
     println!("[PASS] generic GameSession; typed components; action mapping; scheduler; events; snapshots");
 
+    // 7. Generic transform-aware collision detection integrated into GameSession.
+    use arqon_game::physics::{Collider, ColliderGeometry, CollisionDetectionSystem, COLLIDER_COMPONENT};
+    let mut collision_game = GameSession::new();
+    collision_game.create_scene("collision-world")?;
+    let collision_world = collision_game.scenes.active_world_mut().unwrap();
+    let mut first = Entity::new(EntityId(0), "sensor");
+    first.set_component(COLLIDER_COMPONENT, &Collider {
+        geometry: ColliderGeometry::Circle2 { radius: 4.0 },
+        offset: [0.0; 3],
+        sensor: true,
+    })?;
+    collision_world.spawn(first)?;
+    let mut second = Entity::new(EntityId(0), "target");
+    second.transform.position = [6.0, 0.0, 0.0];
+    second.set_component(COLLIDER_COMPONENT, &Collider::new(ColliderGeometry::Circle2 { radius: 4.0 }))?;
+    collision_world.spawn(second)?;
+    collision_game.register_system(CollisionDetectionSystem::default())?;
+    collision_game.start()?;
+    assert!(collision_game.advance(1.0 / 60.0, &InputFrame::default())?);
+    let overlaps = collision_game.events.drain_kind("game.collision.overlap");
+    assert_eq!(overlaps.len(), 1);
+    assert_eq!(overlaps[0].payload["a"], 1);
+    assert_eq!(overlaps[0].payload["b"], 2);
+    assert_eq!(overlaps[0].payload["sensor"], true);
+    println!("[PASS] transform-aware 2D colliders; integrated collision system; overlap events");
+
     println!("ALL FOUNDATION CHECKS PASSED");
     Ok(())
 }
