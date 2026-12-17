@@ -68,6 +68,9 @@
     .pause-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .pause-game { display:inline-flex; }
     .reset-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:104px; z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
+    .save-game,.load-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
+    .save-game { left:198px; } .load-game { left:286px; }
+    .platformer-active .save-game,.platformer-active .load-game { display:inline-flex; }
     .graphics-active .reset-game { display:inline-flex; }
     .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .fullscreen-game { display:inline-flex; }
@@ -222,6 +225,8 @@
             <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
             <button class="pause-game" id="pause-game" type="button" aria-label="Поставить игру на паузу">Пауза</button>
             <button class="reset-game" id="reset-game" type="button" aria-label="Перезапустить игру">Заново</button>
+            <button class="save-game" id="save-game" type="button" aria-label="Сохранить игру">Сохранить</button>
+            <button class="load-game" id="load-game" type="button" aria-label="Загрузить игру">Загрузить</button>
             <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
             <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
               <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
@@ -250,6 +255,8 @@
     let wasmPlatformerReset = null;
     let wasmPlatformerMine = null;
     let wasmPlatformerPlace = null;
+    let wasmPlatformerSave = null;
+    let wasmPlatformerLoad = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
@@ -369,6 +376,7 @@
       touchGame = null;
       touchDashHeld = false;
       $("touch-controls").classList.remove("active");
+      $("output-panel").classList.remove("platformer-active");
       $("touch-mode").hidden = true;
       $("touch-stick").style.transform = "translate(0px,0px)";
       $("pause-game").textContent = "Пауза";
@@ -458,6 +466,7 @@
       };
       $("touch-mode").hidden = false;
       $("touch-mode").textContent = "Режим: добыча";
+      $("output-panel").classList.add("platformer-active");
       $("touch-controls").classList.add("active");
       $("game-log").textContent = launch.output
         ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
@@ -493,6 +502,39 @@
         $("game-log").textContent = g.title + " · Мир перезапущен";
       } catch (error) {
         $("game-log").textContent = "Не удалось перезапустить игру: " + String(error);
+      }
+    });
+
+    $("save-game").addEventListener("click", () => {
+      const g = touchGame;
+      if (!g || !g.platformer || typeof wasmPlatformerSave !== "function") return;
+      try {
+        const saved = wasmPlatformerSave(JSON.stringify(g.session));
+        localStorage.setItem("arqon.platformer.save.v1", saved);
+        g.statusMessage = "Сохранение записано в этом браузере.";
+        $("game-log").textContent = g.title + " · " + g.statusMessage;
+      } catch (error) {
+        g.statusMessage = "Не удалось сохранить игру: " + String(error);
+        $("game-log").textContent = g.statusMessage;
+      }
+    });
+
+    $("load-game").addEventListener("click", () => {
+      const g = touchGame;
+      if (!g || !g.platformer || typeof wasmPlatformerLoad !== "function") return;
+      try {
+        const saved = localStorage.getItem("arqon.platformer.save.v1");
+        if (!saved) throw new Error("Сохранение не найдено.");
+        g.session = JSON.parse(wasmPlatformerLoad(saved));
+        const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), 0, false, 0, g.width, g.height));
+        g.session = frame.session;
+        g.last = 0;
+        g.statusMessage = "Сохранение загружено.";
+        drawPlatformer(g, frame.tiles);
+        $("game-log").textContent = g.title + " · " + g.statusMessage;
+      } catch (error) {
+        g.statusMessage = "Не удалось загрузить игру: " + String(error);
+        $("game-log").textContent = g.statusMessage;
       }
     });
 
@@ -885,6 +927,8 @@
         wasmPlatformerReset = module.reset_platformer_session;
         wasmPlatformerMine = module.mine_platformer_tile;
         wasmPlatformerPlace = module.place_platformer_tile;
+        wasmPlatformerSave = module.save_platformer_session;
+        wasmPlatformerLoad = module.load_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
