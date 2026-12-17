@@ -1796,6 +1796,30 @@ impl<'a> Runtime<'a> {
         }
     }
 
+    fn clear_list(&mut self, name: &str, line: usize) -> Result<(), ArqonError> {
+        let list = self.get(name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), line))?;
+        match list {
+            Value::List(_) => self.change(name, Value::List(Vec::new()), line),
+            other => Err(error("Type Error", format!("clear expects a list, got {}", other.type_name()), line)),
+        }
+    }
+
+    fn delete_list(&mut self, name: &str, index_expression: &Expr, line: usize) -> Result<(), ArqonError> {
+        let index = expect_list_index(self.evaluate(index_expression)?, line)?;
+        let list = self.get(name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), line))?;
+        let mut items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("del expects a list, got {}", other.type_name()), line)),
+        };
+        if index >= items.len() {
+            return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), line));
+        }
+        items.remove(index);
+        self.change(name, Value::List(items), line)
+    }
+
     fn execute_list_loop(
         &mut self,
         list_name: &str,
@@ -1954,27 +1978,11 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::ClearList(name, line) => {
-                let list = self.get(name)
-                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
-                match list {
-                    Value::List(_) => self.change(name, Value::List(Vec::new()), *line)?,
-                    other => return Err(error("Type Error", format!("clear expects a list, got {}", other.type_name()), *line)),
-                }
+                self.clear_list(name, *line)?;
             }
 
             Stmt::DeleteList(name, index_expression, line) => {
-                let index = expect_list_index(self.evaluate(index_expression)?, *line)?;
-                let list = self.get(name)
-                    .ok_or_else(|| error("Name Error", format!("Unknown name '{name}'"), *line))?;
-                let mut items = match list {
-                    Value::List(items) => items,
-                    other => return Err(error("Type Error", format!("del expects a list, got {}", other.type_name()), *line)),
-                };
-                if index >= items.len() {
-                    return Err(error("Index Error", format!("Index {index} is out of range. List contains {} elements", items.len()), *line));
-                }
-                items.remove(index);
-                self.change(name, Value::List(items), *line)?;
+                self.delete_list(name, index_expression, *line)?;
             }
 
             Stmt::Add(name, index, expression, line) => {
@@ -3285,6 +3293,25 @@ lp values as item:
 say(item)
 "#;
         assert_eq!(run(program).unwrap(), "Number:1\nText:two\nBoolean:True\noutside\n");
+    }
+
+    #[test]
+    fn list_loop_rejects_invalid_sources_and_all_mutation_paths() {
+        assert!(run("let value = 3 :: lp value as item: { say(item) }").unwrap_err().contains("Type Error"));
+        assert!(run("lp missing as item: { say(item) }").unwrap_err().contains("Name Error"));
+        assert!(run("let values = [1] :: lp values as item: { ch values nm 0 = 2 }").unwrap_err().contains("Runtime Error"));
+        assert!(run("let values = [1] :: lp values as item: { ch values = [2] }").unwrap_err().contains("Runtime Error"));
+        let through_function = r#"
+let values = [1]
+fn mutate(): {
+    clear values
+}
+lp values as item: {
+    call mutate()
+}
+"#;
+        assert!(run(through_function).unwrap_err().contains("Runtime Error"));
+        assert_eq!(run("let values = [1] :: let result = [] :: lp values as item: { add result item } :: say(result)").unwrap(), "1\n");
     }
 
     #[test]
