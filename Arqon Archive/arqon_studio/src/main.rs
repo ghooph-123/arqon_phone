@@ -2,13 +2,168 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Default)]
 struct StudioState {
     pending_inputs: Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>,
+}
+
+#[derive(Clone, Default)]
+struct GraphicsState {
+    runs: Arc<Mutex<HashMap<String, GraphicsRun>>>,
+}
+
+#[derive(Clone, Serialize)]
+struct GraphicsCommand {
+    sequence: usize,
+    kind: String,
+    args: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+struct GraphicsFrame {
+    width: u32,
+    height: u32,
+    commands: Vec<GraphicsCommand>,
+}
+
+#[derive(Clone, Serialize)]
+struct GraphicsEvent {
+    run_id: String,
+    command: GraphicsCommand,
+}
+
+#[derive(Default)]
+struct GraphicsRun {
+    label: String,
+    width: u32,
+    height: u32,
+    commands: Vec<GraphicsCommand>,
+}
+
+fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
+    let line = text.trim();
+    let payload = line.strip_prefix("@ARQON_GFX|")?;
+    let kind = payload.split('|').next()?.to_string();
+    let count = match kind.as_str() {
+        "window" => 4,
+        "clear" => 2,
+        "rect" => 6,
+        "circle" => 5,
+        "text" => 6,
+        "line" => 7,
+        "present" => 1,
+        _ => return None,
+    };
+    let mut parts = payload.splitn(count, '|');
+    let parsed_kind = parts.next()?.to_string();
+    let args = parts.map(str::to_string).collect::<Vec<_>>();
+    if args.len() + 1 != count {
+        return None;
+    }
+    Some((parsed_kind, args))
+}
+
+fn ensure_graphics_window(
+    app: &AppHandle,
+    run_id: &str,
+    title: &str,
+    width: u32,
+    height: u32,
+) -> Result<String, String> {
+    let label = format!("arqon-graphics-{run_id}");
+    if app.get_webview_window(&label).is_some() {
+        return Ok(label);
+    }
+
+    let url = WebviewUrl::App(format!("graphics.html?run_id={run_id}").into());
+    let mut builder = WebviewWindowBuilder::new(app, &label, url)
+        .title(title)
+        .inner_size(width as f64, height as f64)
+        .min_inner_size(320.0, 240.0)
+        .resizable(true);
+
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+
+    builder.build().map_err(|error| format!("Could not open Graphics window: {error}"))?;
+    Ok(label)
+}
+
+fn route_graphics_output(
+    app: &AppHandle,
+    state: &GraphicsState,
+    run_id: &str,
+    text: &str,
+) -> bool {
+    let Some((kind, args)) = parse_graphics_command(text) else {
+        return false;
+    };
+
+    let (title, width, height) = if kind == "window" {
+        let title = args.first().cloned().unwrap_or_else(|| "Arqon Graphics".to_string());
+        let width = args.get(1).and_then(|value| value.parse::<u32>().ok()).unwrap_or(800).clamp(320, 3840);
+        let height = args.get(2).and_then(|value| value.parse::<u32>().ok()).unwrap_or(600).clamp(240, 2160);
+        (title, width, height)
+    } else {
+        ("Arqon Graphics".to_string(), 800, 600)
+    };
+
+    let label = match ensure_graphics_window(app, run_id, &title, width, height) {
+        Ok(label) => label,
+        Err(error) => {
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: format!("{error}\n"),
+            });
+            return true;
+        }
+    };
+
+    let event = {
+        let Ok(mut runs) = state.runs.lock() else {
+            return true;
+        };
+        let run = runs.entry(run_id.to_string()).or_insert_with(|| GraphicsRun {
+            label: label.clone(),
+            width,
+            height,
+            commands: Vec::new(),
+        });
+        run.label = label.clone();
+        if kind == "window" {
+            run.width = width;
+            run.height = height;
+        }
+        let command = GraphicsCommand {
+            sequence: run.commands.len(),
+            kind,
+            args,
+        };
+        run.commands.push(command.clone());
+        GraphicsEvent {
+            run_id: run_id.to_string(),
+            command,
+        }
+    };
+
+    let _ = app.emit_to(label.as_str(), "arqon-graphics-command", event);
+    true
+}
+
+#[tauri::command]
+fn graphics_get_frame(state: State<'_, GraphicsState>, run_id: String) -> Option<GraphicsFrame> {
+    let runs = state.runs.lock().ok()?;
+    let run = runs.get(&run_id)?;
+    Some(GraphicsFrame {
+        width: run.width,
+        height: run.height,
+        commands: run.commands.clone(),
+    })
 }
 
 #[derive(Clone, Serialize)]
@@ -160,6 +315,8 @@ async fn run_arqon(
 ) -> Result<String, String> {
     let libraries = load_libraries(&app, &source)?;
     let pending_inputs = Arc::clone(&state.pending_inputs);
+    let graphics_state = app.state::<GraphicsState>().inner().clone();
+    let output_app = app.clone();
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
     tauri::async_runtime::spawn_blocking(move || {
@@ -188,7 +345,10 @@ async fn run_arqon(
                 .map_err(|_| "Input request was interrupted".to_string())
             },
             |text| {
-                let _ = app.emit(
+                if route_graphics_output(&output_app, &graphics_state, &run_id, text) {
+                    return;
+                }
+                let _ = output_app.emit(
                     "arqon-output",
                     OutputChunk {
                         run_id: run_id.clone(),
@@ -254,8 +414,10 @@ fn save_file(content: String) -> Result<bool, String> {
 fn main() {
     tauri::Builder::default()
         .manage(StudioState::default())
+        .manage(GraphicsState::default())
         .invoke_handler(tauri::generate_handler![
             run_arqon,
+            graphics_get_frame,
             list_libraries,
             submit_input,
             open_file,
