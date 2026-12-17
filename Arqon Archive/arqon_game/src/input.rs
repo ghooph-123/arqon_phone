@@ -137,28 +137,55 @@ impl InputActionMap {
         contexts.sort_by(|a, b| b.priority.cmp(&a.priority).then_with(|| a.name.cmp(&b.name)));
 
         let mut result = ActionFrame::default();
-        for context in contexts {
-            for binding in &context.bindings {
-                match binding {
-                    InputBinding::Button { source, action } => {
-                        if input.is_down(source) { result.down.insert(action.clone()); }
-                        if input.was_pressed(source) { result.pressed.insert(action.clone()); }
-                        if input.was_released(source) { result.released.insert(action.clone()); }
-                    }
-                    InputBinding::Axis { source, action, scale, deadzone } => {
-                        let raw = input.axis(source).clamp(-1.0, 1.0);
-                        let magnitude = raw.abs();
-                        let adjusted = if magnitude <= *deadzone {
-                            0.0
-                        } else {
-                            raw.signum() * ((magnitude - *deadzone) / (1.0 - *deadzone)) * scale
-                        };
-                        let value = result.axes.entry(action.clone()).or_insert(0.0);
-                        *value = (*value + adjusted).clamp(-1.0, 1.0);
+        let mut claimed_actions = BTreeSet::new();
+        let mut index = 0;
+
+        while index < contexts.len() {
+            let priority = contexts[index].priority;
+            let mut layer = ActionFrame::default();
+            let mut layer_actions = BTreeSet::new();
+
+            while index < contexts.len() && contexts[index].priority == priority {
+                for binding in &contexts[index].bindings {
+                    match binding {
+                        InputBinding::Button { source, action } => {
+                            layer_actions.insert(action.clone());
+                            if input.is_down(source) { layer.down.insert(action.clone()); }
+                            if input.was_pressed(source) { layer.pressed.insert(action.clone()); }
+                            if input.was_released(source) { layer.released.insert(action.clone()); }
+                        }
+                        InputBinding::Axis { source, action, scale, deadzone } => {
+                            layer_actions.insert(action.clone());
+                            let raw = input.axis(source).clamp(-1.0, 1.0);
+                            let magnitude = raw.abs();
+                            let adjusted = if magnitude <= *deadzone {
+                                0.0
+                            } else {
+                                raw.signum() * ((magnitude - *deadzone) / (1.0 - *deadzone)) * scale
+                            };
+                            let value = layer.axes.entry(action.clone()).or_insert(0.0);
+                            *value = (*value + adjusted).clamp(-1.0, 1.0);
+                        }
                     }
                 }
+                index += 1;
             }
+
+            for action in &layer.down {
+                if !claimed_actions.contains(action) { result.down.insert(action.clone()); }
+            }
+            for action in &layer.pressed {
+                if !claimed_actions.contains(action) { result.pressed.insert(action.clone()); }
+            }
+            for action in &layer.released {
+                if !claimed_actions.contains(action) { result.released.insert(action.clone()); }
+            }
+            for (action, value) in layer.axes {
+                if !claimed_actions.contains(&action) { result.axes.insert(action, value); }
+            }
+            claimed_actions.extend(layer_actions);
         }
+
         Ok(result)
     }
 
@@ -231,6 +258,22 @@ mod tests {
         let actions = map.evaluate(&input).unwrap();
         assert_eq!(actions.axis("move"), 1.0);
         assert!(actions.is_down("weapon.fire"));
+    }
+
+    #[test]
+    fn higher_priority_context_overrides_lower_priority_mapping_for_same_action() {
+        let mut gameplay = InputContext::new("gameplay", 0).unwrap();
+        gameplay.bind_button("host.space", "confirm").unwrap();
+        let mut dialog = InputContext::new("dialog", 100).unwrap();
+        dialog.bind_button("host.enter", "confirm").unwrap();
+        let mut map = InputActionMap::new();
+        map.register_context(gameplay).unwrap();
+        map.register_context(dialog).unwrap();
+        map.set_enabled("gameplay", true).unwrap();
+        map.set_enabled("dialog", true).unwrap();
+
+        let input = InputFrame { buttons_down: vec!["host.space".into()], ..InputFrame::default() };
+        assert!(!map.evaluate(&input).unwrap().is_down("confirm"));
     }
 
     #[test]
