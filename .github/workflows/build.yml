@@ -384,7 +384,7 @@ jobs:
             "push_state", "pop_state", "image", "sprite", "gradient_rect", "quadratic", "bezier",
             "animated_sprite", "present"
           ];
-          const graphicsLines = fullGraphicsOutput.split("\\n");
+                    const graphicsLines = fullGraphicsOutput.split("\n");
           for (const kind of expectedGraphicsKinds) {
             if (!graphicsLines.some(line => line === "@ARQON_GFX|" + kind || line.startsWith("@ARQON_GFX|" + kind + "|"))) {
               throw new Error("Graphics API did not emit command kind: " + kind);
