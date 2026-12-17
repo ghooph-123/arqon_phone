@@ -203,6 +203,17 @@ pub fn set_platformer_paused(session_json: &str, paused: bool) -> Result<String,
         .map_err(|error| JsValue::from_str(&format!("Could not encode platformer session: {error}")))
 }
 
+/// Resets a serialized platformer session to its seeded starting state.
+#[wasm_bindgen]
+pub fn reset_platformer_session(session_json: &str) -> Result<String, JsValue> {
+    let mut session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
+    session.validate().map_err(|error| JsValue::from_str(&error))?;
+    session.reset().map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&session)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode reset platformer session: {error}")))
+}
+
 /// Returns the metadata catalogue embedded into this browser build.
 #[wasm_bindgen]
 pub fn list_arqon_libraries() -> Result<String, JsValue> {
