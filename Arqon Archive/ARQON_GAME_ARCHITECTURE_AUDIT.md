@@ -143,3 +143,9 @@ The new `session` module composes the previously separate foundations into one p
 - Supports pause, resume, stop and reset. Reset clears timing, queued events and scheduler tick while preserving scene data, registered systems and input configuration.
 
 This is the first integrated generic simulation loop. It is still a Rust API: the Arqon script/Core bridge, Studio controls, and Desktop/WASM host integration remain to be implemented. System-owned internal state is intentionally not reset automatically; games must define that behavior in their own systems.
+
+## Typed component access and generic snapshots added
+
+The generic entity model now provides typed serde-based component helpers (`set_component`, `component`, `has_component`, `remove_component`) over its namespaced component storage, plus world queries by component key and exact tag. This gives Rust game systems typed access without forcing a fixed component schema into Game. It remains serialized dynamic storage rather than a high-performance archetype ECS; archetype storage and query acceleration remain future optimization work.
+
+A versioned generic `GameSnapshot` now serializes and validates the complete scene manager, all contained generic worlds/entities, active-scene selection, elapsed simulation time and frame number. `GameSession` can create and restore snapshots. Restore returns the session to Ready, clears queued events and restores the scheduler clock while preserving registered systems and input mappings. System-private state and host/device configuration are intentionally not included and must be handled by game/host extensions.
