@@ -551,7 +551,7 @@ mod graphics_protocol_tests {
 
         let (kind, args) = parse_graphics_command("@ARQON_GFX|bezier|10|20|30|40|50|60|70|80|4|#123456").unwrap();
         assert_eq!(kind, "bezier");
-        assert_eq!(args, ["10", "20", "30", "40", "50", "60", "70", "80", "4", "#123456"]);
+        assert_eq!(args, vec!["10", "20", "30", "40", "50", "60", "70", "80", "4", "#123456"].into_iter().map(str::to_string).collect::<Vec<_>>());
     }
 
     #[test]
