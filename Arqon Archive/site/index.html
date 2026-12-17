@@ -515,9 +515,9 @@
             definitions.some(definition => definition.id === entry.item &&
               definition.actions?.some(action => action.action === "place_tile")));
           if (!stack) throw new Error("В инвентаре нет блока для установки.");
-          result = JSON.parse(wasmPlatformerPlace(JSON.stringify(g.session), tileX, tileY, stack.item));
+          result = JSON.parse(wasmPlatformerPlace(JSON.stringify(g.session), BigInt(tileX), BigInt(tileY), stack.item));
         } else {
-          result = JSON.parse(wasmPlatformerMine(JSON.stringify(g.session), tileX, tileY));
+          result = JSON.parse(wasmPlatformerMine(JSON.stringify(g.session), BigInt(tileX), BigInt(tileY)));
         }
         g.session = result.session;
         drawPlatformer(g, result.tiles);
