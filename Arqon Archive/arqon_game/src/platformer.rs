@@ -1,6 +1,7 @@
 use crate::camera::Camera2D;
 use crate::world::{ChunkCoord, ChunkedTileWorld, PhysicsConfig, PlatformerBody, PlatformerInput, TerrainProfile, CHUNK_SIZE};
 use crate::inventory::Inventory;
+use crate::objects::{GameObjectRegistry, GameObjectStore};
 use crate::{ItemAction, ItemDefinition, ItemId, ItemRegistry, TileCollision, TileDefinition, TileId, TileRegistry};
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +19,10 @@ pub struct PlatformerSession {
     pub item_registry: ItemRegistry,
     #[serde(default)]
     pub inventory: Inventory,
+    #[serde(default)]
+    pub object_registry: GameObjectRegistry,
+    #[serde(default)]
+    pub objects: GameObjectStore,
     pub terrain: TerrainProfile,
     pub world: ChunkedTileWorld,
     pub player: PlatformerBody,
@@ -75,7 +80,7 @@ impl PlatformerSession {
         let mut camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
         camera.x = player.x - viewport_width * 0.5;
         camera.y = player.y - viewport_height * 0.5;
-        let mut session = Self { registry, item_registry, inventory: Inventory::default(), terrain, world, player, camera, physics: PhysicsConfig::default(), paused: false };
+        let mut session = Self { registry, item_registry, inventory: Inventory::default(), object_registry: GameObjectRegistry::default(), objects: GameObjectStore::default(), terrain, world, player, camera, physics: PhysicsConfig::default(), paused: false };
         session.prepare_visible_world()?;
         Ok(session)
     }
@@ -90,6 +95,7 @@ impl PlatformerSession {
         }
         self.prepare_player_chunks()?;
         self.player.step(&self.world, &self.registry, input, self.physics, delta_seconds)?;
+        self.objects.step(delta_seconds)?;
         self.camera.follow(self.player.x, self.player.y, delta_seconds)?;
         self.prepare_visible_world()?;
         self.visible_tiles()
@@ -238,6 +244,8 @@ impl PlatformerSession {
         self.registry.validate()?;
         self.item_registry.validate()?;
         self.inventory.validate(&self.item_registry)?;
+        self.object_registry.validate()?;
+        self.objects.validate(&self.object_registry)?;
         for tile in self.registry.iter() {
             if tile.drop_item.is_some_and(|item| self.item_registry.get(item).is_none()) {
                 return Err(format!("Tile '{}' references an unregistered drop item", tile.name));
