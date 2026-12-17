@@ -154,12 +154,16 @@ enum TokenKind {
 struct Token {
     kind: TokenKind,
     line: usize,
+    column: usize,
+    tab_prefix: bool,
 }
 
 fn push_token(
     tokens: &mut Vec<Token>,
     kind: TokenKind,
     line: usize,
+    column: usize,
+    tab_prefix: bool,
 ) -> Result<(), ArqonError> {
     if tokens.len() >= MAX_TOKEN_COUNT {
         return Err(error(
@@ -168,7 +172,7 @@ fn push_token(
             line,
         ));
     }
-    tokens.push(Token { kind, line });
+    tokens.push(Token { kind, line, column, tab_prefix });
     Ok(())
 }
 
@@ -177,6 +181,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
     let mut tokens = Vec::new();
     let mut pos = 0;
     let mut line = 1;
+    let mut line_start = 0usize;
 
     while pos < chars.len() {
         let c = chars[pos];
@@ -187,9 +192,13 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
         }
 
         if c == '\n' {
-            push_token(&mut tokens, TokenKind::Newline, line)?;
+            let prefix = &chars[line_start..pos];
+            let column = prefix.iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum();
+            let tab_prefix = prefix.contains(&'\t');
+            push_token(&mut tokens, TokenKind::Newline, line, column, tab_prefix)?;
             line += 1;
             pos += 1;
+            line_start = pos;
             continue;
         }
 
@@ -216,7 +225,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             if has_letters {
                 let name: String = chars[start..pos].iter().collect();
                 validate_name(&name, line)?;
-                push_token(&mut tokens, TokenKind::Identifier(name), line)?;
+                push_token(&mut tokens, TokenKind::Identifier(name), line,
+                    chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+                    chars[line_start..start].contains(&'\t'))?;
                 continue;
             }
 
@@ -240,7 +251,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Invalid number", line));
             }
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line)?;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line,
+                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+                chars[line_start..start].contains(&'\t'))?;
             continue;
         }
 
@@ -264,6 +277,7 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
         }
 
         if c == '"' {
+            let start = pos;
             pos += 1;
             let mut value = String::new();
             let mut closed = false;
@@ -313,7 +327,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Unclosed string", line));
             }
 
-            push_token(&mut tokens, TokenKind::String(value), line)?;
+            push_token(&mut tokens, TokenKind::String(value), line,
+                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+                chars[line_start..start].contains(&'\t'))?;
             continue;
         }
 
@@ -328,7 +344,9 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             let name: String = chars[start..pos].iter().collect();
             validate_name(&name, line)?;
 
-            push_token(&mut tokens, TokenKind::Identifier(name), line)?;
+            push_token(&mut tokens, TokenKind::Identifier(name), line,
+                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+                chars[line_start..start].contains(&'\t'))?;
             continue;
         }
 
@@ -372,11 +390,16 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             }
         };
 
-        push_token(&mut tokens, kind, line)?;
+        push_token(&mut tokens, kind, line,
+            chars[line_start..pos].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+            chars[line_start..pos].contains(&'\t'))?;
         pos += advance;
     }
 
-    push_token(&mut tokens, TokenKind::End, line)?;
+    let prefix = &chars[line_start..pos];
+    push_token(&mut tokens, TokenKind::End, line,
+        prefix.iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
+        prefix.contains(&'\t'))?;
 
     Ok(tokens)
 }
@@ -480,6 +503,25 @@ impl Parser {
         while self.check(&TokenKind::Newline) {
             self.advance();
         }
+    }
+
+    fn open_block(&mut self, keyword_line: usize, keyword_column: usize) -> Result<Token, ArqonError> {
+        self.skip_newlines();
+        let opening = self.expect(&TokenKind::LeftBrace, "Expected '{' before block body")?;
+        if opening.line > keyword_line {
+            if opening.line != keyword_line + 1 || opening.column != keyword_column || opening.tab_prefix {
+                return Err(error("Syntax Error", "A multiline '{' must be on the next line, aligned with the block keyword, without a tab", opening.line));
+            }
+        }
+        Ok(opening)
+    }
+
+    fn close_block(&mut self, opening: &Token) -> Result<Token, ArqonError> {
+        let closing = self.expect(&TokenKind::RightBrace, "Expected '}' after block body")?;
+        if opening.line < closing.line && opening.column != closing.column {
+            return Err(error("Syntax Error", "A multiline '}' must align with its opening '{'", closing.line));
+        }
+        Ok(closing)
     }
 
     fn identifier(&mut self) -> Result<(String, usize), ArqonError> {
@@ -614,11 +656,10 @@ impl Parser {
 
                 self.expect(&TokenKind::RightParen, "Expected ')' after parameters")?;
                 self.expect(&TokenKind::Colon, "Expected ':' after function declaration")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before function body")?;
+                let opening = self.open_block(line, token.column)?;
 
                 let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after function body")?;
+                self.close_block(&opening)?;
 
                 Ok(Stmt::Function(function, params, body, line))
             }
@@ -633,15 +674,14 @@ impl Parser {
                 Ok(Stmt::Call(function, args, line))
             }
 
-            TokenKind::Identifier(name) if name == "if" => self.parse_if(line),
+            TokenKind::Identifier(name) if name == "if" => self.parse_if(line, token.column),
 
             TokenKind::Identifier(name) if name == "while" => {
                 let condition = self.expression()?;
                 self.expect(&TokenKind::Colon, "Expected ':' after while condition")?;
-                self.skip_newlines();
-                self.expect(&TokenKind::LeftBrace, "Expected '{' before while body")?;
+                let opening = self.open_block(line, token.column)?;
                 let body = self.parse_statements(false)?;
-                self.expect(&TokenKind::RightBrace, "Expected '}' after while body")?;
+                self.close_block(&opening)?;
                 Ok(Stmt::While(condition, body, line))
             }
 
@@ -653,27 +693,24 @@ impl Parser {
                         self.advance();
                         let (item_name, _) = self.identifier()?;
                         self.expect(&TokenKind::Colon, "Expected ':' after lp list iterator")?;
-                        self.skip_newlines();
-                        self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                        let opening = self.open_block(line, token.column)?;
                         let body = self.parse_statements(false)?;
-                        self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                        self.close_block(&opening)?;
                         Stmt::ListLoop(list_name, item_name, body, line)
                     } else {
                         let count = self.expression()?;
                         self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
-                        self.skip_newlines();
-                        self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                        let opening = self.open_block(line, token.column)?;
                         let body = self.parse_statements(false)?;
-                        self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                        self.close_block(&opening)?;
                         Stmt::Loop(count, body, line)
                     }
                 } else {
                     let count = self.expression()?;
                     self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
-                    self.skip_newlines();
-                    self.expect(&TokenKind::LeftBrace, "Expected '{' before lp body")?;
+                    let opening = self.open_block(line, token.column)?;
                     let body = self.parse_statements(false)?;
-                    self.expect(&TokenKind::RightBrace, "Expected '}' after lp body")?;
+                    self.close_block(&opening)?;
                     Stmt::Loop(count, body, line)
                 };
                 Ok(loop_stmt)
@@ -716,11 +753,10 @@ impl Parser {
         }
     }
 
-    fn parse_if(&mut self, line: usize) -> Result<Stmt, ArqonError> {
+    fn parse_if(&mut self, line: usize, keyword_column: usize) -> Result<Stmt, ArqonError> {
         let condition = self.expression()?;
         self.expect(&TokenKind::Colon, "Expected ':' after if condition")?;
-        self.skip_newlines();
-        self.expect(&TokenKind::LeftBrace, "Expected '{' after if condition")?;
+        let opening = self.open_block(line, keyword_column)?;
 
         let mut branches = Vec::new();
         let body = self.parse_statements(true)?;
@@ -754,7 +790,7 @@ impl Parser {
             }
         }
 
-        self.expect(&TokenKind::RightBrace, "Expected '}' after if chain")?;
+        self.close_block(&opening)?;
         Ok(Stmt::If(branches, line))
     }
 
@@ -3262,6 +3298,14 @@ say(type(values nm 3), ":", values nm 3)
     #[test]
     fn list_loop_preserves_the_existing_counting_loop() {
         assert_eq!(run("lp 3: { say(\"old\") }").unwrap(), "old\nold\nold\n");
+    }
+
+    #[test]
+    fn aligned_multiline_braces_are_valid_and_misalignment_is_rejected() {
+        assert_eq!(run("if True:\n{\n    say(\"ok\")\n}").unwrap(), "ok\n");
+        assert!(run("if True:\n    {\n        say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
+        assert!(run("if True:\n{\n    say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
+        assert!(run("if True:\n\t{\n    say(\"bad\")\n}").unwrap_err().contains("Syntax Error"));
     }
 
     #[test]
