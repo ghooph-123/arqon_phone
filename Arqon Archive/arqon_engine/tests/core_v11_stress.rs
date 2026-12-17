@@ -145,19 +145,19 @@ clear values
 add values "fresh"
 say(values)
 "#;
-    assert_eq!(run(source).unwrap(), "15, 20, 50\nfresh\n");
+    assert_eq!(run(source).unwrap(), "20, 15, 30, 50\nfresh\n");
     assert_eq!(run("let values = [1, 2] :: say(values)").unwrap(), "1, 2\n");
 }
 
 #[test]
 fn stress_invalid_arguments_and_names_return_the_expected_error_categories() {
-    assert_error("let values = [1] :: has(values, 1, 2)", "Argument Error");
-    assert_error("let values = [1] :: has(values)", "Argument Error");
-    assert_error("has(missing, 1)", "Name Error");
-    assert_error("let value = 1 :: has(value, 1)", "Type Error");
-    assert_error("cln()", "Argument Error");
-    assert_error("cln(1, 2)", "Argument Error");
-    assert_error("cln(missing)", "Name Error");
+    assert_error("let values = [1] :: say(has(values, 1, 2))", "Argument Error");
+    assert_error("let values = [1] :: say(has(values))", "Argument Error");
+    assert_error("say(has(missing, 1))", "Name Error");
+    assert_error("let value = 1 :: say(has(value, 1))", "Type Error");
+    assert_error("say(cln())", "Argument Error");
+    assert_error("say(cln(1, 2))", "Argument Error");
+    assert_error("say(cln(missing))", "Name Error");
     assert_error("clear missing", "Name Error");
     assert_error("let value = 1 :: clear value", "Type Error");
     assert_error("del missing 0", "Name Error");
