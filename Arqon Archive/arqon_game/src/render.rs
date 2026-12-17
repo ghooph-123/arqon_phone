@@ -1,0 +1,268 @@
+use crate::runtime::{EntityId, Transform3D};
+use crate::scenes::{Scene, SceneId};
+use serde::{Deserialize, Serialize};
+
+/// Stable component key for 2D render descriptions stored on generic entities.
+pub const RENDERABLE_2D_COMPONENT: &str = "arqon.render2d";
+
+/// A renderer-neutral 2D primitive. Graphics hosts translate these values into
+/// their native drawing API; Game does not own a window or a rendering backend.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RenderPrimitive2D {
+    Rect { width: f64, height: f64, color: String },
+    Circle { radius: f64, color: String },
+    Line { to: [f64; 2], width: f64, color: String },
+    Text { value: String, size: f64, color: String },
+}
+
+/// Opt-in visual component for an entity. Entities without this component are
+/// intentionally absent from render extraction.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Renderable2D {
+    #[serde(default)]
+    pub visible: bool,
+    #[serde(default)]
+    pub layer: i32,
+    pub primitive: RenderPrimitive2D,
+}
+
+impl Renderable2D {
+    pub fn new(primitive: RenderPrimitive2D) -> Self {
+        Self { visible: true, layer: 0, primitive }
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.visible {
+            return Ok(());
+        }
+        match &self.primitive {
+            RenderPrimitive2D::Rect { width, height, color } => {
+                positive(*width, "rectangle width")?;
+                positive(*height, "rectangle height")?;
+                validate_color(color)?;
+            }
+            RenderPrimitive2D::Circle { radius, color } => {
+                positive(*radius, "circle radius")?;
+                validate_color(color)?;
+            }
+            RenderPrimitive2D::Line { to, width, color } => {
+                if !to.iter().all(|value| value.is_finite()) {
+                    return Err("Line endpoint must contain finite coordinates".into());
+                }
+                positive(*width, "line width")?;
+                validate_color(color)?;
+            }
+            RenderPrimitive2D::Text { value, size, color } => {
+                if value.len() > 16_384 {
+                    return Err("Rendered text exceeds 16 KiB".into());
+                }
+                positive(*size, "text size")?;
+                if *size > 512.0 {
+                    return Err("Text size cannot exceed 512 logical pixels".into());
+                }
+                validate_color(color)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn positive(value: f64, label: &str) -> Result<(), String> {
+    if !value.is_finite() || value <= 0.0 || value > 65_536.0 {
+        return Err(format!("{label} must be finite and between 0 and 65,536"));
+    }
+    Ok(())
+}
+
+fn validate_color(color: &str) -> Result<(), String> {
+    if color.trim().is_empty() || color.len() > 128 || color.contains(['\\n', '\\r']) {
+        return Err("Render color must contain 1 to 128 characters on one line".into());
+    }
+    Ok(())
+}
+
+/// A 2D projection of an entity's generic 3D transform. The quaternion is
+/// projected onto the XY plane; Z is retained as depth for host-side ordering.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct RenderTransform2D {
+    pub position: [f64; 2],
+    pub depth: f64,
+    pub rotation_radians: f64,
+    pub scale: [f64; 2],
+}
+
+impl RenderTransform2D {
+    pub fn from_transform(transform: Transform3D) -> Result<Self, String> {
+        transform.validate()?;
+        let [x, y, z, w] = transform.rotation;
+        let rotation_radians = (2.0 * (w * z + x * y))
+            .atan2(1.0 - 2.0 * (y * y + z * z));
+        Ok(Self {
+            position: [transform.position[0], transform.position[1]],
+            depth: transform.position[2],
+            rotation_radians,
+            scale: [transform.scale[0], transform.scale[1]],
+        })
+    }
+}
+
+/// One deterministic render item extracted from the active scene.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RenderItem2D {
+    pub entity_id: EntityId,
+    pub entity_name: String,
+    pub layer: i32,
+    pub transform: RenderTransform2D,
+    pub primitive: RenderPrimitive2D,
+}
+
+/// Renderer-neutral description of one active scene's visible 2D content.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RenderFrame2D {
+    pub scene_id: SceneId,
+    pub scene_name: String,
+    pub items: Vec<RenderItem2D>,
+}
+
+impl RenderFrame2D {
+    pub const MAX_ITEMS: usize = 1_000_000;
+
+    pub fn from_scene(scene: &Scene) -> Result<Self, String> {
+        let mut items = Vec::new();
+        for entity in scene.world.entities() {
+            if !entity.active {
+                continue;
+            }
+            let Some(component) = entity.components.get(RENDERABLE_2D_COMPONENT) else {
+                continue;
+            };
+            let renderable: Renderable2D = serde_json::from_value(component.clone())
+                .map_err(|error| format!("Invalid 2D render component on entity {}: {error}", entity.id.0))?;
+            if !renderable.visible {
+                continue;
+            }
+            renderable.validate().map_err(|error| {
+                format!("Invalid 2D render component on entity {}: {error}", entity.id.0)
+            })?;
+            if items.len() >= Self::MAX_ITEMS {
+                return Err("Render frame exceeds the 1,000,000 item safety limit".into());
+            }
+            items.push(RenderItem2D {
+                entity_id: entity.id,
+                entity_name: entity.name.clone(),
+                layer: renderable.layer,
+                transform: RenderTransform2D::from_transform(entity.transform)?,
+                primitive: renderable.primitive,
+            });
+        }
+        // Entity IDs are stable and unique within a world, providing a
+        // deterministic tie-breaker for entities sharing the same layer.
+        items.sort_by_key(|item| (item.layer, item.entity_id));
+        Ok(Self {
+            scene_id: scene.id,
+            scene_name: scene.name().to_string(),
+            items,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::runtime::{Entity, EntityId, RuntimeWorld};
+
+    fn scene() -> Scene {
+        Scene { id: SceneId(7), world: RuntimeWorld::new("render-test").unwrap() }
+    }
+
+    fn add_renderable(scene: &mut Scene, name: &str, layer: i32, primitive: RenderPrimitive2D) -> EntityId {
+        let mut entity = Entity::new(EntityId(0), name);
+        entity.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D {
+            visible: true, layer, primitive,
+        }).unwrap();
+        scene.world.spawn(entity).unwrap()
+    }
+
+    #[test]
+    fn extracts_only_active_visible_entities_with_render_components() {
+        let mut scene = scene();
+        let visible = add_renderable(&mut scene, "visible", 0, RenderPrimitive2D::Circle {
+            radius: 8.0, color: "#ffffff".into(),
+        });
+        let mut hidden = Entity::new(EntityId(0), "inactive");
+        hidden.active = false;
+        hidden.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D::new(
+            RenderPrimitive2D::Circle { radius: 4.0, color: "#ffffff".into() }
+        )).unwrap();
+        scene.world.spawn(hidden).unwrap();
+        let mut invisible = Entity::new(EntityId(0), "invisible");
+        invisible.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D {
+            visible: false, layer: 0,
+            primitive: RenderPrimitive2D::Circle { radius: 4.0, color: "#ffffff".into() },
+        }).unwrap();
+        scene.world.spawn(invisible).unwrap();
+        scene.world.spawn(Entity::new(EntityId(0), "logic-only")).unwrap();
+
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 1);
+        assert_eq!(frame.items[0].entity_id, visible);
+    }
+
+    #[test]
+    fn sorts_by_layer_then_stable_entity_id() {
+        let mut scene = scene();
+        let first = add_renderable(&mut scene, "first", 2, RenderPrimitive2D::Rect {
+            width: 10.0, height: 10.0, color: "#fff".into(),
+        });
+        let second = add_renderable(&mut scene, "second", -1, RenderPrimitive2D::Rect {
+            width: 10.0, height: 10.0, color: "#fff".into(),
+        });
+        let third = add_renderable(&mut scene, "third", 2, RenderPrimitive2D::Rect {
+            width: 10.0, height: 10.0, color: "#fff".into(),
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.iter().map(|item| item.entity_id).collect::<Vec<_>>(),
+            vec![second, first, third]);
+    }
+
+    #[test]
+    fn projects_xy_transform_and_quaternion_rotation() {
+        let transform = Transform3D {
+            position: [12.0, -4.0, 9.0],
+            rotation: [0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2, std::f64::consts::FRAC_1_SQRT_2],
+            scale: [2.0, 3.0, 1.0],
+        };
+        let projected = RenderTransform2D::from_transform(transform).unwrap();
+        assert_eq!(projected.position, [12.0, -4.0]);
+        assert_eq!(projected.depth, 9.0);
+        assert!((projected.rotation_radians - std::f64::consts::FRAC_PI_2).abs() < 1e-10);
+        assert_eq!(projected.scale, [2.0, 3.0]);
+    }
+
+    #[test]
+    fn malformed_render_components_are_rejected() {
+        let mut scene = scene();
+        let mut entity = Entity::new(EntityId(0), "bad");
+        entity.components.insert(RENDERABLE_2D_COMPONENT.into(), serde_json::json!({
+            "visible": true, "layer": 0,
+            "primitive": { "kind": "circle", "radius": -1.0, "color": "#fff" }
+        }));
+        scene.world.spawn(entity).unwrap();
+        assert!(RenderFrame2D::from_scene(&scene).is_err());
+    }
+
+    #[test]
+    fn render_frame_is_scoped_to_the_scene_passed_by_the_host() {
+        let mut first = scene();
+        add_renderable(&mut first, "first-scene", 0, RenderPrimitive2D::Text {
+            value: "Hello".into(), size: 20.0, color: "#fff".into(),
+        });
+        let mut second = Scene { id: SceneId(8), world: RuntimeWorld::new("other").unwrap() };
+        add_renderable(&mut second, "second-scene", 0, RenderPrimitive2D::Text {
+            value: "World".into(), size: 20.0, color: "#fff".into(),
+        });
+        assert_eq!(RenderFrame2D::from_scene(&first).unwrap().scene_name, "render-test");
+        assert_eq!(RenderFrame2D::from_scene(&second).unwrap().scene_name, "other");
+    }
+}
