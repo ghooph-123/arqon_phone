@@ -236,6 +236,20 @@ impl PlatformerSession {
         self.registry.validate()?;
         self.item_registry.validate()?;
         self.inventory.validate(&self.item_registry)?;
+        for tile in self.registry.iter() {
+            if tile.drop_item.is_some_and(|item| self.item_registry.get(item).is_none()) {
+                return Err(format!("Tile '{}' references an unregistered drop item", tile.name));
+            }
+        }
+        for item in self.item_registry.iter() {
+            for action in &item.actions {
+                if let ItemAction::PlaceTile { tile, .. } = action {
+                    if !self.registry.contains(*tile) {
+                        return Err(format!("Item '{}' references an unregistered placement tile", item.name));
+                    }
+                }
+            }
+        }
         self.terrain.validate(&self.registry)?;
         self.world.validate(&self.registry)?;
         self.camera.validate()?;
