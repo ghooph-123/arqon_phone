@@ -53,7 +53,6 @@ impl Inventory {
                     let moved = remaining.min(stack_limit - stack.count);
                     stack.count += moved;
                     remaining -= moved;
-                    if remaining == 0 { self.slots = next; return Ok(()); }
                 }
             }
         }
@@ -63,11 +62,15 @@ impl Inventory {
                 let moved = remaining.min(stack_limit);
                 *slot = Some(ItemStack { item, count: moved });
                 remaining -= moved;
-                if remaining == 0 { self.slots = next; return Ok(()); }
             }
         }
 
-        Err("Not enough free inventory space".into())
+        if remaining == 0 {
+            self.slots = next;
+            Ok(())
+        } else {
+            Err("Not enough free inventory space".into())
+        }
     }
 
     /// Removes the entire amount or leaves the inventory unchanged.
