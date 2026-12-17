@@ -64,7 +64,7 @@ The platformer session owns an item registry and a 24-slot inventory. Inventory 
 
 Terrain tiles may declare a drop item. Mining checks reach, tile registration, and mineability; the drop must fit in inventory before the world tile is removed. Placement is driven by an item's `PlaceTile` action, checks reach and occupancy, prevents placement inside the player, and consumes the item only after the world accepts the tile.
 
-The initial platformer registers grass, dirt, and stone as stackable block items. Their inventory entries can be mined and placed again. This is the first connected gameplay loop; crafting, tools, mining hardness/progress, selected hotbar slots, and host input/UI controls remain separate work.
+The initial platformer registers grass, dirt, and stone as stackable block items. Their inventory entries can be mined and placed again. This is the first connected gameplay loop; crafting, tools, mining hardness/progress, and selected hotbar slots remain separate work. The browser host currently maps primary click/tap to mining, secondary click to placement, and a mobile mode toggle to placement.
 
 ## Library boundary
 
