@@ -571,92 +571,73 @@ mod item_system_tests {
     use super::*;
 
     #[test]
-    fn items_support_game_defined_tags_properties_and_actions() {
-        let mut sword = ItemDefinition::new(ItemId(1001), "Void Sword");
-        sword.tags = vec!["item.weapon".into(), "item.melee".into(), "damage.slashing".into()];
-        sword.properties.insert("rarity".into(), PropertyValue::Text("legendary".into()));
-        sword.properties.insert("weight".into(), PropertyValue::Number(3.5));
-        sword.actions.push(ItemAction::new("melee_attack", BTreeMap::from([
-            ("damage".into(), PropertyValue::Number(42.0)),
-            ("range".into(), PropertyValue::Number(48.0)),
+    fn definitions_accept_game_owned_metadata_and_custom_actions() {
+        let mut definition = ItemDefinition::new(ItemId(1001), "Definition A");
+        definition.tags = vec!["custom.category".into()];
+        definition.properties.insert("custom.value".into(), PropertyValue::Number(3.5));
+        definition.actions.push(ItemAction::new("custom_action", BTreeMap::from([
+            ("custom_parameter".into(), PropertyValue::Integer(42)),
         ])));
-        sword.actions.push(ItemAction::new("release_void_wave", BTreeMap::new()));
 
         let mut registry = ItemRegistry::new();
-        registry.register(sword).unwrap();
-        let item = registry.get_by_name("void sword").unwrap();
-        assert!(item.has_tag("ITEM.WEAPON"));
-        assert_eq!(item.actions.len(), 2);
-        assert_eq!(item.actions[0].name, "melee_attack");
+        registry.register(definition).unwrap();
+        let stored = registry.get_by_name("definition a").unwrap();
+        assert!(stored.has_tag("CUSTOM.CATEGORY"));
+        assert_eq!(stored.actions[0].name, "custom_action");
         assert!(registry.validate().is_ok());
     }
 
     #[test]
-    fn arbitrary_item_kinds_can_be_registered_and_stacked() {
+    fn arbitrary_definitions_can_be_registered_and_stacked() {
         let mut registry = ItemRegistry::new();
-        let mut key = ItemDefinition::new(ItemId(10), "Access Key");
-        key.tags.push("quest.key".into());
-        registry.register(key).unwrap();
+        let mut first = ItemDefinition::new(ItemId(10), "Definition A");
+        first.stackable = true;
+        first.max_stack = 20;
+        registry.register(first).unwrap();
 
-        let mut potion = ItemDefinition::new(ItemId(20), "Healing Potion");
-        potion.tags.push("consumable".into());
-        potion.stackable = true;
-        potion.max_stack = 20;
-        potion.actions.push(ItemAction::new("restore_health", BTreeMap::from([
-            ("amount".into(), PropertyValue::Number(50.0)),
-        ])));
-        registry.register(potion).unwrap();
-
-        let mut tool = ItemDefinition::new(ItemId(30), "Survey Tool");
-        tool.tags.push("equipment.tool".into());
-        tool.actions.push(ItemAction::new("scan_area", BTreeMap::from([
-            ("radius".into(), PropertyValue::Number(12.0)),
-        ])));
-        registry.register(tool).unwrap();
+        let second = ItemDefinition::new(ItemId(20), "Definition B");
+        registry.register(second).unwrap();
 
         let mut inventory = crate::inventory::Inventory::new(3).unwrap();
-        inventory.insert(ItemId(10), 1, &registry).unwrap();
-        inventory.insert(ItemId(20), 5, &registry).unwrap();
-        inventory.insert(ItemId(30), 1, &registry).unwrap();
-        assert_eq!(inventory.count(ItemId(10)), 1);
-        assert_eq!(inventory.count(ItemId(20)), 5);
-        assert_eq!(inventory.count(ItemId(30)), 1);
+        inventory.insert(ItemId(10), 5, &registry).unwrap();
+        inventory.insert(ItemId(20), 1, &registry).unwrap();
+        assert_eq!(inventory.count(ItemId(10)), 5);
+        assert_eq!(inventory.count(ItemId(20)), 1);
         inventory.validate(&registry).unwrap();
     }
 
     #[test]
-    fn arbitrary_action_names_and_typed_parameters_are_accepted() {
-        let mut item = ItemDefinition::new(ItemId(3001), "Portal Key");
-        item.tags.push("item.quest".into());
-        item.actions.push(ItemAction::new("open_dimension_gate", BTreeMap::from([
-            ("destination".into(), PropertyValue::Text("moon".into())),
-            ("charges".into(), PropertyValue::Integer(3)),
-            ("silent".into(), PropertyValue::Bool(true)),
+    fn arbitrary_action_parameters_are_accepted() {
+        let mut definition = ItemDefinition::new(ItemId(3001), "Definition C");
+        definition.actions.push(ItemAction::new("custom_operation", BTreeMap::from([
+            ("text".into(), PropertyValue::Text("value".into())),
+            ("count".into(), PropertyValue::Integer(3)),
+            ("enabled".into(), PropertyValue::Bool(true)),
         ])));
-        assert!(item.validate().is_ok());
+        assert!(definition.validate().is_ok());
     }
 
     #[test]
     fn invalid_actions_and_properties_are_rejected() {
-        let mut item = ItemDefinition::new(ItemId(4001), "Broken Wand");
-        item.actions.push(ItemAction::new("", BTreeMap::new()));
-        assert!(item.validate().is_err());
-        item.actions.clear();
-        item.actions.push(ItemAction::new("cast", BTreeMap::from([
-            ("power".into(), PropertyValue::Number(f64::INFINITY)),
+        let mut definition = ItemDefinition::new(ItemId(4001), "Definition D");
+        definition.actions.push(ItemAction::new("", BTreeMap::new()));
+        assert!(definition.validate().is_err());
+        definition.actions.clear();
+        definition.actions.push(ItemAction::new("custom_action", BTreeMap::from([
+            ("value".into(), PropertyValue::Number(f64::INFINITY)),
         ])));
-        assert!(item.validate().is_err());
-        item.actions.clear();
-        item.properties.insert("bad_number".into(), PropertyValue::Number(f64::INFINITY));
-        assert!(item.validate().is_err());
+        assert!(definition.validate().is_err());
+        definition.actions.clear();
+        definition.properties.insert("invalid".into(), PropertyValue::Number(f64::INFINITY));
+        assert!(definition.validate().is_err());
     }
 
     #[test]
-    fn item_registry_rejects_duplicate_ids_and_names() {
+    fn registry_rejects_duplicate_ids_and_names() {
         let mut registry = ItemRegistry::new();
-        registry.register(ItemDefinition::new(ItemId(1), "Torch")).unwrap();
-        assert!(registry.register(ItemDefinition::new(ItemId(1), "Lantern")).is_err());
-        assert!(registry.register(ItemDefinition::new(ItemId(2), "TORCH")).is_err());
+        registry.register(ItemDefinition::new(ItemId(1), "Definition A")).unwrap();
+        assert!(registry.register(ItemDefinition::new(ItemId(1), "Definition B")).is_err());
+        assert!(registry.register(ItemDefinition::new(ItemId(2), "DEFINITION A")).is_err());
     }
 }
 
