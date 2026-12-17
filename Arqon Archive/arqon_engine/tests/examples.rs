@@ -443,3 +443,30 @@ call g_present()
         assert!(output.contains(expected), "missing advanced Graphics command: {expected}");
     }
 }
+
+
+#[test]
+fn graphics_curves_gradients_and_animated_sprites_execute() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let source = r##"lib graphics
+call g_window("Motion", 800, 600)
+call g_gradient_rect(0, 0, 800, 600, "#101820", "#304050")
+call g_quadratic(10, 20, 80, 100, 160, 20, 3, "#ffffff")
+call g_bezier(10, 100, 80, 0, 160, 200, 240, 100, 4, "#ffaa55")
+call g_animated_sprite(32, 32, 6, 12, 100, 100, 128, 128, "https://example.test/sheet.png")
+call g_present()
+"##;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("extended Graphics commands should execute");
+    for expected in [
+        "@ARQON_GFX|gradient_rect|0|0|800|600|#101820|#304050",
+        "@ARQON_GFX|quadratic|10|20|80|100|160|20|3|#ffffff",
+        "@ARQON_GFX|bezier|10|100|80|0|160|200|240|100|4|#ffaa55",
+        "@ARQON_GFX|animated_sprite|32|32|6|12|100|100|128|128|https://example.test/sheet.png",
+    ] {
+        assert!(output.contains(expected), "missing Graphics command: {expected}");
+    }
+}
