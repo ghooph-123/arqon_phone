@@ -1,6 +1,6 @@
 use arqon_game::{
     ItemAction, ItemDefinition, ItemId, ItemRegistry, PropertyValue,
-    PropertyValue, TileCollision, TileDefinition,
+    TileCollision, TileDefinition,
     TileId, TileMap, TileRegistry,
     objects::{GameObjectDefinition, GameObjectId, GameObjectRegistry},
     world::{ChunkCoord, ChunkedTileWorld, PlatformerBody, PlatformerInput, PhysicsConfig, TerrainProfile},
