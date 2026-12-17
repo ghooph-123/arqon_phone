@@ -377,6 +377,19 @@ jobs:
           if (actualGraphicsCommands !== expectedGraphicsCommands) {
             throw new Error("Graphics API command count mismatch: " + actualGraphicsCommands + " !== " + expectedGraphicsCommands);
           }
+          const expectedGraphicsKinds = [
+            "window", "clear", "rect", "rect_outline", "round_rect", "circle", "circle_outline",
+            "ellipse", "ellipse_outline", "triangle", "arc", "line", "text", "text_align", "font",
+            "alpha", "shadow", "translate", "rotate", "scale", "reset_transform", "camera", "clip_rect",
+            "push_state", "pop_state", "image", "sprite", "gradient_rect", "quadratic", "bezier",
+            "animated_sprite", "present"
+          ];
+          const graphicsLines = fullGraphicsOutput.split("\\n");
+          for (const kind of expectedGraphicsKinds) {
+            if (!graphicsLines.some(line => line === "@ARQON_GFX|" + kind || line.startsWith("@ARQON_GFX|" + kind + "|"))) {
+              throw new Error("Graphics API did not emit command kind: " + kind);
+            }
+          }
 
           const runtimeWorld = {
             title: "Runtime test", width: 200, height: 120,
