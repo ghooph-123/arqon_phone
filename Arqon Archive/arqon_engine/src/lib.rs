@@ -987,7 +987,11 @@ impl Parser {
             }
 
             TokenKind::Identifier(name)
-                if name == "len" || name == "cnt" || name == "round" =>
+                if name == "len"
+                    || name == "cnt"
+                    || name == "round"
+                    || name == "str"
+                    || name == "num" =>
             {
                 let args = self.arguments()?;
                 Ok(Expr::Call(name, args, token.line))
@@ -1441,6 +1445,53 @@ impl<'a> Runtime<'a> {
                             return Err(error("Overflow Error", "round result is not finite", *line));
                         }
                         Ok(Value::FixedNumber(rounded, digits as usize))
+                    }
+
+                    "str" => {
+                        if values.len() != 1 {
+                            return Err(error(
+                                "Argument Error",
+                                "str expects one argument",
+                                *line,
+                            ));
+                        }
+
+                        Ok(Value::Text(values[0].display()))
+                    }
+
+                    "num" => {
+                        if values.len() != 1 {
+                            return Err(error(
+                                "Argument Error",
+                                "num expects one argument",
+                                *line,
+                            ));
+                        }
+
+                        let text = match &values[0] {
+                            Value::Text(text) => text.trim(),
+                            other => {
+                                return Err(error(
+                                    "Type Error",
+                                    format!("num expects text, got {}", other.type_name()),
+                                    *line,
+                                ));
+                            }
+                        };
+
+                        let number = text.parse::<f64>().map_err(|_| {
+                            error("Value Error", "num could not convert text to a number", *line)
+                        })?;
+
+                        if !number.is_finite() {
+                            return Err(error(
+                                "Value Error",
+                                "num requires a finite number",
+                                *line,
+                            ));
+                        }
+
+                        Ok(Value::Number(number))
                     }
 
                     "random" => self.random(values, *line, false),
@@ -2563,6 +2614,34 @@ mod tests {
     #[test]
     fn concatenates_strings() {
         assert_eq!(run("say(\"ABV\" + \"BGDE\")").unwrap(), "ABVBGDE\n");
+    }
+
+    #[test]
+    fn str_converts_values_to_text() {
+        assert_eq!(
+            run("say(str(12.5), str(True), str(\"Arqon\"))").unwrap(),
+            "12.5TrueArqon\\n"
+        );
+    }
+
+    #[test]
+    fn num_converts_text_to_number() {
+        assert_eq!(
+            run("say(num(\"  12.5  \"), num(\"-3\"))").unwrap(),
+            "12.5-3\\n"
+        );
+    }
+
+    #[test]
+    fn num_rejects_invalid_text() {
+        let error = run("say(num(\"Arqon\"))").unwrap_err();
+        assert!(error.contains("Value Error"));
+    }
+
+    #[test]
+    fn num_rejects_non_text_values() {
+        let error = run("say(num(12))").unwrap_err();
+        assert!(error.contains("Type Error"));
     }
 
     #[test]
