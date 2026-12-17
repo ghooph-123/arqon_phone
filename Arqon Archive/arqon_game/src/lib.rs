@@ -6,6 +6,7 @@ pub mod camera;
 pub mod inventory;
 pub mod objects;
 pub mod platformer;
+pub mod save;
 pub mod world;
 
 /// Stable numeric identifier for a tile definition.
