@@ -80,13 +80,13 @@ impl Inventory {
         if self.count(item) < amount as u64 { return Err("Not enough items in inventory".into()); }
 
         let mut remaining = amount;
-        for slot in &mut self.slots {
-            if let Some(stack) = slot {
+        for index in 0..self.slots.len() {
+            if let Some(mut stack) = self.slots[index] {
                 if stack.item == item {
                     let taken = remaining.min(stack.count);
                     stack.count -= taken;
                     remaining -= taken;
-                    if stack.count == 0 { *slot = None; }
+                    self.slots[index] = if stack.count == 0 { None } else { Some(stack) };
                     if remaining == 0 { break; }
                 }
             }
