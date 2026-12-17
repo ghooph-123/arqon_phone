@@ -372,8 +372,8 @@ jobs:
           ]) {
             if (!fullGraphicsOutput.includes(command)) throw new Error("Full Graphics API regression: " + command + " missing from " + JSON.stringify(fullGraphicsOutput));
           }
-          const expectedGraphicsCommands = 31;
-          const actualGraphicsCommands = (fullGraphicsOutput.match(/@ARQON_GFX\\|/g) || []).length;
+          const expectedGraphicsCommands = 32;
+          const actualGraphicsCommands = (fullGraphicsOutput.match(/@ARQON_GFX\|/g) || []).length;
           if (actualGraphicsCommands !== expectedGraphicsCommands) {
             throw new Error("Graphics API command count mismatch: " + actualGraphicsCommands + " !== " + expectedGraphicsCommands);
           }
