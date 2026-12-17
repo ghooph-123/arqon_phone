@@ -65,36 +65,10 @@
     #game-log { display:none; }
     .graphics-active #game-log { display:block; }
     #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:auto; background:transparent; border:0; border-radius:0; touch-action:none; }
-    .pause-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:max(10px,env(safe-area-inset-left)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
-    .graphics-active .pause-game { display:inline-flex; }
-    .reset-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); left:104px; z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
-    .save-game,.load-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
-    .save-game { left:198px; } .load-game { left:286px; }
-    .platformer-active .save-game,.platformer-active .load-game { display:inline-flex; }
-    .graphics-active .reset-game { display:inline-flex; }
     .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
     .graphics-active .fullscreen-game { display:inline-flex; }
     .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
     .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }
-    .game-stage:fullscreen .touch-controls { padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
-    @media (orientation:landscape) and (max-width:900px) { .game-stage:fullscreen .touch-joystick { width:104px; height:104px; flex-basis:104px; } .game-stage:fullscreen .touch-stick { left:25px; top:25px; } }
-    #game-log { flex:0 0 42px; overflow:auto; margin:0 10px 10px; padding:8px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.35 ui-monospace,monospace; }
-    .touch-controls { position:absolute; inset:0; z-index:4; display:none; align-items:flex-end; justify-content:space-between; padding:18px 18px 20px; pointer-events:none; }
-    .touch-joystick { width:122px; height:122px; flex:0 0 122px; border:2px solid rgba(230,240,230,.28); border-radius:50%; background:rgba(12,24,18,.48); box-shadow:inset 0 0 22px rgba(0,0,0,.24); position:relative; pointer-events:auto; touch-action:none; }
-    .touch-joystick::after { content:""; position:absolute; inset:31px; border:1px solid rgba(230,240,230,.16); border-radius:50%; }
-    .touch-stick { position:absolute; width:52px; height:52px; left:33px; top:33px; border:2px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(205,225,205,.42); box-shadow:0 3px 12px rgba(0,0,0,.35); transform:translate(0,0); }
-    .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
-    .touch-dash:active { transform:scale(.94); }
-    .touch-mode { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); min-width:104px; min-height:42px; padding:9px 12px; border:1px solid rgba(255,255,255,.45); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:13px; backdrop-filter:blur(8px); pointer-events:auto; touch-action:manipulation; }
-    @media (max-width:700px) {
-      .touch-controls.active { display:flex; }
-      .platformer-active .save-game { top:60px; left:10px; }
-      .platformer-active .load-game { top:60px; left:102px; }
-    }
-    /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
-    .game-stage:fullscreen .touch-controls.active { display:flex; }
-    .game-stage:fullscreen .touch-controls { pointer-events:none; }
-    .game-stage:fullscreen .touch-controls > * { pointer-events:auto; }
     .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
     .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
@@ -227,16 +201,7 @@
           <pre id="output" aria-live="polite"></pre>
           <div class="game-stage" id="game-stage">
             <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
-            <button class="pause-game" id="pause-game" type="button" aria-label="Поставить игру на паузу">Пауза</button>
-            <button class="reset-game" id="reset-game" type="button" aria-label="Перезапустить игру">Заново</button>
-            <button class="save-game" id="save-game" type="button" aria-label="Сохранить игру">Сохранить</button>
-            <button class="load-game" id="load-game" type="button" aria-label="Загрузить игру">Загрузить</button>
             <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
-            <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
-              <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
-              <button class="touch-mode" id="touch-mode" type="button" hidden>Режим: добыча</button>
-              <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
-            </div>
           </div>
           <pre id="game-log" aria-live="polite"></pre>
         </section>
@@ -252,15 +217,6 @@
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
-    let wasmGameStep = null;
-    let wasmPlatformerLaunch = null;
-    let wasmPlatformerStep = null;
-    let wasmPlatformerPause = null;
-    let wasmPlatformerReset = null;
-    let wasmPlatformerMine = null;
-    let wasmPlatformerPlace = null;
-    let wasmPlatformerSave = null;
-    let wasmPlatformerLoad = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
@@ -369,26 +325,7 @@
       target.scrollTop=target.scrollHeight;
     }
 
-    let touchGame = null;
-    let touchFrame = 0;
-    let touchDashHeld = false;
-    const touchKeys = new Set();
-
-    function stopTouchGame() {
-      if (touchFrame) cancelAnimationFrame(touchFrame);
-      touchFrame = 0;
-      touchGame = null;
-      touchDashHeld = false;
-      $("touch-controls").classList.remove("active");
-      $("output-panel").classList.remove("platformer-active");
-      $("touch-mode").hidden = true;
-      $("touch-stick").style.transform = "translate(0px,0px)";
-      $("pause-game").textContent = "Пауза";
-      $("pause-game").setAttribute("aria-label", "Поставить игру на паузу");
-    }
-
     function clearRenderedOutput() {
-      stopTouchGame();
       if (browserInputResolve) {
         const resume = browserInputResolve;
         browserInputResolve = null;
@@ -406,338 +343,6 @@
       graphicsBuffer = null;
       graphicsBufferContext = null;
     }
-
-    function startTouchGame(protocolOutput) {
-      stopTouchGame();
-      const game = { title:"Игра", width:800, height:600, goal:0, player:{x:60,y:300,r:15}, walls:[], crystals:[], exit:{x:740,y:540}, collected:0, won:false, message:"Собери все кристаллы и доберись до выхода.", input:{x:0,y:0}, last:0 };
-      for (const line of protocolOutput.split("\n")) {
-        if (!line.startsWith("@ARQON_TOUCH|")) continue;
-        const p=line.split("|"), num=i=>Number(p[i]);
-        if (p[1]==="world") { game.title=p[2]; game.width=num(3); game.height=num(4); game.goal=num(5); }
-        else if (p[1]==="player") { game.player.x=num(2); game.player.y=num(3); }
-        else if (p[1]==="wall") game.walls.push({x:num(2),y:num(3),w:num(4),h:num(5)});
-        else if (p[1]==="crystal") game.crystals.push({x:num(2),y:num(3),active:true});
-        else if (p[1]==="exit") game.exit={x:num(2),y:num(3)};
-      }
-      if (!game.goal || game.crystals.length!==game.goal) throw new Error("Игровой мир задан некорректно: число кристаллов не совпадает с целью.");
-      const canvas=$("game-canvas");
-      canvas.width=game.width; canvas.height=game.height;
-      game.ctx=canvas.getContext("2d");
-      if (!game.ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
-      game.world = {
-        title:game.title, width:game.width, height:game.height,
-        player:{x:game.player.x,y:game.player.y,radius:game.player.r,speed:175,dash_speed:275},
-        walls:game.walls.map(w=>({x:w.x,y:w.y,width:w.w,height:w.h})),
-        crystals:game.crystals.map(c=>({x:c.x,y:c.y,active:c.active})),
-        exit:{x:game.exit.x,y:game.exit.y}, collected:0, won:false
-      };
-      if (typeof wasmGameStep !== "function") throw new Error("Rust Game Runtime не загружен.");
-      touchGame=game;
-      $("touch-dash").textContent = "РЫВОК";
-      $("touch-mode").hidden = true;
-      $("touch-controls").classList.add("active");
-      $("game-log").textContent=game.message;
-      $("output-panel").classList.add("graphics-active");
-      switchView("output");
-      drawTouchGame(game, 0);
-      touchFrame=requestAnimationFrame(touchGameLoop);
-    }
-
-    function startPlatformerGame(launch) {
-      stopTouchGame();
-      if (!launch || !launch.session || typeof launch.title !== "string") {
-        throw new Error("Rust Game Runtime returned an invalid platformer session.");
-      }
-      if (typeof wasmPlatformerStep !== "function" || typeof wasmPlatformerPause !== "function" || typeof wasmPlatformerReset !== "function" || typeof wasmPlatformerMine !== "function" || typeof wasmPlatformerPlace !== "function") {
-        throw new Error("Rust Platformer Runtime is not loaded.");
-      }
-      const canvas = $("game-canvas");
-      // Keep game coordinates logical (960x540), but render at the device's
-      // native pixel density so the browser does not enlarge a low-res bitmap.
-      const logicalWidth = 960;
-      const logicalHeight = 540;
-      const pixelRatio = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
-      canvas.width = Math.round(logicalWidth * pixelRatio);
-      canvas.height = Math.round(logicalHeight * pixelRatio);
-      const ctx = canvas.getContext("2d", { alpha: false });
-      if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
-      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-      $("touch-dash").textContent = "ПРЫЖОК";
-      touchGame = {
-        platformer:true,
-        title:launch.title,
-        session:launch.session,
-        ctx,
-        width:logicalWidth,
-        height:logicalHeight,
-        input:{x:0,y:0},
-        interactionMode:"mine",
-        last:0
-      };
-      $("touch-mode").hidden = false;
-      $("touch-mode").textContent = "Режим: добыча";
-      $("output-panel").classList.add("platformer-active");
-      $("touch-controls").classList.add("active");
-      $("game-log").textContent = launch.output
-        ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
-        : "A/D или ←/→ — движение; Space или кнопка — прыжок.";
-      $("output-panel").classList.add("graphics-active");
-      switchView("output");
-      drawPlatformer(touchGame, []);
-      touchFrame = requestAnimationFrame(platformerLoop);
-    }
-
-    $("pause-game").addEventListener("click", () => {
-      const g = touchGame;
-      if (!g || !g.platformer || typeof wasmPlatformerPause !== "function") return;
-      try {
-        const paused = !g.session.paused;
-        g.session = JSON.parse(wasmPlatformerPause(JSON.stringify(g.session), paused));
-        $("pause-game").textContent = paused ? "Продолжить" : "Пауза";
-        $("pause-game").setAttribute("aria-label", paused ? "Продолжить игру" : "Поставить игру на паузу");
-        $("game-log").textContent = g.title + (paused ? " · Пауза" : " · Игра продолжается");
-      } catch (error) {
-        $("game-log").textContent = "Не удалось изменить состояние игры: " + String(error);
-      }
-    });
-
-    $("reset-game").addEventListener("click", () => {
-      const g = touchGame;
-      if (!g || !g.platformer || typeof wasmPlatformerReset !== "function") return;
-      try {
-        g.session = JSON.parse(wasmPlatformerReset(JSON.stringify(g.session)));
-        g.last = 0;
-        $("pause-game").textContent = "Пауза";
-        $("pause-game").setAttribute("aria-label", "Поставить игру на паузу");
-        $("game-log").textContent = g.title + " · Мир перезапущен";
-      } catch (error) {
-        $("game-log").textContent = "Не удалось перезапустить игру: " + String(error);
-      }
-    });
-
-    $("save-game").addEventListener("click", () => {
-      const g = touchGame;
-      if (!g || !g.platformer || typeof wasmPlatformerSave !== "function") return;
-      try {
-        const saved = wasmPlatformerSave(JSON.stringify(g.session));
-        localStorage.setItem("arqon.platformer.save.v1", saved);
-        g.statusMessage = "Сохранение записано в этом браузере.";
-        $("game-log").textContent = g.title + " · " + g.statusMessage;
-      } catch (error) {
-        g.statusMessage = "Не удалось сохранить игру: " + String(error);
-        $("game-log").textContent = g.statusMessage;
-      }
-    });
-
-    $("load-game").addEventListener("click", () => {
-      const g = touchGame;
-      if (!g || !g.platformer || typeof wasmPlatformerLoad !== "function") return;
-      try {
-        const saved = localStorage.getItem("arqon.platformer.save.v1");
-        if (!saved) throw new Error("Сохранение не найдено.");
-        g.session = JSON.parse(wasmPlatformerLoad(saved));
-        $("pause-game").textContent = g.session.paused ? "Продолжить" : "Пауза";
-        $("pause-game").setAttribute("aria-label", g.session.paused ? "Продолжить игру" : "Поставить игру на паузу");
-        const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), 0, false, 0, g.width, g.height));
-        g.session = frame.session;
-        g.last = 0;
-        g.statusMessage = "Сохранение загружено.";
-        drawPlatformer(g, frame.tiles);
-        $("game-log").textContent = g.title + " · " + g.statusMessage;
-      } catch (error) {
-        g.statusMessage = "Не удалось загрузить игру: " + String(error);
-        $("game-log").textContent = g.statusMessage;
-      }
-    });
-
-    function interactPlatformerAt(g, clientX, clientY, mode) {
-      if (!g || !g.platformer || g.session.paused) return;
-      const canvas = $("game-canvas");
-      const rect = canvas.getBoundingClientRect();
-      if (!rect.width || !rect.height) return;
-      const scale = Math.min(rect.width / g.width, rect.height / g.height);
-      const renderedWidth = g.width * scale;
-      const renderedHeight = g.height * scale;
-      const offsetX = rect.left + (rect.width - renderedWidth) * 0.5;
-      const offsetY = rect.top + (rect.height - renderedHeight) * 0.5;
-      const localX = (clientX - offsetX) / scale;
-      const localY = (clientY - offsetY) / scale;
-      if (localX < 0 || localY < 0 || localX >= g.width || localY >= g.height) return;
-      const size = g.session.world.tile_size;
-      const tileX = Math.floor((localX + g.session.camera.x) / size);
-      const tileY = Math.floor((localY + g.session.camera.y) / size);
-      try {
-        let result;
-        if (mode === "place") {
-          const slots = g.session.inventory?.slots || [];
-          const definitions = Object.values(g.session.item_registry?.definitions || {});
-          const stack = slots.find(entry => entry && entry.count > 0 &&
-            definitions.some(definition => definition.id === entry.item &&
-              definition.actions?.some(action => action.action === "place_tile")));
-          if (!stack) throw new Error("В инвентаре нет блока для установки.");
-          result = JSON.parse(wasmPlatformerPlace(JSON.stringify(g.session), BigInt(tileX), BigInt(tileY), stack.item));
-        } else {
-          result = JSON.parse(wasmPlatformerMine(JSON.stringify(g.session), BigInt(tileX), BigInt(tileY)));
-        }
-        g.session = result.session;
-        drawPlatformer(g, result.tiles);
-        const total = (g.session.inventory?.slots || []).flat().filter(Boolean)
-          .reduce((sum, stack) => sum + stack.count, 0);
-        g.statusMessage = (mode === "place" ? "Блок установлен" : "Блок добыт") +
-          " · Предметов в инвентаре: " + total;
-        $("game-log").textContent = g.title + " · " + g.statusMessage;
-      } catch (error) {
-        g.statusMessage = String(error);
-        $("game-log").textContent = g.statusMessage;
-      }
-    }
-
-    $("game-canvas").addEventListener("contextmenu", event => {
-      if (touchGame?.platformer) event.preventDefault();
-    });
-    $("game-canvas").addEventListener("pointerdown", event => {
-      const g = touchGame;
-      if (!g || !g.platformer) return;
-      if (event.button === 2) {
-        event.preventDefault();
-        interactPlatformerAt(g, event.clientX, event.clientY, "place");
-      } else if (event.button === 0) {
-        interactPlatformerAt(g, event.clientX, event.clientY, g.interactionMode || "mine");
-      }
-    });
-    $("touch-mode").addEventListener("click", () => {
-      const g = touchGame;
-      if (!g || !g.platformer) return;
-      g.interactionMode = g.interactionMode === "mine" ? "place" : "mine";
-      $("touch-mode").textContent = g.interactionMode === "mine" ? "Режим: добыча" : "Режим: установка";
-    });
-
-    function platformerLoop(time) {
-      const g = touchGame;
-      if (!g || !g.platformer) return;
-      try {
-        const dt = g.last ? Math.min(.05, (time - g.last) / 1000) : 0;
-        g.last = time;
-        let axis = g.input.x;
-        if (touchKeys.has("arrowleft") || touchKeys.has("a")) axis -= 1;
-        if (touchKeys.has("arrowright") || touchKeys.has("d")) axis += 1;
-        const jump = touchDashHeld || touchKeys.has(" ") || touchKeys.has("w") || touchKeys.has("arrowup");
-        const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), Math.max(-1, Math.min(1, axis)), jump, dt, g.width, g.height));
-        g.session = frame.session;
-        drawPlatformer(g, frame.tiles, time);
-        $("game-log").textContent = g.title + " · " + (g.statusMessage ||
-          ("X: " + Math.round(g.session.player.x) + " · Чанков: " + Object.keys(g.session.world.chunks).length));
-        touchFrame = requestAnimationFrame(platformerLoop);
-      } catch (error) {
-        stopTouchGame();
-        $("output-panel").classList.remove("graphics-active");
-        output.textContent = "Ошибка Platformer Runtime: " + String(error);
-        output.classList.add("error");
-        switchView("output");
-      }
-    }
-
-    function drawPlatformer(g, tiles, time=0) {
-      const c = g.ctx, camera = g.session.camera, player = g.session.player, size = g.session.world.tile_size;
-      c.clearRect(0, 0, g.width, g.height);
-      const sky = c.createLinearGradient(0, 0, 0, g.height);
-      sky.addColorStop(0, "#7ca9c8"); sky.addColorStop(1, "#c7d7c4");
-      c.fillStyle = sky; c.fillRect(0, 0, g.width, g.height);
-      c.fillStyle = "rgba(255,255,255,.28)";
-      for (let i=0;i<5;i++) { const x=((i*251-camera.x*.18)%(g.width+180)+g.width+180)%(g.width+180)-90; const y=65+(i%3)*52; c.beginPath(); c.ellipse(x,y,45,13,0,0,Math.PI*2); c.ellipse(x+25,y-7,30,17,0,0,Math.PI*2); c.fill(); }
-      for (const tile of tiles) {
-        const x = tile.x*size-camera.x, y = tile.y*size-camera.y;
-        if (tile.id===1) { c.fillStyle="#4f9b50"; c.fillRect(x,y,size,size); c.fillStyle="#83c65c"; c.fillRect(x,y,size,5); }
-        else if (tile.id===2) { c.fillStyle="#8a603e"; c.fillRect(x,y,size,size); c.fillStyle="rgba(45,25,12,.14)"; c.fillRect(x+3,y+5,4,3); }
-        else { c.fillStyle="#68717a"; c.fillRect(x,y,size,size); c.fillStyle="#89939b"; c.fillRect(x+4,y+4,8,3); }
-        c.strokeStyle="rgba(25,35,25,.15)"; c.strokeRect(x+.5,y+.5,size-1,size-1);
-      }
-      const px=player.x-camera.x, py=player.y-camera.y;
-      c.fillStyle="rgba(0,0,0,.2)"; c.fillRect(px-10,py+10,20,5);
-      c.fillStyle="#293f68"; c.fillRect(px-8,py-2,16,15);
-      c.fillStyle="#e9c69a"; c.fillRect(px-7,py-14,14,13);
-      c.fillStyle="#49372d"; c.fillRect(px-8,py-16,16,5);
-      c.fillStyle="#fff"; c.fillRect(px+2,py-9,3,3);
-      c.fillStyle="rgba(20,30,35,.65)"; c.fillRect(14,14,260,40);
-      c.fillStyle="#fff"; c.font="bold 17px system-ui"; c.fillText(g.title,25,39);
-    }
-
-    function touchGameLoop(time) {
-      const g=touchGame;
-      if (!g) return;
-      try {
-        const dt=g.last?Math.min(.045,(time-g.last)/1000):0;
-        g.last=time;
-        if (!g.world.won) {
-          let ix=g.input.x, iy=g.input.y;
-          if (touchKeys.has("arrowleft")||touchKeys.has("a")) ix-=1;
-          if (touchKeys.has("arrowright")||touchKeys.has("d")) ix+=1;
-          if (touchKeys.has("arrowup")||touchKeys.has("w")) iy-=1;
-          if (touchKeys.has("arrowdown")||touchKeys.has("s")) iy+=1;
-          const update=JSON.parse(wasmGameStep(JSON.stringify(g.world),ix,iy,touchDashHeld||touchKeys.has("shift"),dt));
-          g.world=update.world;
-          g.player.x=g.world.player.x;
-          g.player.y=g.world.player.y;
-          g.crystals=g.world.crystals.map(c=>({x:c.x,y:c.y,active:c.active}));
-          g.collected=g.world.collected;
-          g.won=g.world.won;
-          const collectedEvent=update.events.find(event=>event.Collected);
-          if(collectedEvent){
-            g.message="Кристалл найден: "+collectedEvent.Collected.total+" / "+g.goal;
-            $("game-log").textContent=g.message;
-          }
-          if(update.events.includes("Victory")){
-            g.message="Ты нашёл все кристаллы и открыл выход. Победа!";
-            $("game-log").textContent=g.message;
-          }
-        }
-        drawTouchGame(g,time);
-        touchFrame=requestAnimationFrame(touchGameLoop);
-      } catch (error) {
-        stopTouchGame();
-        $("output-panel").classList.remove("graphics-active");
-        output.textContent="Ошибка графики: "+String(error);
-        output.classList.add("error");
-        switchView("output");
-      }
-    }
-
-    function drawTouchGame(g,time) {
-      const c=g.ctx,w=g.width,h=g.height;
-      c.clearRect(0,0,w,h);
-      c.fillStyle="#183b2c";c.fillRect(0,0,w,h);
-      c.strokeStyle="rgba(190,225,185,.07)";c.lineWidth=1;
-      for(let x=0;x<w;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
-      for(let y=0;y<h;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
-      for(let i=0;i<42;i++){const x=(i*173+37)%w,y=(i*97+21)%h;c.fillStyle="rgba(150,195,125,.09)";c.beginPath();c.arc(x,y,3+(i%4),0,Math.PI*2);c.fill();}
-      for(const wall of g.walls){c.fillStyle="#315b3c";c.fillRect(wall.x,wall.y,wall.w,wall.h);c.fillStyle="#527b4d";c.fillRect(wall.x+4,wall.y+4,wall.w-8,5);c.strokeStyle="#789064";c.strokeRect(wall.x+.5,wall.y+.5,wall.w-1,wall.h-1);}
-      c.save();c.translate(g.exit.x,g.exit.y);c.strokeStyle=g.collected===g.goal?"#d8f6a0":"#718b75";c.lineWidth=7;c.beginPath();c.arc(0,0,24,0,Math.PI*2);c.stroke();c.fillStyle=g.collected===g.goal?"rgba(183,242,137,.35)":"rgba(110,140,120,.2)";c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.fill();c.restore();
-      for(const crystal of g.crystals)if(crystal.active){const pulse=1+Math.sin(time/180+crystal.x)*.12;c.save();c.translate(crystal.x,crystal.y);c.rotate(Math.PI/4);c.fillStyle="#8be7ee";c.shadowColor="#8be7ee";c.shadowBlur=16;c.fillRect(-7*pulse,-7*pulse,14*pulse,14*pulse);c.restore();}
-      c.fillStyle="rgba(0,0,0,.32)";c.fillRect(16,14,280,48);c.fillStyle="#f1f5df";c.font="bold 23px system-ui";c.fillText(g.title,29,43);c.font="15px system-ui";c.fillStyle="#c6dfbd";c.fillText("Кристаллы: "+g.collected+" / "+g.goal,29,62);
-      c.save();c.translate(g.player.x,g.player.y);c.fillStyle="rgba(0,0,0,.3)";c.beginPath();c.ellipse(2,12,16,7,0,0,Math.PI*2);c.fill();c.fillStyle="#e8c98b";c.beginPath();c.arc(0,0,g.player.r,0,Math.PI*2);c.fill();c.fillStyle="#395b83";c.beginPath();c.arc(0,3,10,0,Math.PI*2);c.fill();c.fillStyle="#fff0c8";c.beginPath();c.arc(5,-5,3,0,Math.PI*2);c.fill();c.restore();
-      if(g.won){c.fillStyle="rgba(8,20,13,.78)";c.fillRect(0,0,w,h);c.textAlign="center";c.fillStyle="#eaffd0";c.font="bold 42px system-ui";c.fillText("ПОБЕДА!",w/2,h/2-8);c.font="20px system-ui";c.fillText("Все кристаллы собраны",w/2,h/2+30);c.textAlign="left";}
-    }
-
-    function setJoystick(event) {
-      if(!touchGame)return;
-      const base=$("touch-joystick").getBoundingClientRect(),cx=base.left+base.width/2,cy=base.top+base.height/2;
-      let dx=event.clientX-cx,dy=event.clientY-cy;const max=38,dist=Math.hypot(dx,dy);
-      if(dist>max){dx=dx/dist*max;dy=dy/dist*max;}
-      touchGame.input.x=dx/max;touchGame.input.y=dy/max;
-      $("touch-stick").style.transform="translate("+dx+"px,"+dy+"px)";
-    }
-    const joystick=$("touch-joystick");
-    joystick.addEventListener("pointerdown",event=>{event.preventDefault();joystick.setPointerCapture(event.pointerId);setJoystick(event);});
-    joystick.addEventListener("pointermove",event=>{if(joystick.hasPointerCapture(event.pointerId))setJoystick(event);});
-    const releaseJoystick=event=>{if(joystick.hasPointerCapture(event.pointerId))joystick.releasePointerCapture(event.pointerId);if(touchGame)touchGame.input={x:0,y:0};$("touch-stick").style.transform="translate(0px,0px)";};
-    joystick.addEventListener("pointerup",releaseJoystick);joystick.addEventListener("pointercancel",releaseJoystick);
-    const dash=$("touch-dash");
-    dash.addEventListener("pointerdown",event=>{event.preventDefault();touchDashHeld=true;dash.setPointerCapture(event.pointerId);});
-    const releaseDash=event=>{touchDashHeld=false;if(dash.hasPointerCapture(event.pointerId))dash.releasePointerCapture(event.pointerId);};
-    dash.addEventListener("pointerup",releaseDash);dash.addEventListener("pointercancel",releaseDash);dash.addEventListener("lostpointercapture",()=>touchDashHeld=false);
-    window.addEventListener("keydown",event=>{const key=event.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright","w","a","s","d","shift"," "].includes(key)&&touchGame){touchKeys.add(key);event.preventDefault();}});
-    window.addEventListener("keyup",event=>touchKeys.delete(event.key.toLowerCase()));
-    window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
 
     let embeddedLibraries = [];
     function closeLibraryCatalog() { $("library-modal").hidden = true; }
@@ -768,33 +373,13 @@
     });
 
     async function runBrowserProgram(program) {
-      const platformerMode = /^\s*\/\/ @arqon:platformer/m.test(program);
-      const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
       const libraryGraphics = /^\s*lib\s+(?:graphics|game)\s*$/m.test(program);
-      const gameMode = platformerMode || touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
-      const executable = program;
+      const gameMode = libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-      if (platformerMode) {
-        const canvas = $("game-canvas");
-        canvas.width = 960;
-        canvas.height = 540;
-        if (typeof wasmPlatformerLaunch !== "function") {
-          throw new Error("Native Arqon Game API is not loaded.");
-        }
-        const launch = JSON.parse(wasmPlatformerLaunch(executable, canvas.width, canvas.height));
-        startPlatformerGame(launch);
-        return launch.output || "";
-      }
-      if (touchMode) {
-        const state=wasmStep(executable,inputs,seed);
-        if(!state.done) throw new Error("В этой игре нельзя использовать inp(): управление обрабатывается игровым циклом.");
-        startTouchGame(state.output);
-        return state.output;
-      }
       let shownOutputLength = 0;
       while (true) {
-        const state = wasmStep(executable, inputs, seed);
+        const state = wasmStep(program, inputs, seed);
         const freshOutput = state.output.slice(shownOutputLength);
         if (freshOutput) consumeOutput(freshOutput, gameMode);
         shownOutputLength = state.output.length;
@@ -805,7 +390,6 @@
         inputs.push(await requestBrowserInput(state.prompt, gameMode));
       }
     }
-
     const workspaceTrack = $("workspace-track");
     function switchView(view) {
       workspaceTrack.classList.toggle("show-output", view === "output");
@@ -896,7 +480,6 @@
 
     button.addEventListener("click", async () => {
       button.disabled = true;
-      stopTouchGame();
       $("output-panel").classList.remove("graphics-active");
       switchView("output");
       output.classList.remove("error");
@@ -912,13 +495,12 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
+          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value);
           if (gameMode) $("output-panel").classList.add("graphics-active");
           await runBrowserProgram(source.value);
         }
       } catch (error) {
-        stopTouchGame();
-        $("output-panel").classList.remove("graphics-active");
+          $("output-panel").classList.remove("graphics-active");
         switchView("output");
         output.textContent = String(error); output.classList.add("error");
       } finally {
@@ -938,15 +520,6 @@
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
-        wasmGameStep = module.step_game_world;
-        wasmPlatformerLaunch = module.run_platformer_program;
-        wasmPlatformerStep = module.step_platformer_session;
-        wasmPlatformerPause = module.set_platformer_paused;
-        wasmPlatformerReset = module.reset_platformer_session;
-        wasmPlatformerMine = module.mine_platformer_tile;
-        wasmPlatformerPlace = module.place_platformer_tile;
-        wasmPlatformerSave = module.save_platformer_session;
-        wasmPlatformerLoad = module.load_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
