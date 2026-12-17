@@ -117,7 +117,7 @@ let a = 5 let b = 10
 
 ## 3. Пробелы и отступы
 
-Пробелы, табуляция и возврат каретки вне строковых литералов игнорируются лексическим анализатором как разделители токенов.
+Пробелы, табуляция и возврат каретки вне строковых литералов игнорируются лексическим анализатором как разделители токенов. Исключение Core v1.1: при открывающей фигурной скобке на следующей строке Engine проверяет её столбец и отсутствие табуляции перед ней.
 
 Четыре пробела рекомендуется использовать для каждого уровня вложенности. Для ветвей `if / elif / else` автором утверждён четырёхпробельный стиль отступов.
 
@@ -1355,6 +1355,8 @@ statement        := let_stmt
                   | change_stmt
                   | say_stmt
                   | add_stmt
+                  | clear_stmt
+                  | del_stmt
                   | function_decl
                   | call_stmt
                   | if_stmt
@@ -1383,6 +1385,9 @@ if_stmt          := "if" expression ":" block_open
 
 while_stmt       := "while" expression ":" block
 lp_stmt          := "lp" expression ":" block
+                  | "lp" IDENT "as" IDENT ":" block
+clear_stmt       := "clear" IDENT
+del_stmt         := "del" IDENT expression
 
 block            := "{" statement* "}"
 block_open       := "{"
@@ -1390,6 +1395,8 @@ block_close      := "}"
 
 list_literal     := "[" [expression ("," | ";") expression* ["," | ";"]] "]"
 call_expression  := "call" IDENT "(" [expression ("," expression)*] ")"
+builtin_call     := ("has" "(" IDENT "," expression ")")
+                  | ("cln" "(" expression ")")
 input_expression := "inp" "(" [expression] ")"
 random_range     := "random" "(" expression "," expression ")"
 random_choice    := "random" "(" expression (";" expression)+ ")"
