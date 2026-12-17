@@ -281,7 +281,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, register_platformer_object, spawn_platformer_object, set_platformer_object_velocity, despawn_platformer_object, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, register_platformer_object, spawn_platformer_object, set_platformer_object_velocity, despawn_platformer_object, save_platformer_session, load_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -430,6 +430,18 @@ jobs:
           if (Object.keys(objectRemoved.objects.instances).length !== 0) {
             throw new Error("Game object despawn did not remove the instance.");
           }
+
+          const saveText = save_platformer_session(JSON.stringify(objectMoved.session));
+          const loadedSession = JSON.parse(load_platformer_session(saveText));
+          const loadedObject = Object.values(loadedSession.objects.instances)[0];
+          if (!loadedObject || loadedObject.transform.x !== objectAfter.transform.x ||
+              loadedSession.terrain.seed !== objectMoved.session.terrain.seed) {
+            throw new Error("Versioned platformer save/load did not preserve runtime state.");
+          }
+          let invalidSaveRejected = false;
+          try { load_platformer_session(JSON.stringify({ format: "other", version: 1, session: {} })); }
+          catch { invalidSaveRejected = true; }
+          if (!invalidSaveRejected) throw new Error("Platformer save loader accepted an invalid save format.");
 
           const listProgram = [
             'let mods = ["Fabric", "OptiFine", "Sodium"]',
