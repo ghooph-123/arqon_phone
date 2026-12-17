@@ -1796,6 +1796,64 @@ impl<'a> Runtime<'a> {
         }
     }
 
+    fn execute_list_loop(
+        &mut self,
+        list_name: &str,
+        item_name: &str,
+        body: &[Stmt],
+        line: usize,
+    ) -> Result<Flow, ArqonError> {
+        let list = self.get(list_name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), line))?;
+        let items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("lp expects a list, got {}", other.type_name()), line)),
+        };
+
+        self.active_list_loops.push(list_name.to_string());
+        self.locals.push(HashMap::new());
+        let mut loop_result = Ok(Flow::Normal);
+
+        for item in items {
+            if let Err(issue) = self.consume_loop_iteration(line) {
+                loop_result = Err(issue);
+                break;
+            }
+
+            if let Some(scope) = self.locals.last_mut() {
+                scope.insert(item_name.to_string(), item);
+            } else {
+                loop_result = Err(error("Runtime Error", "List-loop scope is unavailable", line));
+                break;
+            }
+
+            self.loop_depth += 1;
+            let result = self.execute_block(body);
+            self.loop_depth -= 1;
+
+            match result {
+                Ok(Flow::Normal) => {}
+                Ok(Flow::Break) => break,
+                Ok(Flow::Return(value)) => {
+                    loop_result = Ok(Flow::Return(value));
+                    break;
+                }
+                Err(issue) => {
+                    loop_result = Err(issue);
+                    break;
+                }
+            }
+        }
+
+        self.locals.pop();
+        self.active_list_loops.pop();
+
+        match loop_result? {
+            Flow::Normal | Flow::Break => Ok(Flow::Normal),
+            Flow::Return(value) => Ok(Flow::Return(value)),
+        }
+    }
+
     fn execute_block(&mut self, statements: &[Stmt]) -> Result<Flow, ArqonError> {
         for statement in statements {
             match self.execute(statement)? {
@@ -1978,49 +2036,7 @@ impl<'a> Runtime<'a> {
             }
 
             Stmt::ListLoop(list_name, item_name, body, line) => {
-                let list = self.get(list_name)
-                    .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), *line))?;
-                let items = match list {
-                    Value::List(items) => items,
-                    other => return Err(error("Type Error", format!("lp expects a list, got {}", other.type_name()), *line)),
-                };
-                self.active_list_loops.push(list_name.clone());
-                self.locals.push(HashMap::new());
-                let mut loop_result = Ok(Flow::Normal);
-                for item in items {
-                    if let Err(issue) = self.consume_loop_iteration(*line) {
-                        loop_result = Err(issue);
-                        break;
-                    }
-                    if let Some(scope) = self.locals.last_mut() {
-                        scope.insert(item_name.clone(), item);
-                    } else {
-                        loop_result = Err(error("Runtime Error", "List-loop scope is unavailable", *line));
-                        break;
-                    }
-                    self.loop_depth += 1;
-                    let result = self.execute_block(body);
-                    self.loop_depth -= 1;
-                    match result {
-                        Ok(Flow::Normal) => {}
-                        Ok(Flow::Break) => break,
-                        Ok(Flow::Return(value)) => {
-                            loop_result = Ok(Flow::Return(value));
-                            break;
-                        }
-                        Err(issue) => {
-                            loop_result = Err(issue);
-                            break;
-                        }
-                    }
-                }
-                self.locals.pop();
-                self.active_list_loops.pop();
-                match loop_result? {
-                    Flow::Normal => {}
-                    Flow::Break => {}
-                    Flow::Return(value) => return Ok(Flow::Return(value)),
-                }
+                return self.execute_list_loop(list_name, item_name, body, *line);
             }
 
             Stmt::Function(name, params, body, line) => {
