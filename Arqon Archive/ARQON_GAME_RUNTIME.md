@@ -33,7 +33,8 @@ The crate currently contains two models:
 - the visible tile list used by the renderer;
 - session lifecycle state;
 - a bounded item inventory and item registry;
-- configured block drops and item-driven block placement.
+- configured block drops and item-driven block placement;
+- a bounded runtime object store with transforms, velocities, mutable component state, activation, tag queries, and spawn/despawn lifecycle.
 
 The runtime is authoritative for player movement, collisions, camera position, and generated world data. The host sends normalized horizontal input, jump state, frame delta, and viewport dimensions to `step_platformer_session`.
 
@@ -54,7 +55,11 @@ The WebAssembly host exposes:
 - `set_platformer_paused` — pauses or resumes a serialized session;
 - `reset_platformer_session` — resets a serialized session to its seeded initial state;
 - `mine_platformer_tile` — mines a reachable tile and returns the updated session and visible tiles;
-- `place_platformer_tile` — places a tile using a registered inventory item.
+- `place_platformer_tile` — places a tile using a registered inventory item;
+- `register_platformer_object` — registers a reusable object definition;
+- `spawn_platformer_object` — creates an instance from a registered definition;
+- `set_platformer_object_velocity` — updates instance velocity for Rust-side frame simulation;
+- `despawn_platformer_object` — removes an instance.
 
 The browser platformer view provides pause, resume, and restart controls. These controls update the Rust session rather than maintaining an independent JavaScript pause flag.
 
@@ -65,6 +70,12 @@ The platformer session owns an item registry and a 24-slot inventory. Inventory 
 Terrain tiles may declare a drop item. Mining checks reach, tile registration, and mineability; the drop must fit in inventory before the world tile is removed. Placement is driven by an item's `PlaceTile` action, checks reach and occupancy, prevents placement inside the player, and consumes the item only after the world accepts the tile.
 
 The initial platformer registers grass, dirt, and stone as stackable block items. Their inventory entries can be mined and placed again. This is the first connected gameplay loop; crafting, tools, mining hardness/progress, and selected hotbar slots remain separate work. The browser host currently maps primary click/tap to mining, secondary click to placement, and a mobile mode toggle to placement.
+
+## Runtime game objects
+
+`GameObjectRegistry` stores reusable type definitions. `GameObjectStore` owns live instances with stable IDs, transforms, linear velocity, active state, and mutable component payloads copied from the definition at spawn time. The store supports bounded spawning, lookup, tag queries, despawning, validation, and serialization.
+
+Active instances advance in the Rust platformer frame step. Inactive instances retain their state. The update is atomic if a velocity would produce a non-finite position. Component payloads are data-driven; custom component behavior and collision integration still require gameplay systems.
 
 ## Library boundary
 
