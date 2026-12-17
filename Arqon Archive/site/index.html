@@ -845,8 +845,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=29");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=29", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=30");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=30", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
