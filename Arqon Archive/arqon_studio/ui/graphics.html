@@ -17,7 +17,7 @@ const runId=currentWindow?.label?.replace(/^arqon-graphics-/,"")||null;
 const canvas=document.getElementById("scene"),ctx=canvas.getContext("2d");
 const backbuffer=document.getElementById("backbuffer"),draw=backbuffer.getContext("2d");
 const commands=new Map(),images=new Map();
-let ready=false,framePending=false;
+let ready=false,framePending=false,pixelRatio=1,logicalWidth=800,logicalHeight=600;
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 function imageFor(url){
@@ -30,7 +30,7 @@ function imageFor(url){
  return images.get(url);
 }
 function reset(){
- draw.setTransform(1,0,0,1,0,0);draw.globalAlpha=1;draw.globalCompositeOperation="source-over";
+ draw.setTransform(pixelRatio,0,0,pixelRatio,0,0);draw.globalAlpha=1;draw.globalCompositeOperation="source-over";
  draw.lineWidth=1;draw.lineCap="butt";draw.lineJoin="miter";draw.textAlign="left";draw.textBaseline="alphabetic";
  draw.font="16px sans-serif";draw.shadowColor="transparent";draw.shadowBlur=0;draw.shadowOffsetX=0;draw.shadowOffsetY=0;
  draw.__fontFamily="sans-serif";draw.__fontWeight="normal";
@@ -61,8 +61,8 @@ function render(){
    case "translate":draw.translate(num(a[0]),num(a[1]));break;
    case "rotate":draw.rotate(num(a[0])*Math.PI/180);break;
    case "scale":draw.scale(num(a[0],1),num(a[1],1));break;
-   case "reset_transform":draw.setTransform(1,0,0,1,0,0);break;
-   case "camera":{const z=clamp(num(a[2],1),.05,20);draw.translate(canvas.width/2-num(a[0])*z,canvas.height/2-num(a[1])*z);draw.scale(z,z);break}
+   case "reset_transform":draw.setTransform(pixelRatio,0,0,pixelRatio,0,0);break;
+   case "camera":{const z=clamp(num(a[2],1),.05,20);draw.translate(logicalWidth/2-num(a[0])*z,logicalHeight/2-num(a[1])*z);draw.scale(z,z);break}
    case "clip_rect":draw.beginPath();draw.rect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));draw.clip();break;
    case "push_state":draw.save();stack.push(1);break;
    case "pop_state":if(stack.length){draw.restore();stack.pop()}break;
@@ -83,17 +83,24 @@ function render(){
  if(hasAnimation)scheduleRender();
 }
 function scheduleRender(){if(framePending)return;framePending=true;requestAnimationFrame(()=>{framePending=false;render()})}
+function resizeScene(width,height){
+ logicalWidth=Math.max(320,num(width,800));logicalHeight=Math.max(240,num(height,600));
+ pixelRatio=Math.min(window.devicePixelRatio||1,2,Math.sqrt(16000000/(logicalWidth*logicalHeight)));pixelRatio=Math.max(1,pixelRatio);
+ const pixelWidth=Math.round(logicalWidth*pixelRatio),pixelHeight=Math.round(logicalHeight*pixelRatio);
+ canvas.width=pixelWidth;canvas.height=pixelHeight;backbuffer.width=pixelWidth;backbuffer.height=pixelHeight;
+ canvas.style.width=logicalWidth+"px";canvas.style.height=logicalHeight+"px";
+}
 async function start(){
  if(!runId||!window.__TAURI__)return;
  await window.__TAURI__.event.listen("arqon-graphics-command",event=>{
   if(event.payload.run_id!==runId)return;
   const command=event.payload.command;commands.set(command.sequence,command);
-  if(command.kind==="window"){const a=command.args||[];canvas.width=Math.max(320,num(a[1],800));canvas.height=Math.max(240,num(a[2],600));backbuffer.width=canvas.width;backbuffer.height=canvas.height}
+  if(command.kind==="window"){const a=command.args||[];resizeScene(a[1],a[2])}
   scheduleRender();
  });
  const frame=await window.__TAURI__.core.invoke("graphics_get_frame",{runId});
  if(!frame)return;
- canvas.width=frame.width||800;canvas.height=frame.height||600;backbuffer.width=canvas.width;backbuffer.height=canvas.height;
+ resizeScene(frame.width||800,frame.height||600);
  document.title=frame.title||"Arqon Graphics";
  for(const command of frame.commands||[])commands.set(command.sequence,command);
  ready=true;render();
