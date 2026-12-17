@@ -602,6 +602,20 @@ jobs:
           PY
           node --check /tmp/arqon-graphics-renderer-check.js
           cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          api = {name for name in re.findall(r"^fn g_([a-z_]+)\\(", Path("libraries/graphics.arq").read_text(encoding="utf-8"), re.M)}
+          if not api:
+              raise SystemExit("Graphics API function list is empty")
+          for renderer_path in ("site/index.html", "arqon_studio/ui/graphics.html"):
+              source = Path(renderer_path).read_text(encoding="utf-8")
+              commands = set(re.findall(r'case ["\\']([a-z_]+)["\\']\\s*:', source))
+              if commands != api:
+                  raise SystemExit(f"Graphics API/renderer mismatch in {renderer_path}: missing={sorted(api - commands)}, extra={sorted(commands - api)}")
+          print(f"Verified {len(api)} Graphics API commands in both renderers")
+          PY
 
       - name: Add installable app support
         run: |
