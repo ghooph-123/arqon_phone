@@ -578,6 +578,34 @@ mod graphics_protocol_tests {
     }
 
     #[test]
+    fn graphics_transform_and_state_commands_preserve_arguments() {
+        let cases: [(&str, &[&str]); 7] = [
+            ("@ARQON_GFX|translate|12.5|-8", &["12.5", "-8"]),
+            ("@ARQON_GFX|rotate|45", &["45"]),
+            ("@ARQON_GFX|scale|2|0.5", &["2", "0.5"]),
+            ("@ARQON_GFX|camera|100|200|1.5", &["100", "200", "1.5"]),
+            ("@ARQON_GFX|clip_rect|10|20|300|200", &["10", "20", "300", "200"]),
+            ("@ARQON_GFX|shadow|#000000|12|3|-2", &["#000000", "12", "3", "-2"]),
+            ("@ARQON_GFX|alpha|0.45", &["0.45"]),
+        ];
+
+        for (raw, expected) in cases {
+            let (kind, args) = parse_graphics_command(raw).expect("transform/effect command should parse");
+            assert_eq!(args, expected.iter().map(|value| value.to_string()).collect::<Vec<_>>(), "wrong arguments for {kind}");
+        }
+
+        for raw in [
+            "@ARQON_GFX|push_state",
+            "@ARQON_GFX|pop_state",
+            "@ARQON_GFX|reset_transform",
+            "@ARQON_GFX|present",
+        ] {
+            let (_, args) = parse_graphics_command(raw).expect("state command should parse");
+            assert!(args.is_empty(), "state command unexpectedly has arguments: {raw}");
+        }
+    }
+
+    #[test]
     fn graphics_parser_rejects_incomplete_geometry_commands() {
         for raw in [
             "@ARQON_GFX|rect|10|20|30|40",
