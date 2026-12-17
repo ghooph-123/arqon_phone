@@ -12,8 +12,8 @@ pub type ComponentData = BTreeMap<String, PropertyValue>;
 /// Genre-neutral object definition.
 ///
 /// This describes data only: it does not prescribe what an object means or
-/// execute its behavior. Games can define characters, UI elements, vehicles,
-/// planets, particles, devices, or entirely custom object types.
+/// execute its behavior. Object categories, fields, and behavior are entirely
+/// defined by the game author.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct GameObjectDefinition {
     pub id: GameObjectId,

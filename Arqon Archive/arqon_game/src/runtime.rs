@@ -122,8 +122,8 @@ impl Entity {
     }
 }
 
-/// General-purpose scene/world storage. It does not assume tiles, players,
-/// inventories, cameras, a genre, or a particular physics model.
+/// General-purpose scene/world storage. It does not assume genre-specific
+/// entities, gameplay systems, content categories, or a particular physics model.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct RuntimeWorld {
     pub name: String,
