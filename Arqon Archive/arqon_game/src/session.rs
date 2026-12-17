@@ -113,6 +113,24 @@ impl GameSession {
         Ok(true)
     }
 
+    /// Captures generic scene/world state and simulation timing.
+    pub fn snapshot(&self) -> Result<crate::snapshot::GameSnapshot, String> {
+        crate::snapshot::GameSnapshot::new(&self.scenes, self.elapsed_seconds, self.frame)
+    }
+
+    /// Restores scene/world state and timing while retaining registered systems
+    /// and input mappings. Systems should reset their own private state as needed.
+    pub fn restore_snapshot(&mut self, snapshot: crate::snapshot::GameSnapshot) -> Result<(), String> {
+        snapshot.validate()?;
+        self.scenes = snapshot.scenes;
+        self.elapsed_seconds = snapshot.elapsed_seconds;
+        self.frame = snapshot.frame;
+        self.scheduler.restore_tick(snapshot.frame);
+        self.state = RuntimeState::Ready;
+        self.events.drain_all();
+        Ok(())
+    }
+
     pub fn publish_event(&mut self, event: RuntimeEvent) -> Result<(), String> {
         self.events.publish(event)
     }
@@ -180,6 +198,25 @@ mod tests {
         session.start().unwrap();
         assert!(session.advance(0.02, &InputFrame::default()).unwrap());
         assert_eq!(session.frame(), 1);
+    }
+
+    #[test]
+    fn generic_snapshot_restores_scenes_and_clock_without_dropping_systems() {
+        let mut session = GameSession::new();
+        session.create_scene("first").unwrap();
+        session.register_system(CounterSystem).unwrap();
+        session.start().unwrap();
+        session.advance(0.05, &InputFrame::default()).unwrap();
+        let snapshot = session.snapshot().unwrap();
+        session.create_scene("temporary").unwrap();
+        session.restore_snapshot(snapshot).unwrap();
+        assert_eq!(session.scenes.len(), 1);
+        assert_eq!(session.frame(), 1);
+        assert_eq!(session.elapsed_seconds(), 0.05);
+        assert_eq!(session.state(), RuntimeState::Ready);
+        session.start().unwrap();
+        session.advance(0.05, &InputFrame::default()).unwrap();
+        assert_eq!(session.frame(), 2);
     }
 
     #[test]
