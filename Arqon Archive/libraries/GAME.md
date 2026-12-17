@@ -24,9 +24,9 @@ A complete runnable example is in `game_example.arq`.
 
 ## Important current limitations
 
-This is the first public Game-to-Graphics connection, not the completed Game runtime. It currently provides immediate 2D drawing only. It does not yet expose generic scene/entity/component authoring, a continuous game loop, normalized input, physics simulation, 3D rendering, or standalone Windows game windows.
+This is the first public Game-to-Graphics connection, not the completed Game runtime. It currently provides immediate 2D drawing only. It does not yet expose generic scene/entity/component authoring, a continuous game loop, normalized input, physics simulation, 3D rendering, or standalone Windows game windows. It ships no sample gameplay or genre templates.
 
-The older `g_touch_*` and `g_platformer_start` functions remain temporarily for compatibility with existing experiments. They are legacy interfaces, not the direction of the universal Game API.
+The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
 
 ## Architecture
 
@@ -37,6 +37,6 @@ The Rust Game runtime remains a temporary bootstrap implementation while the Arq
 
 ## Generic items and inventory
 
-The item registry and inventory store arbitrary game-defined items. They do not require items to be blocks, weapons, potions or any other genre-specific category. Each item can have tags, typed properties, stack limits and game-defined actions.
+The generic item and inventory data structures store only developer-defined identifiers, metadata, stack limits, and action names with parameters. The Game core ships no sample items, categories, or predefined action meanings.
 
 The Game core treats an action as a name plus structured parameters. It does not decide what actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device` mean. A game-specific module interprets those names. The current Rust implementation is still temporary bootstrap code; the public Arqon-authored item API remains future work.

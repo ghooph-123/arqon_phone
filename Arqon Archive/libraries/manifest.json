@@ -23,7 +23,7 @@
       "version": "0.2.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Начальный универсальный 2D API поверх Graphics; игровой runtime и сцены подключаются поэтапно.",
+      "description": "Универсальный фасад 2D-рисования поверх Graphics; игровой контент и правила полностью определяет разработчик.",
       "dependencies": [
         "graphics"
       ],
@@ -33,8 +33,7 @@
       "status": "experimental",
       "capabilities": [
         "2d-rendering-facade",
-        "graphics-integration",
-        "legacy-touch-controls"
+        "graphics-integration"
       ]
     }
   ]

@@ -29,28 +29,3 @@ fn game_draw_text(x, y, size, color, value): {
 fn game_frame_present(): {
     call g_present()
 }
-
-// Legacy touch-game protocol. Kept temporarily for existing examples.
-fn g_touch_world(title, width, height, crystals): {
-    say("@ARQON_TOUCH|world|{title}|{width}|{height}|{crystals}")
-}
-fn g_touch_player(x, y): {
-    say("@ARQON_TOUCH|player|{x}|{y}")
-}
-fn g_touch_wall(x, y, width, height): {
-    say("@ARQON_TOUCH|wall|{x}|{y}|{width}|{height}")
-}
-fn g_touch_crystal(x, y): {
-    say("@ARQON_TOUCH|crystal|{x}|{y}")
-}
-fn g_touch_exit(x, y): {
-    say("@ARQON_TOUCH|exit|{x}|{y}")
-}
-fn g_touch_start(): {
-    say("@ARQON_TOUCH|start")
-}
-
-// Legacy native platformer entry point. This is not the universal Game API.
-fn g_platformer_start(title, seed): {
-    ret call g_platformer_start_native(title, seed)
-}

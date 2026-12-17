@@ -14,8 +14,6 @@ on:
       - 'Arqon Archive/arqon_graphics/**'
       - 'Arqon Archive/libraries/**'
       - 'Arqon Archive/LIBRARY_SYSTEM.md'
-      - 'Arqon Archive/examples/09_greenfall_2d.arq'
-      - 'Arqon Archive/examples/10_forest_lights_mobile.arq'
       - 'Arqon Archive/examples/11_graphics_primitives.arq'
       - 'Arqon Archive/arqon_engine/tests/examples.rs'
 
@@ -241,7 +239,6 @@ jobs:
       - name: Copy graphics smoke-test programs
         run: |
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
-          cp examples/10_forest_lights_mobile.arq "$WEB_DIR/forest_lights_mobile.arq"
           cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
 
       - name: Install Rust
@@ -281,7 +278,7 @@ jobs:
           cd "${{ steps.locate.outputs.web_dir }}"
           node --input-type=module <<'JS'
           import { readFile } from "node:fs/promises";
-          import init, { run_arqon, run_arqon_step, step_game_world, create_platformer_session, run_platformer_program, step_platformer_session, set_platformer_paused, reset_platformer_session, mine_platformer_tile, place_platformer_tile, register_platformer_object, spawn_platformer_object, set_platformer_object_velocity, despawn_platformer_object, save_platformer_session, load_platformer_session, list_arqon_libraries } from "./pkg/arqon_web.js";
+          import init, { run_arqon, run_arqon_step, list_arqon_libraries } from "./pkg/arqon_web.js";
 
           const wasm = await readFile("./pkg/arqon_web_bg.wasm");
           await init({ module_or_path: wasm });
@@ -325,135 +322,6 @@ jobs:
           ]) {
             if (!graphicsOutput.includes(command)) throw new Error("Graphics API missing command: " + command);
           }
-
-          const runtimeWorld = {
-            title: "Runtime test", width: 200, height: 120,
-            player: { x: 20, y: 60, radius: 8, speed: 100, dash_speed: 200 },
-            walls: [{ x: 50, y: 40, width: 12, height: 40 }],
-            crystals: [{ x: 90, y: 60, active: true }],
-            exit: { x: 170, y: 60 }, collected: 0, won: false
-          };
-          const movedWorld = JSON.parse(step_game_world(JSON.stringify(runtimeWorld), 1, 0, false, 0.05));
-          if (!(movedWorld.world.player.x > 20 && movedWorld.world.player.x < 43)) {
-            throw new Error("Rust game runtime movement/collision regression: " + JSON.stringify(movedWorld));
-          }
-          const collectWorld = {
-            ...runtimeWorld,
-            player: { x: 82, y: 60, radius: 8, speed: 100, dash_speed: 200 },
-            walls: []
-          };
-          const collectedStep = JSON.parse(step_game_world(JSON.stringify(collectWorld), 0, 0, false, 0.016));
-          if (collectedStep.world.collected !== 1 || !collectedStep.events.some(event => event.Collected?.total === 1)) {
-            throw new Error("Rust game runtime event regression: " + JSON.stringify(collectedStep));
-          }
-
-          const platformerProgram = [
-            "// @arqon:platformer",
-            "lib game",
-            'call g_platformer_start("CI Platformer", 2026)'
-          ].join("\n");
-          const platformerLaunch = JSON.parse(run_platformer_program(platformerProgram, 640, 360));
-          if (platformerLaunch.title !== "CI Platformer" ||
-              platformerLaunch.seed !== 2026 ||
-              !platformerLaunch.session ||
-              platformerLaunch.output !== "") {
-            throw new Error("Arqon native platformer launch failed: " + JSON.stringify(platformerLaunch));
-          }
-          let platformerSession = platformerLaunch.session;
-          const initialPlayerX = platformerSession.player.x;
-          const initialCameraX = platformerSession.camera.x;
-          let platformerFrame;
-          for (let frame = 0; frame < 30; frame++) {
-            platformerFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
-            platformerSession = platformerFrame.session;
-          }
-          if (!(platformerSession.player.x > initialPlayerX) ||
-              !(platformerSession.camera.x > initialCameraX) ||
-              !Array.isArray(platformerFrame.tiles) ||
-              platformerFrame.tiles.length === 0 ||
-              platformerSession.world.chunks.length === 0) {
-            throw new Error("Rust platformer runtime/camera/chunk rendering regression: " + JSON.stringify({
-              player: platformerSession.player, camera: platformerSession.camera,
-              visibleTiles: platformerFrame.tiles?.length, chunks: platformerSession.world.chunks?.length
-            }));
-          }
-
-          platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(platformerSession), true));
-          const pausedPlayerState = [
-            platformerSession.player.x, platformerSession.player.y,
-            platformerSession.player.velocity_x, platformerSession.player.velocity_y,
-            platformerSession.camera.x, platformerSession.camera.y
-          ];
-          const pausedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, true, 1 / 60, 640, 360));
-          const resumedPlayerState = [
-            pausedFrame.session.player.x, pausedFrame.session.player.y,
-            pausedFrame.session.player.velocity_x, pausedFrame.session.player.velocity_y,
-            pausedFrame.session.camera.x, pausedFrame.session.camera.y
-          ];
-          const pauseStateChanged = pausedPlayerState.some((value, index) =>
-            Math.abs(resumedPlayerState[index] - value) > 1e-4
-          );
-          if (!pausedFrame.session.paused || pauseStateChanged) {
-            throw new Error("Platformer pause did not freeze authoritative state: " + JSON.stringify({ paused: pausedFrame.session.paused, before: pausedPlayerState, after: resumedPlayerState }));
-          }
-          platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(pausedFrame.session), false));
-          const resumedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
-          if (resumedFrame.session.paused || !(resumedFrame.session.player.x > pausedPlayerState[0] + 1e-4)) {
-            throw new Error("Platformer resume did not continue the authoritative runtime state.");
-          }
-
-          const resetSession = JSON.parse(reset_platformer_session(JSON.stringify(resumedFrame.session)));
-          if (resetSession.paused || resetSession.player.x !== initialPlayerX || resetSession.terrain.seed !== platformerLaunch.seed) {
-            throw new Error("Platformer reset did not restore its seeded initial state.");
-          }
-
-          const interactionFrame = JSON.parse(step_platformer_session(JSON.stringify(resetSession), 0, false, 1 / 60, 640, 360));
-          const surfaceBlock = interactionFrame.tiles.find(tile => tile.x === 5 && tile.id === 1);
-          if (!surfaceBlock) throw new Error("Platformer test could not locate the seeded surface block.");
-          const mined = JSON.parse(mine_platformer_tile(JSON.stringify(interactionFrame.session), BigInt(surfaceBlock.x), BigInt(surfaceBlock.y)));
-          const grassCount = mined.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
-            .reduce((total, stack) => total + stack.count, 0);
-          if (grassCount !== 1 || mined.session.world.chunks.length === 0) {
-            throw new Error("Mining did not add the configured block drop to inventory.");
-          }
-          const placed = JSON.parse(place_platformer_tile(JSON.stringify(mined.session), BigInt(surfaceBlock.x), BigInt(surfaceBlock.y), 1));
-          const placedTile = placed.tiles.find(tile => tile.x === surfaceBlock.x && tile.y === surfaceBlock.y);
-          const remainingGrass = placed.session.inventory.slots.flat().filter(stack => stack && stack.item === 1)
-            .reduce((total, stack) => total + stack.count, 0);
-          if (!placedTile || placedTile.id !== 1 || remainingGrass !== 0) {
-            throw new Error("Block placement did not restore the tile and consume its inventory item.");
-          }
-
-          const objectDefinition = JSON.stringify({
-            id: 99, name: "CI Moving Object", tags: ["test", "moving"],
-            properties: {}, components: { "test.state": { "enabled": { type: "bool", value: true } } }
-          });
-          let objectSession = JSON.parse(register_platformer_object(JSON.stringify(placed.session), objectDefinition));
-          const spawnedObject = JSON.parse(spawn_platformer_object(JSON.stringify(objectSession), 99, 100, 120, 0, 1, 1));
-          objectSession = JSON.parse(set_platformer_object_velocity(JSON.stringify(spawnedObject.session), spawnedObject.instance_id, 10, 0));
-          const objectBefore = Object.values(objectSession.objects.instances)[0];
-          const objectMoved = JSON.parse(step_platformer_session(JSON.stringify(objectSession), 0, false, 0.05, 640, 360));
-          const objectAfter = Object.values(objectMoved.session.objects.instances)[0];
-          if (Math.abs(objectAfter.transform.x - objectBefore.transform.x - 0.5) > 0.0001 ||
-              !objectAfter.components["test.state"]) {
-            throw new Error("Game object runtime did not advance its instance state.");
-          }
-          const objectRemoved = JSON.parse(despawn_platformer_object(JSON.stringify(objectMoved.session), spawnedObject.instance_id));
-          if (Object.keys(objectRemoved.objects.instances).length !== 0) {
-            throw new Error("Game object despawn did not remove the instance.");
-          }
-
-          const saveText = save_platformer_session(JSON.stringify(objectMoved.session));
-          const loadedSession = JSON.parse(load_platformer_session(saveText));
-          const loadedObject = Object.values(loadedSession.objects.instances)[0];
-          if (!loadedObject || loadedObject.transform.x !== objectAfter.transform.x ||
-              loadedSession.terrain.seed !== objectMoved.session.terrain.seed) {
-            throw new Error("Versioned platformer save/load did not preserve runtime state.");
-          }
-          let invalidSaveRejected = false;
-          try { load_platformer_session(JSON.stringify({ format: "other", version: 1, session: {} })); }
-          catch { invalidSaveRejected = true; }
-          if (!invalidSaveRejected) throw new Error("Platformer save loader accepted an invalid save format.");
 
           const listProgram = [
             'let mods = ["Fabric", "OptiFine", "Sodium"]',
@@ -514,17 +382,6 @@ jobs:
             }
           }
 
-          const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
-          const forestOutput = run_arqon(forestSource);
-          const forestStep = run_arqon_step(forestSource, [], 123);
-          if (!forestStep.done || forestStep.prompt !== null || forestStep.output !== forestOutput) {
-            throw new Error("WASM mobile graphics step regression: " + JSON.stringify(forestStep));
-          }
-          if (!forestOutput.includes("@ARQON_TOUCH|world|Лесные огни|800|600|8") ||
-              (forestOutput.match(/@ARQON_TOUCH\|crystal\|/g) || []).length !== 8 ||
-              !forestOutput.includes("@ARQON_TOUCH|start")) {
-            throw new Error("WASM mobile graphics program regression: " + JSON.stringify(forestOutput));
-          }
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
