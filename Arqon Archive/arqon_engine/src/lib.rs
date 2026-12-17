@@ -1317,6 +1317,31 @@ impl<'a> Runtime<'a> {
         Ok(values)
     }
 
+    fn evaluate_has(&mut self, args: &[Expr], line: usize) -> Result<Value, ArqonError> {
+        if args.len() != 2 {
+            return Err(error("Argument Error", "has expects two arguments", line));
+        }
+        let list_name = match &args[0] {
+            Expr::Variable(variable, _) => variable,
+            _ => return Err(error("Type Error", "has expects a list variable as its first argument", line)),
+        };
+        let list = self.get(list_name)
+            .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), line))?;
+        let items = match list {
+            Value::List(items) => items,
+            other => return Err(error("Type Error", format!("has expects a list, got {}", other.type_name()), line)),
+        };
+        let sought = self.evaluate(&args[1])?;
+        Ok(Value::Bool(items.iter().any(|item| strict_value_equal(item, &sought))))
+    }
+
+    fn evaluate_cln(&mut self, args: &[Expr], line: usize) -> Result<Value, ArqonError> {
+        if args.len() != 1 {
+            return Err(error("Argument Error", "cln expects one argument", line));
+        }
+        self.evaluate(&args[0])
+    }
+
     fn evaluate(&mut self, expr: &Expr) -> Result<Value, ArqonError> {
         match expr {
             Expr::Value(Value::Text(text), line) => {
@@ -1451,28 +1476,10 @@ impl<'a> Runtime<'a> {
 
             Expr::Call(name, args, line) => {
                 if name == "has" {
-                    if args.len() != 2 {
-                        return Err(error("Argument Error", "has expects two arguments", *line));
-                    }
-                    let list_name = match &args[0] {
-                        Expr::Variable(variable, _) => variable,
-                        _ => return Err(error("Type Error", "has expects a list variable as its first argument", *line)),
-                    };
-                    let list = self.get(list_name)
-                        .ok_or_else(|| error("Name Error", format!("Unknown name '{list_name}'"), *line))?;
-                    let items = match list {
-                        Value::List(items) => items,
-                        other => return Err(error("Type Error", format!("has expects a list, got {}", other.type_name()), *line)),
-                    };
-                    let sought = self.evaluate(&args[1])?;
-                    return Ok(Value::Bool(items.iter().any(|item| strict_value_equal(item, &sought))));
+                    return self.evaluate_has(args, *line);
                 }
-
                 if name == "cln" {
-                    if args.len() != 1 {
-                        return Err(error("Argument Error", "cln expects one argument", *line));
-                    }
-                    return Ok(self.evaluate(&args[0])?.clone());
+                    return self.evaluate_cln(args, *line);
                 }
 
                 let values = self.evaluate_arguments(args, *line)?;
