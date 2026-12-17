@@ -116,3 +116,16 @@ The manager activates the first inserted scene by default. Scene switching is cu
 The Windows Game Runtime test run exposed an existing inventory insertion bug: after placing the requested amount into the first empty slot, insertion continued through every remaining empty slot and created zero-count stacks. This made otherwise valid platformer sessions fail validation and broke save round-trip tests.
 
 Fixed the insertion loop to stop as soon as the requested amount is fully placed, and added a regression test for inserting one item into the default-capacity inventory. The diagnostic for invalid stack sizes now reports the item ID, actual count, allowed limit and stackability.
+
+## Host-independent input action mapping added
+
+The generic `input` module now adds:
+
+- Named `InputContext` objects with explicit priorities and enable/disable controls.
+- Button mappings from host-provided normalized source names to game-defined actions.
+- Axis mappings with configurable scale and deadzone.
+- An `ActionFrame` containing down/pressed/released actions and resolved axes.
+- Higher-priority contexts override lower-priority mappings for the same action; mappings within one priority layer combine deterministically.
+- No keyboard/controller/window/OS APIs are embedded in Game. The host supplies `InputFrame` source names.
+
+This is a mapping contract only. Device discovery, rebinding UI, persistence of user preferences and actual host event translation remain outside this module.
