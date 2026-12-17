@@ -275,3 +275,37 @@ fn runtime_graphics_showcase_uses_every_graphics_command() {
     }
     assert!(output.contains("Все команды graphics выполнены."));
 }
+
+#[test]
+fn game_library_camera_is_authored_in_arq_and_preserves_camera_operations() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let camera = call game_camera_new(800, 600, 0)
+say(call game_camera_valid(camera))
+let followed = call game_camera_follow(camera, 1200, 900, 1)
+say(followed)
+say(call game_camera_world_to_screen(followed, 1200, 900))
+say(call game_camera_screen_to_world(followed, 400, 300))
+say(call game_camera_visible_tile_bounds(followed, 16, 1))
+let invalid = call game_camera_new(0, 600, 0)
+say(call game_camera_valid(invalid))
+let smooth_camera = call game_camera_new(800, 600, 5)
+let smooth_followed = call game_camera_follow(smooth_camera, 1200, 900, 0.016)
+say(smooth_followed nm 0 > 0)
+say(smooth_followed nm 0 < 800)
+say(smooth_followed nm 1 > 0)
+say(smooth_followed nm 1 < 600)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored Game camera API should execute");
+    assert_eq!(
+        output,
+        "True\n800, 600, 800, 600, 0\n400, 300\n1200, 900\n49, 36, 101, 76\nFalse\nTrue\nTrue\nTrue\nTrue\n"
+    );
+}
+

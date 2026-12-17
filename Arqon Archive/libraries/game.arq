@@ -29,3 +29,155 @@ fn game_draw_text(x, y, size, color, value): {
 fn game_frame_present(): {
     call g_present()
 }
+
+// Camera2D is authored in Arqon. Camera state is a five-value list:
+// [x, y, viewport_width, viewport_height, smoothing].
+fn game_camera_valid(camera): {
+    if len(camera) != 5: {
+        ret False
+    }
+    if type(camera nm 0) != "Number": {
+        ret False
+    }
+    if type(camera nm 1) != "Number": {
+        ret False
+    }
+    if type(camera nm 2) != "Number": {
+        ret False
+    }
+    if type(camera nm 3) != "Number": {
+        ret False
+    }
+    if type(camera nm 4) != "Number": {
+        ret False
+    }
+    if camera nm 2 <= 0: {
+        ret False
+    }
+    if camera nm 3 <= 0: {
+        ret False
+    }
+    if camera nm 4 < 0: {
+        ret False
+    }
+    ret True
+}
+
+fn game_camera_new(viewport_width, viewport_height, smoothing): {
+    if type(viewport_width) != "Number": {
+        ret []
+    }
+    if type(viewport_height) != "Number": {
+        ret []
+    }
+    if type(smoothing) != "Number": {
+        ret []
+    }
+    if viewport_width <= 0: {
+        ret []
+    }
+    if viewport_height <= 0: {
+        ret []
+    }
+    if smoothing < 0: {
+        ret []
+    }
+    ret [0, 0, viewport_width, viewport_height, smoothing]
+}
+
+fn game_camera_follow(camera, target_x, target_y, delta_seconds): {
+    let valid = call game_camera_valid(camera)
+    if valid == False: {
+        ret []
+    }
+    if type(target_x) != "Number": {
+        ret []
+    }
+    if type(target_y) != "Number": {
+        ret []
+    }
+    if type(delta_seconds) != "Number": {
+        ret []
+    }
+    if delta_seconds <= 0: {
+        ret camera
+    }
+
+    let amount = 1
+    if camera nm 4 > 0: {
+        let exponent = -camera nm 4 * min(delta_seconds, 0.25)
+        ch amount = 1 - (2.718281828459045 ** exponent)
+    }
+
+    let target_left = target_x - camera nm 2 * 0.5
+    let target_top = target_y - camera nm 3 * 0.5
+    let next_x = camera nm 0 + (target_left - camera nm 0) * amount
+    let next_y = camera nm 1 + (target_top - camera nm 1) * amount
+    ret [next_x, next_y, camera nm 2, camera nm 3, camera nm 4]
+}
+
+fn game_camera_world_to_screen(camera, world_x, world_y): {
+    let valid = call game_camera_valid(camera)
+    if valid == False: {
+        ret []
+    }
+    if type(world_x) != "Number": {
+        ret []
+    }
+    if type(world_y) != "Number": {
+        ret []
+    }
+    ret [world_x - camera nm 0, world_y - camera nm 1]
+}
+
+fn game_camera_screen_to_world(camera, screen_x, screen_y): {
+    let valid = call game_camera_valid(camera)
+    if valid == False: {
+        ret []
+    }
+    if type(screen_x) != "Number": {
+        ret []
+    }
+    if type(screen_y) != "Number": {
+        ret []
+    }
+    ret [screen_x + camera nm 0, screen_y + camera nm 1]
+}
+
+fn game_camera_visible_tile_bounds(camera, tile_size, margin): {
+    let valid = call game_camera_valid(camera)
+    if valid == False: {
+        ret []
+    }
+    if type(tile_size) != "Number": {
+        ret []
+    }
+    if type(margin) != "Number": {
+        ret []
+    }
+    if tile_size <= 0: {
+        ret []
+    }
+    if tile_size > 65535: {
+        ret []
+    }
+    if flr(tile_size) != tile_size: {
+        ret []
+    }
+    if margin < 0: {
+        ret []
+    }
+    if margin > 64: {
+        ret []
+    }
+    if flr(margin) != margin: {
+        ret []
+    }
+
+    let left = flr(camera nm 0 / tile_size) - margin
+    let top = flr(camera nm 1 / tile_size) - margin
+    let right = cel((camera nm 0 + camera nm 2) / tile_size) + margin
+    let bottom = cel((camera nm 1 + camera nm 3) / tile_size) + margin
+    ret [left, top, right, bottom]
+}
+
