@@ -398,7 +398,7 @@ jobs:
           }
           platformerSession = JSON.parse(set_platformer_paused(JSON.stringify(pausedFrame.session), false));
           const resumedFrame = JSON.parse(step_platformer_session(JSON.stringify(platformerSession), 1, false, 1 / 60, 640, 360));
-          if (resumedFrame.session.paused || !(resumedFrame.session.player.x > pausedPlayerX)) {
+          if (resumedFrame.session.paused || !(resumedFrame.session.player.x > pausedPlayerState[0] + 1e-4)) {
             throw new Error("Platformer resume did not continue the authoritative runtime state.");
           }
 
