@@ -326,6 +326,58 @@ jobs:
             if (!graphicsOutput.includes(command)) throw new Error("Graphics API missing command: " + command);
           }
 
+          const fullGraphicsProgram = [
+            "lib graphics",
+            'call g_window("Graphics | Test", 800, 600)',
+            'call g_clear("#101010")',
+            'call g_rect(1, 2, 30, 40, "#ffffff")',
+            'call g_rect_outline(1, 2, 30, 40, 2, "#ffffff")',
+            'call g_round_rect(1, 2, 30, 40, 5, "#ffffff")',
+            'call g_circle(10, 20, 5, "#ffffff")',
+            'call g_circle_outline(10, 20, 5, 2, "#ffffff")',
+            'call g_ellipse(10, 20, 8, 4, "#ffffff")',
+            'call g_ellipse_outline(10, 20, 8, 4, 2, "#ffffff")',
+            'call g_triangle(1, 2, 3, 4, 5, 6, "#ffffff")',
+            'call g_arc(10, 20, 8, 0, 180, 2, "#ffffff")',
+            'call g_line(1, 2, 3, 4, 2, "#ffffff")',
+            'call g_text(10, 20, 18, "#ffffff", "A | B")',
+            'call g_text_align("center")',
+            'call g_font("Arial Black, sans-serif", "700")',
+            'call g_alpha(0.5)',
+            'call g_shadow("#000000", 8, 2, 3)',
+            'call g_translate(1, 2)',
+            'call g_rotate(45)',
+            'call g_scale(2, 2)',
+            'call g_reset_transform()',
+            'call g_camera(10, 20, 1.5)',
+            'call g_clip_rect(0, 0, 100, 100)',
+            'call g_push_state()',
+            'call g_pop_state()',
+            'call g_image(0, 0, 16, 16, "https://example.test/image.png")',
+            'call g_sprite(0, 0, 16, 16, 20, 20, 16, 16, "https://example.test/sprite|sheet.png")',
+            'call g_gradient_rect(0, 0, 100, 100, "#000000", "#ffffff")',
+            'call g_quadratic(0, 0, 10, 20, 30, 40, 2, "#ffffff")',
+            'call g_bezier(0, 0, 10, 20, 30, 40, 50, 60, 2, "#ffffff")',
+            'call g_animated_sprite(16, 16, 4, 12, 0, 0, 64, 64, "https://example.test/sheet.png")',
+            'call g_present()'
+          ].join("\n");
+          const fullGraphicsOutput = run_arqon(fullGraphicsProgram);
+          for (const command of [
+            "@ARQON_GFX|window|Graphics | Test|800|600",
+            "@ARQON_GFX|text|10|20|18|#ffffff|A | B",
+            "@ARQON_GFX|font|Arial Black, sans-serif|700",
+            "@ARQON_GFX|sprite|0|0|16|16|20|20|16|16|https://example.test/sprite|sheet.png",
+            "@ARQON_GFX|animated_sprite|16|16|4|12|0|0|64|64|https://example.test/sheet.png",
+            "@ARQON_GFX|present"
+          ]) {
+            if (!fullGraphicsOutput.includes(command)) throw new Error("Full Graphics API regression: " + command + " missing from " + JSON.stringify(fullGraphicsOutput));
+          }
+          const expectedGraphicsCommands = 31;
+          const actualGraphicsCommands = (fullGraphicsOutput.match(/@ARQON_GFX\\|/g) || []).length;
+          if (actualGraphicsCommands !== expectedGraphicsCommands) {
+            throw new Error("Graphics API command count mismatch: " + actualGraphicsCommands + " !== " + expectedGraphicsCommands);
+          }
+
           const runtimeWorld = {
             title: "Runtime test", width: 200, height: 120,
             player: { x: 20, y: 60, radius: 8, speed: 100, dash_speed: 200 },
