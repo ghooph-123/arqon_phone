@@ -482,6 +482,17 @@ mod graphics_protocol_tests {
         assert_eq!(text.0, "text");
         assert_eq!(text.1, vec!["10", "20", "18", "#ffffff", "A | B"]);
 
+        let gradient = parse_graphics_command("@ARQON_GFX|gradient_rect|0|0|800|600|#101820|#304050").unwrap();
+        assert_eq!(gradient.1.len(), 6);
+        assert_eq!(gradient.1[5], "#304050");
+        let quadratic = parse_graphics_command("@ARQON_GFX|quadratic|10|20|80|100|160|20|3|#ffffff").unwrap();
+        assert_eq!(quadratic.1.len(), 8);
+        let bezier = parse_graphics_command("@ARQON_GFX|bezier|10|100|80|0|160|200|240|100|4|#ffaa55").unwrap();
+        assert_eq!(bezier.1.len(), 10);
+        let animated = parse_graphics_command("@ARQON_GFX|animated_sprite|32|32|6|12|100|100|128|128|https://example.test/sheet.png").unwrap();
+        assert_eq!(animated.1.len(), 9);
+        assert_eq!(animated.1[8], "https://example.test/sheet.png");
+
         let align = parse_graphics_command("@ARQON_GFX|text_align|center").unwrap();
         assert_eq!(align.1, vec!["center"]);
         let sprite = parse_graphics_command("@ARQON_GFX|sprite|0|0|32|32|100|100|64|64|https://example.test/a|b.png").unwrap();
