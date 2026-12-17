@@ -1,3 +1,4 @@
+use crate::input::ActionFrame;
 use crate::runtime::{InputFrame, RuntimeWorld};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,6 +19,7 @@ pub struct FrameContext<'a> {
     pub delta_seconds: f64,
     pub elapsed_seconds: f64,
     pub input: &'a InputFrame,
+    pub actions: &'a ActionFrame,
 }
 
 /// A namespaced event envelope. The event kind identifies its schema; payload
@@ -136,6 +138,7 @@ impl RuntimeScheduler {
         delta_seconds: f64,
         elapsed_seconds: f64,
         input: &InputFrame,
+        actions: &ActionFrame,
         events: &mut EventQueue,
     ) -> Result<u64, String> {
         input.validate()?;
@@ -151,6 +154,7 @@ impl RuntimeScheduler {
             delta_seconds,
             elapsed_seconds,
             input,
+            actions,
         };
 
         let mut order: Vec<usize> = (0..self.systems.len()).collect();
@@ -207,7 +211,7 @@ mod tests {
         }
         let mut world = RuntimeWorld::new("test").unwrap();
         let mut events = EventQueue::default();
-        scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &mut events).unwrap();
+        scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &ActionFrame::default(), &mut events).unwrap();
         assert_eq!(*output.lock().unwrap(), vec!["pre", "update-a", "update-b", "late"]);
         assert_eq!(events.len(), 4);
         assert_eq!(scheduler.tick(), 1);
@@ -232,7 +236,7 @@ mod tests {
         scheduler.register(make()).unwrap();
         assert!(scheduler.register(make()).is_err());
         let mut world = RuntimeWorld::new("test").unwrap();
-        assert!(scheduler.run_frame(&mut world, f64::NAN, 0.0, &InputFrame::default(), &mut EventQueue::default()).is_err());
+        assert!(scheduler.run_frame(&mut world, f64::NAN, 0.0, &InputFrame::default(), &ActionFrame::default(), &mut EventQueue::default()).is_err());
         assert_eq!(scheduler.tick(), 0);
     }
 
