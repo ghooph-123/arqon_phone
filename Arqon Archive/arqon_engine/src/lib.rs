@@ -2620,7 +2620,7 @@ mod tests {
     fn str_converts_values_to_text() {
         assert_eq!(
             run("say(str(12.5), str(True), str(\"Arqon\"))").unwrap(),
-            "12.5TrueArqon\\n"
+            "12.5TrueArqon\n"
         );
     }
 
@@ -2628,7 +2628,7 @@ mod tests {
     fn num_converts_text_to_number() {
         assert_eq!(
             run("say(num(\"  12.5  \"), num(\"-3\"))").unwrap(),
-            "12.5-3\\n"
+            "12.5-3\n"
         );
     }
 
