@@ -452,18 +452,24 @@
         throw new Error("Rust Platformer Runtime is not loaded.");
       }
       const canvas = $("game-canvas");
-      canvas.width = 960;
-      canvas.height = 540;
-      const ctx = canvas.getContext("2d");
+      // Keep game coordinates logical (960x540), but render at the device's
+      // native pixel density so the browser does not enlarge a low-res bitmap.
+      const logicalWidth = 960;
+      const logicalHeight = 540;
+      const pixelRatio = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+      canvas.width = Math.round(logicalWidth * pixelRatio);
+      canvas.height = Math.round(logicalHeight * pixelRatio);
+      const ctx = canvas.getContext("2d", { alpha: false });
       if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
+      ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
       $("touch-dash").textContent = "ПРЫЖОК";
       touchGame = {
         platformer:true,
         title:launch.title,
         session:launch.session,
         ctx,
-        width:canvas.width,
-        height:canvas.height,
+        width:logicalWidth,
+        height:logicalHeight,
         input:{x:0,y:0},
         interactionMode:"mine",
         last:0
