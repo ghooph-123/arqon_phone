@@ -1954,7 +1954,12 @@ impl<'a> Runtime<'a> {
                         loop_result = Err(issue);
                         break;
                     }
-                    self.locals.last_mut().expect("temporary list-loop scope").insert(item_name.clone(), item);
+                    if let Some(scope) = self.locals.last_mut() {
+                        scope.insert(item_name.clone(), item);
+                    } else {
+                        loop_result = Err(error("Runtime Error", "List-loop scope is unavailable", *line));
+                        break;
+                    }
                     self.loop_depth += 1;
                     let result = self.execute_block(body);
                     self.loop_depth -= 1;
@@ -3234,6 +3239,29 @@ say(item)
         assert!(run("let values = [1] :: lp values as item: { add values 2 }").unwrap_err().contains("Runtime Error"));
         assert!(run("let values = [1] :: lp values as item: { del values 0 }").unwrap_err().contains("Runtime Error"));
         assert!(run("let values = [1] :: lp values as item: { clear values }").unwrap_err().contains("Runtime Error"));
+    }
+
+    #[test]
+    fn lists_accept_variables_and_function_calls_as_elements() {
+        let program = r#"
+let name = "Arqon"
+let count = 15
+fn get_name(): {
+    ret "Engine"
+}
+let values = [name, count, call get_name(), inp()]
+say(type(values nm 0), ":", values nm 0)
+say(type(values nm 1), ":", values nm 1)
+say(type(values nm 2), ":", values nm 2)
+say(type(values nm 3), ":", values nm 3)
+"#;
+        let output = run_with_input(program, |_| Ok("input, with commas".into())).unwrap();
+        assert_eq!(output, "Text:Arqon\nNumber:15\nText:Engine\nText:input, with commas\n");
+    }
+
+    #[test]
+    fn list_loop_preserves_the_existing_counting_loop() {
+        assert_eq!(run("lp 3: { say(\"old\") }").unwrap(), "old\nold\nold\n");
     }
 
     #[test]
