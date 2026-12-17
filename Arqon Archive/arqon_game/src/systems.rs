@@ -258,7 +258,7 @@ mod tests {
         scheduler.register(SpawnSystem).unwrap();
         let mut world = RuntimeWorld::new("test").unwrap();
         let mut events = EventQueue::default();
-        scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &mut events).unwrap();
+        scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &ActionFrame::default(), &mut events).unwrap();
         assert_eq!(world.len(), 1);
         assert_eq!(events.iter().next().unwrap().kind, "custom.entity_spawned");
     }
