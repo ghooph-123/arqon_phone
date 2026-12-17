@@ -151,7 +151,7 @@ impl InputActionMap {
                         let adjusted = if magnitude <= *deadzone {
                             0.0
                         } else {
-                            raw.signum() * ((magnitude - deadzone) / (1.0 - deadzone)) * scale
+                            raw.signum() * ((magnitude - *deadzone) / (1.0 - *deadzone)) * scale
                         };
                         let value = result.axes.entry(action.clone()).or_insert(0.0);
                         *value = (*value + adjusted).clamp(-1.0, 1.0);
