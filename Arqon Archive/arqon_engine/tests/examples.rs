@@ -381,7 +381,7 @@ say(call game_inventory_valid(inserted nm 1, registry))
 let removed = call game_inventory_remove_result(inserted nm 1, 1, 12, registry)
 say(removed nm 0)
 say(call game_inventory_count(removed nm 1, 1))
-let full = call game_inventory_insert_result(removed nm 1, 99, registry)
+let full = call game_inventory_insert_result(removed nm 1, 1, 99, registry)
 say(full nm 0)
 say(full nm 1 == (removed nm 1))
 let tags = ["world.interactable", "custom.type"]
