@@ -1,0 +1,79 @@
+# Arqon Game Architecture Audit
+
+**Audit target:** `feature/game-session-lifecycle`
+**Scope:** Game library/runtime only. Network transport and internet/server infrastructure are explicitly out of scope and belong to a future separate Network library.
+
+## Required library boundaries
+
+- **Core:** language syntax, parsing and program execution. Game must not add genre-specific Core syntax.
+- **Graphics:** rendering and presentation APIs. Game owns simulation state and decides what should be rendered; it does not replace Graphics.
+- **Game:** game lifecycle, world/scene state, entities, components, simulation scheduling, normalized input snapshots, physics integration contracts, collision/query contracts, and game-facing resource handles where appropriate.
+- **Network (future separate library):** sockets, transports, client/server hosting, replication transport, matchmaking and internet-facing services. Game may expose stable integration points but must not implement or depend on Network.
+- **Other facilities:** audio, UI, storage, asset pipelines and platform services should remain separate libraries unless a narrowly scoped Game integration contract is required.
+
+## Audit findings
+
+The previous Game implementation is not yet a genre-neutral engine foundation.
+
+1. `PlatformerSession` combines a side-view player, tile world, terrain generation, camera, inventory, item registry, object store and session lifecycle. This is a platformer demo model, not the universal runtime.
+2. The world model is tile/chunk-centric. `CHUNK_SIZE = 32` is appropriate for that tile-world implementation, not a universal world representation.
+3. The available camera is `Camera2D`; the existing object transform is `Transform2D`. There was no general 3D transform/world API before this audit change.
+4. Physics currently centers on platformer movement and tile collision. It is not a general physics abstraction and does not provide a 3D rigid-body/constraint/character-controller framework.
+5. Object component maps can store custom data, but a general system scheduler that executes game-defined behavior was absent.
+6. Input was passed through specific demo/platformer function signatures rather than a general named action/axis snapshot.
+7. Inventory and mining/placement are genre-specific features and must remain optional modules/examples, not mandatory world behavior.
+8. There is no multiplayer transport in Game. This is intentional under the agreed library boundary; future Network will own connectivity and transport.
+9. Hard limits exist in specialized data structures (for example tile registry/map/chunk and platformer visible-tile limits). These are implementation safety limits for those structures, not acceptable universal limits for all game worlds. They must not be inherited by the general runtime.
+10. The current WASM bridge exposes demo-specific platformer calls. A stable general runtime bridge and Studio integration are still required.
+
+## Work started in this audit pass
+
+Added `runtime.rs` and exported `pub mod runtime`.
+
+The new first foundation provides:
+- generic `RuntimeWorld` and stable entity IDs;
+- arbitrary entity component payloads owned by the game or optional libraries;
+- full 3D position, quaternion rotation and scale via `Transform3D`;
+- generic named axes/buttons/pointer snapshots via `InputFrame`;
+- generic runtime lifecycle and simulation clock via `GameRuntime`;
+- tests for custom entity data, 3D transforms, input and lifecycle.
+
+This is an additive foundation. It does **not** yet migrate or replace `PlatformerSession`, and it does not by itself complete a 3D engine, physics engine, renderer, editor, asset pipeline or scripting scheduler.
+
+## Architecture work still required before feature expansion
+
+### P0 — establish the universal runtime contract
+- Separate general world/scene/entity/component APIs from all genre-specific modules.
+- Add scene management and safe entity/component mutation during system execution.
+- Add deterministic system scheduling with explicit update phases and priorities.
+- Add typed runtime events and lifecycle hooks.
+- Add action mapping and input contexts without binding Game to a specific OS/windowing API.
+- Add a general serialization/snapshot contract independent of PlatformerSave.
+- Define host boundary for desktop and WASM without duplicating authoritative simulation state.
+
+### P1 — general simulation capabilities
+- General physics integration boundary and collision/query APIs.
+- 2D and 3D spatial queries, transforms, hierarchy and coordinate spaces.
+- Pluggable physics backends; avoid forcing one physics model on every genre.
+- Time scaling, fixed-step simulation, pause, single-step and deterministic update controls.
+- Resource handles and lifecycle contracts that can be consumed by Graphics without moving rendering into Game.
+
+### P2 — integration and validation
+- General WASM/desktop API and Studio-facing bridge.
+- Examples demonstrating unrelated game styles using the same runtime.
+- Regression tests for extension points and custom components/systems.
+- Performance profiling and explicit configurable safety budgets.
+- Migration path: preserve the platformer as an optional sample/module rather than deleting working functionality.
+
+## Explicit non-goals for Game
+
+- Internet sockets, matchmaking, dedicated server hosting, NAT traversal and network replication transport.
+- Built-in inventory, weapons, crafting, block mining, teams, rounds or genre rules as mandatory engine behavior.
+- Reimplementing Graphics rendering.
+- Requiring paid hosting or third-party services.
+
+## Readiness gate
+
+Game is **not ready for broad gameplay-feature development** until P0 is implemented and tested. P1 must have a stable design and at least the core extensible contracts before claiming 3D/game-genre universality. Multiplayer transport remains a separate Network project and must not block the Game core, provided the integration boundary is designed cleanly.
+
+A source change is not considered verified until Rust tests, desktop compilation, WASM compilation and relevant integration tests actually pass. A missing CI run is not a passing result.
