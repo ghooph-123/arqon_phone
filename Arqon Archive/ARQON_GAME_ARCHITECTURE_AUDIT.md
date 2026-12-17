@@ -172,3 +172,24 @@ The remaining work to call the Game foundation production-ready is now narrower 
 No production-ready or cross-platform-complete claim should be made until the required tests and host integration pass.
 
 The existing `foundation_check` example has also been extended with an end-to-end generic `GameSession` scenario: create a scene/entity, map host input to a game action, execute a custom system, update a typed component, publish an event, and encode/restore a generic snapshot. The earlier tile/platformer checks remain intact as optional legacy coverage.
+
+
+## Transform-aware collision integration added
+
+The new `physics` module connects generic entity transforms, user-defined collider components and the existing collision geometry:
+
+- `Collider` is stored as a normal entity component under `arqon.collider`; each game can choose 2D or 3D geometry.
+- World-space collider geometry is derived from entity translation and scale, including collider offsets.
+- `CollisionDetectionSystem` runs in `PostUpdate`, checks active entities, and emits deterministic `game.collision.overlap` events with ordered entity IDs and sensor metadata.
+- The generic `GameSession` foundation example now exercises the complete path from collider components through the scheduled system to overlap events.
+
+Current limits are intentional and must not be confused with a complete physics engine:
+
+- This is discrete overlap detection only. It does not resolve penetration, apply impulses/forces, integrate velocity, perform continuous collision detection, or provide a broadphase acceleration structure.
+- Box colliders are axis-aligned; rotated AABBs are rejected. Circle and sphere colliders require uniform scale in their relevant dimensions.
+- Pair testing is currently quadratic in the number of active collider entities, with a configurable per-frame pair cap. Large worlds need a spatial broadphase before this is suitable for production-scale workloads.
+- Collider offsets are scaled and translated but are not rotated by the entity quaternion.
+
+## Generic Game rendering status
+
+The generic GameSession and collision system do not yet produce graphics output themselves. Graphics 1.0 remains a separate drawing library, and the existing browser smoke tests verify its drawing-command output and the legacy platformer rendering path. There is not yet a generic Game-to-Graphics bridge that traverses active scenes/entities and submits their render data. Manual visual testing of the universal Game runtime is therefore not ready; the Rust runtime, physics queries and event flow can be tested independently, but visual scene rendering still requires the host/Graphics integration step.
