@@ -160,8 +160,9 @@ impl RuntimeScheduler {
         });
 
         for index in order {
+            let system_name = self.systems[index].system.name().to_string();
             self.systems[index].system.update(world, &frame, events)
-                .map_err(|error| format!("System '{}': {}", self.systems[index].system.name(), error))?;
+                .map_err(|error| format!("System '{}': {}", system_name, error))?;
         }
         self.tick = frame_number;
         Ok(frame_number)
