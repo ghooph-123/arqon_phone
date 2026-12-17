@@ -1,0 +1,511 @@
+name: Build Arqon for browser
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Arqon_Phone_Starter.zip'
+      - 'arqon_engine/src/lib.rs'
+      - 'arqon_web/**'
+      - 'arqon_game/**'
+      - 'arqon_studio/**'
+      - '.github/workflows/build.yml'
+      - 'site/index.html'
+      - 'arqon_graphics/**'
+      - 'libraries/**'
+      - 'LIBRARY_SYSTEM.md'
+      - 'examples/11_graphics_primitives.arq'
+      - 'arqon_engine/tests/examples.rs'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: arqon-pages-v26
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Download repository
+        uses: actions/checkout@v4
+
+      - name: Check archive
+        run: test -f Arqon_Phone_Starter.zip
+
+      - name: Extract archive
+        run: |
+          mkdir extracted
+          unzip -q Arqon_Phone_Starter.zip -d extracted
+          find extracted -maxdepth 4 -type f | sort
+
+      - name: Sync the latest PC Engine into the phone project
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          test -n "$ENGINE_MANIFEST"
+          ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
+          test -f arqon_engine/src/lib.rs
+          cp arqon_engine/Cargo.toml "$ENGINE_DIR/Cargo.toml"
+          cp arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
+          cmp -s arqon_engine/Cargo.toml "$ENGINE_DIR/Cargo.toml"
+          cmp -s arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
+
+      - name: Run the Engine unit tests
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          cargo test --manifest-path "$ENGINE_MANIFEST"
+
+      - name: Test full user program against Rust Engine
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          ENGINE_DIR="$(dirname "$ENGINE_MANIFEST")"
+          LIB="$ENGINE_DIR/src/lib.rs"
+          cat >> "$LIB" <<'RS'
+
+          #[cfg(test)]
+          mod user_supplied_regression {
+              use super::*;
+
+              #[test]
+              fn complete_user_program_does_not_trap() {
+                  let program = r###"
+          // 1. Переменные
+          let name = "Макар"
+          let age = 15
+          let active = True
+
+          say("Имя: {name}")
+          say("Возраст: ", age)
+          say("Активен: ", active)
+
+          // 2. Изменение переменных
+          ch age = 16
+          ch active = False
+          say("Новый возраст: ", age)
+          say("Активен: ", active)
+
+          // 3. Математика
+          say(5 + 3)
+          say(10 - 4)
+          say(6 * 7)
+          say(20 / 4)
+          say(2 ** 3 ** 2)
+          say(10 % 3)
+
+          // 4. Приоритет операций
+          say(2 + 3 * 4)
+          say((2 + 3) * 4)
+
+          // 5. Строки
+          let first = "Ar"
+          let second = "qon"
+          say(first + second)
+          say("Привет, \"мир\"!")
+          say("Первая строка\nВторая строка")
+
+          // 6. Сравнения
+          say(5 == 5)
+          say(5 != 3)
+          say(5 > 3)
+          say(5 < 3)
+          say(5 >= 5)
+          say(4 <= 5)
+
+          say("abc" < "abd")
+          say("Apple" != "apple")
+          say(True == True)
+          say(False != True)
+
+          // 7. Логика
+          say(True and True)
+          say(True and False)
+          say(True or False)
+          say(not False)
+
+          // 8. Условия
+          if age == 16 and active == False: {
+              say("Условие 1 работает")
+          elif age == 15:
+              say("Условие 2 работает")
+          else:
+              say("Ошибка условия")
+          }
+
+          // 9. Списки
+          let mods = ["Iris", "Sodium", "OptiFine"]
+          say(mods)
+          say(mods 0)
+          say(mods 1)
+          say(len(mods))
+
+          add mods "Fabric"
+          add mods 1 "Lithium"
+
+          say(mods)
+          say(len(mods))
+
+          // 10. Функции
+          fn double(number): {
+              ret number * 2
+          }
+
+          let result = call double(12)
+          say("Результат: ", result)
+
+          // 11. Встроенные функции
+          say(len("Arqon"))
+          say(cnt("Hello Arqon", "Arqon"))
+          say(round(3.14159, 2))
+
+          // 12. Цикл lp
+          lp 3: {
+              say("Повтор")
+          }
+
+          // 13. Цикл while
+          let counter = 0
+
+          while counter < 3: {
+              say(counter)
+              ch counter = counter + 1
+          }
+
+          // 14. Разделитель команд
+          let x = 10 :: ch x = x + 5 :: say(x)
+
+          // 15. Случайные
+          say(random(1, 10))
+          say(random(1.5, 2.5))
+
+          say("Проверка завершена")
+          "###;
+
+                  let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run(program)));
+                  match result {
+                      Ok(Ok(output)) => println!("PROGRAM_OUTPUT_BEGIN\\n{}PROGRAM_OUTPUT_END", output),
+                      Ok(Err(error)) => panic!("Arqon returned an error: {}", error),
+                      Err(_) => panic!("Rust Engine panicked while running supplied program"),
+                  }
+              }
+          }
+          RS
+          cargo test --manifest-path "$ENGINE_MANIFEST" user_supplied_regression::complete_user_program_does_not_trap -- --nocapture
+
+      - name: Upload source for editor work
+        uses: actions/upload-artifact@v4
+        with:
+          name: arqon-source
+          path: extracted/
+          if-no-files-found: error
+          retention-days: 2
+
+      - name: Locate browser project
+        id: locate
+        run: |
+          WEB_DIR="$(find extracted -type d -name web -print -quit)"
+          test -n "$WEB_DIR"
+          MANIFEST="$(find "$WEB_DIR" -maxdepth 2 -name Cargo.toml -print -quit)"
+          test -n "$MANIFEST"
+          echo "web_dir=$WEB_DIR" >> "$GITHUB_OUTPUT"
+          echo "manifest=$MANIFEST" >> "$GITHUB_OUTPUT"
+
+      - name: Sync canonical browser WASM wrapper
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          cp arqon_web/Cargo.toml "$WEB_DIR/Cargo.toml"
+          mkdir -p "$WEB_DIR/src"
+          cp arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
+          cmp -s arqon_web/src/lib.rs "$WEB_DIR/src/lib.rs"
+          PROJECT_DIR="$(dirname "$WEB_DIR")"
+          rm -rf "$PROJECT_DIR/arqon_game"
+          cp -a arqon_game "$PROJECT_DIR/arqon_game"
+          test -f "$PROJECT_DIR/arqon_game/Cargo.toml"
+          mkdir -p "$PROJECT_DIR/libraries"
+          cp libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cp libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
+          cp libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
+          cmp -s libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
+          cmp -s libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
+          cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
+          cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
+
+      - name: Copy graphics smoke-test programs
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.13.1'
+
+      - name: Ensure WebAssembly JS dependency
+        run: |
+          ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
+          python3 - "$ENGINE_MANIFEST" <<'PY'
+          from pathlib import Path
+          import sys
+
+          manifest = Path(sys.argv[1])
+          cargo = manifest.read_text(encoding="utf-8")
+          target_deps = """[target.'cfg(target_arch = "wasm32")'.dependencies]"""
+          if target_deps not in cargo:
+              cargo += "\n" + target_deps + "\njs-sys = \"0.3\"\n"
+          elif 'js-sys = "0.3"' not in cargo[cargo.index(target_deps):]:
+              cargo += '\njs-sys = "0.3"\n'
+          manifest.write_text(cargo, encoding="utf-8")
+          PY
+
+      - name: Build WebAssembly
+        run: |
+          cd "${{ steps.locate.outputs.web_dir }}"
+          wasm-pack build --target web --out-dir pkg -- --target wasm32-unknown-unknown
+
+      - name: Test generated WebAssembly runtime
+        run: |
+          cd "${{ steps.locate.outputs.web_dir }}"
+          node --input-type=module <<'JS'
+          import { readFile } from "node:fs/promises";
+          import init, { run_arqon, run_arqon_step, list_arqon_libraries } from "./pkg/arqon_web.js";
+
+          const wasm = await readFile("./pkg/arqon_web_bg.wasm");
+          await init({ module_or_path: wasm });
+
+          const catalogue = JSON.parse(list_arqon_libraries());
+          const packageNames = catalogue.libraries.map(library => library.name);
+          if (!packageNames.includes("graphics") || !packageNames.includes("game")) {
+            throw new Error("Browser library catalogue is incomplete: " + JSON.stringify(packageNames));
+          }
+
+          const graphicsSource = await readFile("./graphics_primitives.arq", "utf8");
+          const graphicsOutput = run_arqon(graphicsSource);
+          for (const command of [
+            "@ARQON_GFX|window|Arqon Graphics|800|600",
+            "@ARQON_GFX|rect|60|70|220|130|#ffffff",
+            "@ARQON_GFX|circle|400|180|55|#66ccff",
+            "@ARQON_GFX|line|80|280|700|420|5|#ffcc66",
+            "@ARQON_GFX|text|80|500|30|#ffffff|Arqon Graphics API",
+            "@ARQON_GFX|present"
+          ]) {
+            if (!graphicsOutput.includes(command)) throw new Error("Graphics API missing command: " + command);
+          }
+
+          const listProgram = [
+            'let mods = ["Fabric", "OptiFine", "Sodium"]',
+            "say(mods nm)",
+            "say(mods nm 1)",
+            'add mods "Iris"',
+            "say(mods)"
+          ].join("\n");
+          const listOutput = run_arqon(listProgram);
+
+
+          const exactGraphicsProgram = [
+            "lib graphics",
+            'call g_window("Моя игра", 800, 600)',
+            'call g_clear("#202020")',
+            'call g_rect(100, 100, 200, 150, "#ffffff")',
+            "call g_present()"
+          ].join("\n");
+          const exactGraphicsOutput = run_arqon(exactGraphicsProgram);
+          const exactGraphicsStep = run_arqon_step(exactGraphicsProgram, [], 123);
+          if (!exactGraphicsOutput.includes("@ARQON_GFX|window|Моя игра|800|600") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|clear|#202020") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|rect|100|100|200|150|#ffffff") ||
+              !exactGraphicsOutput.includes("@ARQON_GFX|present") ||
+              exactGraphicsStep.output !== exactGraphicsOutput ||
+              exactGraphicsStep.prompt !== null ||
+              !exactGraphicsStep.done) {
+            throw new Error("Exact lib graphics program failed in WASM: " + JSON.stringify({exactGraphicsOutput, exactGraphicsStep}));
+          }
+
+          const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
+          if (listOutput !== expectedListOutput) {
+            throw new Error("WASM list regression: " + JSON.stringify(listOutput));
+          }
+
+          globalThis.Window = class Window {};
+          globalThis.window = new Window();
+          window.prompt = message => {
+            if (message !== "Название мода: ") {
+              throw new Error("Unexpected input prompt: " + message);
+            }
+            return "Iris";
+          };
+          const inputOutput = run_arqon('let mod = inp("Название мода: ")\nsay(mod)');
+          if (inputOutput !== "Iris\n") {
+            throw new Error("WASM input regression: " + JSON.stringify(inputOutput));
+          }
+
+          const steppedProgram = [
+            'say("Before first")',
+            'let first = inp("First: ")',
+            'say("After first: " + first)',
+            'let second = inp("Second: ")',
+            'say("After second: " + second)'
+          ].join("\n");
+          const firstStep = run_arqon_step(steppedProgram, [], 123);
+          if (firstStep.output !== "Before first\n" || firstStep.prompt !== "First: " || firstStep.done) {
+            throw new Error("WASM first input step regression: " + JSON.stringify(firstStep));
+          }
+          const secondStep = run_arqon_step(steppedProgram, ["A"], 123);
+          if (secondStep.output !== "Before first\nAfter first: A\n" || secondStep.prompt !== "Second: " || secondStep.done) {
+            throw new Error("WASM second input step regression: " + JSON.stringify(secondStep));
+          }
+          const finalStep = run_arqon_step(steppedProgram, ["A", "B"], 123);
+          if (finalStep.output !== "Before first\nAfter first: A\nAfter second: B\n" || finalStep.prompt !== null || !finalStep.done) {
+            throw new Error("WASM final input step regression: " + JSON.stringify(finalStep));
+          }
+
+          const randomProgram = 'let value = random(1, 100000)\nsay(value)\nlet answer = inp("Answer: ")\nsay(value)';
+          const randomBeforeInput = run_arqon_step(randomProgram, [], 987654);
+          const randomAfterInput = run_arqon_step(randomProgram, ["ok"], 987654);
+          if (!randomAfterInput.output.startsWith(randomBeforeInput.output)) {
+            throw new Error("WASM replay changed output before input");
+          }
+
+          const randomOutput = Number(run_arqon("say(random(1, 10))").trim());
+          if (!Number.isInteger(randomOutput) || randomOutput < 1 || randomOutput > 10) {
+            throw new Error("WASM random range regression: " + randomOutput);
+          }
+
+          let zeroDivisionCaught = false;
+          try {
+            run_arqon("say(1 / 0)");
+          } catch (error) {
+            zeroDivisionCaught = String(error).includes("Zero Division Error");
+          }
+          if (!zeroDivisionCaught) {
+            throw new Error("WASM did not return the expected division-by-zero error");
+          }
+
+          console.log("WASM runtime smoke tests passed: list access, add, inp and controlled errors.");
+          JS
+
+      - name: Prepare website
+        run: |
+          WEB_DIR="${{ steps.locate.outputs.web_dir }}"
+          PROJECT_DIR="$(dirname "$WEB_DIR")"
+          mkdir -p site
+          mkdir -p /tmp/arqon-site
+          cp -a "$GITHUB_WORKSPACE/site/." /tmp/arqon-site/
+          cp -a /tmp/arqon-site/. site/
+          mkdir -p site/graphics
+          mkdir -p site/libraries
+          cp libraries/graphics.arq site/libraries/graphics.arq
+          cp libraries/game.arq site/libraries/game.arq
+          cp libraries/manifest.json site/libraries/manifest.json
+          mkdir -p site/pkg
+          cp -a "$WEB_DIR/pkg/." site/pkg/
+          test -f site/index.html
+
+      - name: Check Web Studio JavaScript syntax
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("site/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one module script, found {len(scripts)}")
+          Path("/tmp/arqon-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-studio-check.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("arqon_studio/ui/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script type="module">(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one desktop Studio module script, found {len(scripts)}")
+          Path("/tmp/arqon-desktop-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-desktop-studio-check.mjs
+
+      - name: Add installable app support
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, re
+
+          site = Path("site")
+          icon = '''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+          <rect width="512" height="512" rx="112" fill="#111111"/>
+          <path d="M256 78 430 414h-86l-32-66H200l-32 66H82L256 78Zm0 170-31 65h62l-31-65Z" fill="#ffffff"/>
+          </svg>'''
+          (site / "icon.svg").write_text(icon, encoding="utf-8")
+
+          manifest = {
+            "id": "./",
+            "name": "Arqon Studio",
+            "short_name": "Arqon",
+            "description": "Редактор и среда запуска программ на Arqon",
+            "start_url": "./",
+            "scope": "./",
+            "display": "standalone",
+            "background_color": "#111111",
+            "theme_color": "#111111",
+            "icons": [{"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+          }
+          (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+          worker = '''const CACHE = "arqon-studio-v27";
+          self.addEventListener("install", event => {
+            event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
+              "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
+            ])).then(() => self.skipWaiting()));
+          });
+          self.addEventListener("activate", event => {
+            event.waitUntil(caches.keys().then(keys => Promise.all(
+              keys.filter(key => key !== CACHE).map(key => caches.delete(key))
+            )).then(() => self.clients.claim()));
+          });
+          self.addEventListener("fetch", event => {
+            if (event.request.method !== "GET" || new URL(event.request.url).origin !== self.location.origin) return;
+            event.respondWith(caches.match(event.request).then(cached => cached || fetch(event.request).then(response => {
+              if (response.ok) {
+                const copy = response.clone();
+                caches.open(CACHE).then(cache => cache.put(event.request, copy));
+              }
+              return response;
+            }).catch(() => caches.match("./index.html"))));
+          });
+          '''
+          (site / "service-worker.js").write_text(worker, encoding="utf-8")
+
+          index = site / "index.html"
+          html = index.read_text(encoding="utf-8")
+          if 'rel="manifest"' not in html:
+            html = re.sub(r"</head>", '<link rel="manifest" href="./manifest.webmanifest">\n<meta name="theme-color" content="#111111">\n<link rel="icon" href="./icon.svg" type="image/svg+xml">\n</head>', html, count=1, flags=re.I)
+          if "serviceWorker" not in html:
+            html = re.sub(r"</body>", '<script>if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./service-worker.js", { updateViaCache: "none" }).then(registration => registration.update()));</script>\n</body>', html, count=1, flags=re.I)
+          index.write_text(html, encoding="utf-8")
+          PY
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4

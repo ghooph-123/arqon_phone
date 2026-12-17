@@ -1,0 +1,533 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <title>Arqon Studio</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background:#101010; color:#f1f1f1; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding: max(22px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); width:min(100%, 1800px); margin-inline:auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 20px; }
+    h1 { font-size:34px; margin:0; letter-spacing:-.6px; }
+    .subtitle { color:#929292; font-size:16px; margin-top:5px; }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    .toolbar button,.toolbar .file-label { flex:1 1 0; min-width:0; }
+    .toolbar .view-button[aria-pressed="true"] { border-color:#aaa; background:#363636; }
+    button,.file-label { border:1px solid #444; border-radius:10px; padding:14px 22px; background:#242424; color:#eee; font-size:18px; font-weight:650; cursor:pointer; min-height:56px; display:inline-flex; align-items:center; justify-content:center; }
+    button.primary { background:#eee; color:#111; border-color:#eee; }
+    button,.file-label {
+      -webkit-tap-highlight-color:transparent;
+      -webkit-user-select:none;
+      user-select:none;
+      touch-action:manipulation;
+      outline:none;
+      transition:transform .16s cubic-bezier(.2,.8,.2,1), background-color .18s ease, border-color .18s ease, box-shadow .18s ease, filter .18s ease;
+    }
+    button:focus:not(:focus-visible),.file-label:focus:not(:focus-visible) { outline:none; }
+    button:focus-visible,.file-label:focus-visible {
+      outline:2px solid #a8a8a8;
+      outline-offset:3px;
+    }
+    button:active:not(:disabled),.file-label:active {
+      transform:scale(.975);
+      filter:brightness(1.13);
+      box-shadow:inset 0 2px 7px rgba(0,0,0,.28),0 1px 3px rgba(0,0,0,.18);
+      transition-duration:.07s;
+    }
+    button:disabled { opacity:.48; }
+    @media (prefers-reduced-motion:reduce) {
+      button,.file-label { transition:none; }
+      button:active:not(:disabled),.file-label:active { transform:none; }
+    }
+    input[type=file] { display:none; }
+    .library-modal { position:fixed; inset:0; z-index:40; display:grid; place-items:center; padding:20px; background:rgba(0,0,0,.72); }
+    .library-modal[hidden] { display:none; }
+    .library-dialog { width:min(680px,100%); max-height:80dvh; overflow:auto; padding:20px; border:1px solid #444; border-radius:15px; background:#191919; box-shadow:0 24px 80px rgba(0,0,0,.6); }
+    .library-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .library-heading h2 { margin:0; font-size:21px; }
+    .library-description { color:#aaa; line-height:1.5; }
+    .library-list { display:grid; gap:10px; }
+    .library-card { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:13px; border:1px solid #383838; border-radius:11px; background:#202020; }
+    .library-card h3 { margin:0 0 5px; font-size:16px; }
+    .library-card p { margin:0; color:#aaa; font-size:13px; line-height:1.4; }
+    .library-meta { margin-top:6px; color:#858585; font-size:12px; }
+    .library-error { color:#ff8585; }
+    .workspace { position:relative; width:100%; height:min(74vh, 900px); min-height:420px; overflow:hidden; border:1px solid #414141; border-radius:15px; background:#171717; }
+    .workspace-track { display:flex; width:200%; height:100%; transform:translateX(0); transition:transform .38s cubic-bezier(.22,.75,.25,1); will-change:transform; }
+    .workspace-track.show-output { transform:translateX(-50%); }
+    .workspace-screen { flex:0 0 50%; width:50%; min-width:0; max-width:50%; height:100%; min-height:0; display:flex; flex-direction:column; padding:0; overflow:hidden; }
+    .game-stage { position:relative; flex:1 1 auto; min-height:0; display:none; align-items:center; justify-content:center; padding:0; overflow:hidden; background:#171717; border:0; border-radius:0; }
+    .graphics-active .game-stage { display:flex; width:100%; height:100%; min-height:0; }
+    .graphics-active .panel { overflow:hidden; }
+    .graphics-active #output { display:none; }
+    #game-log { display:none; }
+    .graphics-active #game-log { display:block; }
+    #game-canvas { display:block; flex:1 1 auto; min-width:0; min-height:0; width:100%; height:100%; max-width:100%; max-height:100%; object-fit:contain; image-rendering:auto; background:transparent; border:0; border-radius:0; touch-action:none; }
+    .fullscreen-game { display:none; position:absolute; top:max(10px,env(safe-area-inset-top)); right:max(10px,env(safe-area-inset-right)); z-index:8; width:auto; min-width:0; min-height:42px; padding:8px 13px; border:1px solid rgba(255,255,255,.35); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:14px; backdrop-filter:blur(8px); }
+    .graphics-active .fullscreen-game { display:inline-flex; }
+    .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
+    .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }
+    .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
+    .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
+    .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
+    .code-area { position:relative; flex:1; min-width:0; overflow:hidden; }
+    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
+    .code-area pre { pointer-events:none; color:#e7e7e7; scrollbar-width:none; }
+    .code-area pre::-webkit-scrollbar { display:none; }
+    .code-area textarea { resize:none; outline:none; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#fff; overflow:auto; border-radius:0; }
+    .code-area textarea::selection { background:rgba(160,160,160,.35); -webkit-text-fill-color:transparent; }
+    .tok-key { color:#d5b8ff; } .tok-bool { color:#e5c28a; } .tok-string { color:#a8c995; } .tok-number { color:#e8bd83; } .tok-comment { color:#777; font-style:italic; } .tok-fn { color:#8fc9dc; }
+    .panel { width:100%; min-width:0; margin:0; height:auto; min-height:0; flex:1 1 auto; display:flex; flex-direction:column; padding:0 14px 14px; }
+    h2 { font-size:18px; margin:0 0 7px; color:#ddd; }
+    #output { display:block; width:100%; min-width:0; max-width:100%; margin:0; min-height:90px; max-height:none; height:auto; flex:1 1 auto; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:12px; background:#171717; background-clip:padding-box; color:#e6e6e6; font:17px/1.6 ui-monospace,monospace; }
+    #output.error { color:#ffaaaa; }
+
+    .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
+    .panel-heading h2 { margin:0; }
+    .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
+    .terminal-input { display:inline-block; width:12ch; max-width:55%; min-width:2ch; margin:0; padding:0; border:0; border-radius:0; outline:none; box-shadow:none; background:transparent; color:#f1f1f1; font:inherit; line-height:inherit; vertical-align:baseline; caret-color:#fff; }
+    .terminal-input:focus { border:0; outline:none; box-shadow:none; }
+
+    .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
+    .engine-version { margin:9px 2px 0; color:#777; font-size:11px; letter-spacing:.03em; text-align:right; user-select:none; }
+    @media (max-width:700px) {
+      .engine-version { position:fixed; right:max(12px, env(safe-area-inset-right)); bottom:max(6px, env(safe-area-inset-bottom)); z-index:10; margin:0; padding:4px 0; background:#101010; }
+    }
+    @media (max-width:700px) {
+      body {
+        width:100%;
+        max-width:100%;
+        padding-top:max(12px, env(safe-area-inset-top));
+        padding-right:max(12px, env(safe-area-inset-right));
+        padding-bottom:max(14px, env(safe-area-inset-bottom));
+        padding-left:max(12px, env(safe-area-inset-left));
+        overflow-x:hidden;
+      }
+      header { gap:10px; margin:0 2px 12px; align-items:center; }
+      h1 { font-size:clamp(20px, 5.2vw, 23px); }
+      .subtitle { font-size:12px; }
+      .toolbar {
+        display:grid;
+        grid-template-columns:repeat(3,minmax(0,1fr));
+        gap:7px;
+        margin-bottom:10px;
+      }
+      button,.file-label {
+        width:100%;
+        min-width:0;
+        min-height:42px;
+        padding:9px 10px;
+        font-size:14px;
+        border-radius:10px;
+      }
+      .workspace { height:clamp(270px, calc(100dvh - 282px), 820px); min-height:270px; border-radius:12px; }
+      .screen-heading { height:42px; flex-basis:42px; padding:0 11px; font-size:13px; }
+      .panel { padding:0 10px 10px; }
+      .gutter {
+        flex:0 0 36px;
+        padding:13px 6px 18px 0;
+        font-size:clamp(14px, 3.9vw, 15.5px);
+        line-height:1.5;
+      }
+      .code-area { min-width:0; }
+      .code-area pre,.code-area textarea {
+        padding:13px 10px 18px;
+        font-size:clamp(14px, 3.9vw, 15.5px);
+        line-height:1.5;
+        -webkit-text-size-adjust:100%;
+      }
+      h2 { font-size:16px; margin-bottom:8px; }
+      #output {
+        min-height:0;
+        max-height:none;
+        padding:12px;
+        font-size:clamp(13px, 3.5vw, 14px);
+        line-height:1.5;
+      }
+    }
+    @media (max-width:360px) {
+      body {
+        padding-right:max(9px, env(safe-area-inset-right));
+        padding-left:max(9px, env(safe-area-inset-left));
+      }
+      .gutter { flex-basis:32px; padding-right:5px; }
+      .code-area pre,.code-area textarea { padding-left:8px; padding-right:8px; }
+      button,.file-label { padding-left:7px; padding-right:7px; }
+    }
+    @media (max-height:650px) and (max-width:700px) {
+      .workspace { height:clamp(250px, calc(100dvh - 262px), 820px); min-height:250px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Arqon Studio</h1><div class="subtitle">Редактор и запуск Arqon</div></div>
+    
+  </header>
+  <div class="toolbar">
+    <button class="primary" id="run" disabled>Запустить</button>
+    <label class="file-label" for="open-file">Открыть</label><input id="open-file" type="file" accept=".arq,.txt,text/plain">
+    <button id="save">Сохранить</button>
+    <button id="library-open" type="button">Библиотеки</button>
+    <button id="new">Новый</button>
+    <button class="view-button" id="code-view" type="button" aria-pressed="true">Код</button>
+    <button class="view-button" id="output-view" type="button" aria-pressed="false">Вывод</button>
+  </div>
+  <div class="library-modal" id="library-modal" hidden>
+    <section class="library-dialog" role="dialog" aria-modal="true" aria-labelledby="library-title">
+      <div class="library-heading"><h2 id="library-title">Библиотеки Arqon</h2><button id="library-close" type="button">Закрыть</button></div>
+      <p class="library-description">Подключай библиотеку директивой <code>lib имя</code>.</p>
+      <div id="library-list" class="library-list"></div>
+      <p id="library-error" class="library-error" hidden></p>
+    </section>
+  </div>
+  <main class="workspace" aria-label="Рабочая область Arqon Studio">
+    <div class="workspace-track" id="workspace-track">
+      <section class="workspace-screen" aria-label="Редактор кода">
+        <div class="screen-heading">Программа</div>
+        <div class="editor">
+          <div class="gutter" id="gutter">1</div>
+          <div class="code-area">
+            <pre id="highlight" aria-hidden="true"></pre>
+            <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Код Arqon"></textarea>
+          </div>
+        </div>
+      </section>
+      <section class="workspace-screen" aria-label="Вывод программы">
+        <div class="screen-heading"><span>Вывод программы</span><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
+        <section class="panel" id="output-panel">
+          <pre id="output" aria-live="polite"></pre>
+          <div class="game-stage" id="game-stage">
+            <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
+            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
+          </div>
+          <pre id="game-log" aria-live="polite"></pre>
+        </section>
+      </section>
+    </div>
+  </main>
+  <div class="engine-version">Arqon Core v1.1</div>
+  <script type="module">
+    const $ = id => document.getElementById(id);
+    const source = $("source"), highlight = $("highlight"), gutter = $("gutter");
+    const button = $("run"), output = $("output");
+    const desktop = Boolean(window.__TAURI__);
+    const invoke = desktop ? window.__TAURI__.core.invoke : null;
+    const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    let wasmStep = null;
+    let browserInputResolve = null;
+    let gameContext = null;
+    let graphicsBuffer = null;
+    let graphicsBufferContext = null;
+
+    function paint() {
+      const code = source.value;
+      let html = "", i = 0;
+      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","clear","del","as","lib","not","and","or","True","False","call"]);
+      while (i < code.length) {
+        const rest = code.slice(i);
+        let m, cls = "";
+        if ((m = rest.match(/^\/\/[^\n]*/))) cls = "comment";
+        else if ((m = rest.match(/^"(?:\\.|[^"\\])*"?/))) cls = "string";
+        else if ((m = rest.match(/^(?:\d+\.\d*|\.\d+|\d+)/))) cls = "number";
+        else if ((m = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/))) {
+          cls = keywords.has(m[0]) ? (["True","False"].includes(m[0]) ? "bool" : "key") : "";
+          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type","root","flr","cel","has","cln"].includes(m[0])) cls = "fn";
+        }
+        if (m) {
+          const value = escapeHtml(m[0]);
+          html += cls ? '<span class="tok-' + cls + '">' + value + '</span>' : value;
+          i += m[0].length;
+        } else {
+          html += escapeHtml(code[i]); i++;
+        }
+      }
+      highlight.innerHTML = html + (code.endsWith("\n") ? " " : "");
+      const count = Math.max(1, code.split("\n").length);
+      gutter.textContent = Array.from({length:count}, (_,n)=>n+1).join("\n");
+      syncScroll();
+    }
+
+    function syncScroll() {
+      highlight.scrollTop = source.scrollTop; highlight.scrollLeft = source.scrollLeft;
+      gutter.scrollTop = source.scrollTop;
+    }
+
+    async function requestBrowserInput(prompt, gameMode = false) {
+      // Дожидаемся отрисовки уже выведенных строк, затем добавляем строку ввода прямо в терминал.
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return new Promise(resolve => {
+        const field = document.createElement("input");
+        field.type = "text";
+        field.className = "terminal-input";
+        field.autocomplete = "off";
+        field.spellcheck = false;
+        field.setAttribute("aria-label", "Ввод для программы");
+        const target = gameMode ? $("game-log") : output;
+        target.append(document.createTextNode(prompt || ""));
+        target.append(field);
+        target.scrollTop = target.scrollHeight;
+        browserInputResolve = resolve;
+        field.focus();
+        field.addEventListener("keydown", event => {
+          if (event.key !== "Enter") return;
+          event.preventDefault();
+          const value = field.value;
+          field.replaceWith(document.createTextNode(value + "\n"));
+          browserInputResolve = null;
+          target.scrollTop = target.scrollHeight;
+          resolve(value);
+        });
+      });
+    }
+
+    function graphicsCommand(line) {
+      const parts = line.split("|");
+      const kind = parts[1];
+      const n = value => Number(value);
+      const canvas = $("game-canvas");
+      if (kind === "window") {
+        canvas.width = Math.max(320, Math.min(1600, n(parts[3]) || 800));
+        canvas.height = Math.max(240, Math.min(1200, n(parts[4]) || 600));
+        graphicsBuffer = document.createElement("canvas");
+        graphicsBuffer.width = canvas.width;
+        graphicsBuffer.height = canvas.height;
+        graphicsBufferContext = graphicsBuffer.getContext("2d");
+        gameContext = canvas.getContext("2d");
+        if (graphicsBufferContext) graphicsBufferContext.imageSmoothingEnabled = true;
+        if (gameContext) gameContext.imageSmoothingEnabled = true;
+        return;
+      }
+      if (kind === "present") {
+        if (gameContext && graphicsBuffer) {
+          gameContext.clearRect(0,0,canvas.width,canvas.height);
+          gameContext.drawImage(graphicsBuffer,0,0);
+        }
+        return;
+      }
+      if (!graphicsBufferContext) return;
+      const ctx = graphicsBufferContext;
+      if (kind === "clear") { ctx.fillStyle=parts[2]||"#000"; ctx.fillRect(0,0,graphicsBuffer.width,graphicsBuffer.height); }
+      else if (kind === "rect") { ctx.fillStyle=parts[6]||"#fff"; ctx.fillRect(n(parts[2]),n(parts[3]),n(parts[4]),n(parts[5])); }
+      else if (kind === "circle") { ctx.beginPath(); ctx.arc(n(parts[2]),n(parts[3]),n(parts[4]),0,Math.PI*2); ctx.fillStyle=parts[5]||"#fff"; ctx.fill(); }
+      else if (kind === "text") { ctx.fillStyle=parts[5]||"#fff"; ctx.font=(n(parts[4])||16)+"px system-ui"; ctx.fillText(parts.slice(6).join("|"),n(parts[2]),n(parts[3])); }
+      else if (kind === "line") { ctx.beginPath(); ctx.moveTo(n(parts[2]),n(parts[3])); ctx.lineTo(n(parts[4]),n(parts[5])); ctx.lineWidth=n(parts[6])||1; ctx.strokeStyle=parts[7]||"#fff"; ctx.stroke(); }
+    }
+
+    function consumeOutput(chunk, gameMode) {
+      for (const line of chunk.split("\n")) {
+        if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line);
+        else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\n"));
+      }
+      const target = gameMode ? $("game-log") : output;
+      target.scrollTop=target.scrollHeight;
+    }
+
+    function clearRenderedOutput() {
+      if (browserInputResolve) {
+        const resume = browserInputResolve;
+        browserInputResolve = null;
+        resume("");
+      }
+      $("output-panel").classList.remove("graphics-active");
+      output.textContent = "";
+      output.classList.remove("error");
+      $("game-log").textContent = "";
+      const canvas = $("game-canvas");
+      // Resizing resets the visible bitmap and its drawing state reliably.
+      canvas.width = 800;
+      canvas.height = 600;
+      gameContext = null;
+      graphicsBuffer = null;
+      graphicsBufferContext = null;
+    }
+
+    let embeddedLibraries = [];
+    function closeLibraryCatalog() { $("library-modal").hidden = true; }
+    $("library-close").addEventListener("click", closeLibraryCatalog);
+    $("library-modal").addEventListener("click", event => { if(event.target === $("library-modal")) closeLibraryCatalog(); });
+    $("library-open").addEventListener("click", () => {
+      const list=$("library-list"), error=$("library-error");
+      list.replaceChildren(); error.hidden=true;
+      for(const library of embeddedLibraries){
+        const card=document.createElement("article"); card.className="library-card";
+        const details=document.createElement("div");
+        const title=document.createElement("h3"); title.textContent=library.name+" · v"+library.version;
+        const description=document.createElement("p"); description.textContent=library.description;
+        const meta=document.createElement("div"); meta.className="library-meta";
+        meta.textContent="API "+library.api_version+" · "+library.status+" · "+library.targets.join(", ");
+        details.append(title,description,meta);
+        const connect=document.createElement("button"); connect.type="button";
+        const already=new RegExp("^\\s*lib\\s+"+library.name+"\\s*$","m").test(source.value);
+        connect.textContent=already?"Уже подключена":"Подключить"; connect.disabled=already;
+        connect.addEventListener("click",()=>{
+          source.value="lib "+library.name+"\n"+source.value;
+          paint(); closeLibraryCatalog(); switchView("code"); source.focus();
+        });
+        card.append(details,connect); list.append(card);
+      }
+      if(!embeddedLibraries.length){error.textContent="В сборку пока не включены библиотеки.";error.hidden=false;}
+      $("library-modal").hidden=false;
+    });
+
+    async function runBrowserProgram(program) {
+      const libraryGraphics = /^\s*lib\s+(?:graphics|game)\s*$/m.test(program);
+      const gameMode = libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const inputs = [];
+      const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      let shownOutputLength = 0;
+      while (true) {
+        const state = wasmStep(program, inputs, seed);
+        const freshOutput = state.output.slice(shownOutputLength);
+        if (freshOutput) consumeOutput(freshOutput, gameMode);
+        shownOutputLength = state.output.length;
+        if (state.done) {
+          if (!state.output && !inputs.length) (gameMode ? $("game-log") : output).textContent = "Программа выполнена без вывода.";
+          return state.output || "Программа выполнена без вывода.";
+        }
+        inputs.push(await requestBrowserInput(state.prompt, gameMode));
+      }
+    }
+    const workspaceTrack = $("workspace-track");
+    function switchView(view) {
+      workspaceTrack.classList.toggle("show-output", view === "output");
+      $("code-view").setAttribute("aria-pressed", String(view === "code"));
+      $("output-view").setAttribute("aria-pressed", String(view === "output"));
+      if (view === "code") source.focus({preventScroll:true});
+      else if (view === "output") output.scrollTop = output.scrollHeight;
+    }
+    const gameStage = $("game-stage");
+    const fullscreenButton = $("fullscreen-game");
+    async function toggleGameFullscreen() {
+      try {
+        if (document.fullscreenElement === gameStage) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (!gameStage.requestFullscreen) throw new Error("Полноэкранный режим не поддерживается этим браузером.");
+        await gameStage.requestFullscreen({navigationUI:"hide"});
+        const canvas = $("game-canvas");
+        const orientation = canvas.width >= canvas.height ? "landscape" : "portrait";
+        if (screen.orientation?.lock) {
+          try { await screen.orientation.lock(orientation); } catch (_) { /* Браузер может запретить блокировку ориентации. */ }
+        }
+      } catch (error) {
+        $("game-log").textContent = "Не удалось открыть полный экран: " + String(error);
+      }
+    }
+    fullscreenButton.addEventListener("click", toggleGameFullscreen);
+    document.addEventListener("fullscreenchange", () => {
+      const active = document.fullscreenElement === gameStage;
+      fullscreenButton.textContent = active ? "Выйти" : "На весь экран";
+      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полного экрана" : "На весь экран");
+      if (!active && screen.orientation?.unlock) {
+        try { screen.orientation.unlock(); } catch (_) {}
+      }
+    });
+
+    $("code-view").addEventListener("click", () => switchView("code"));
+    $("output-view").addEventListener("click", () => switchView("output"));
+
+    source.addEventListener("input", paint);
+    source.addEventListener("scroll", syncScroll);
+    source.addEventListener("keydown", event => {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const a = source.selectionStart, b = source.selectionEnd;
+        source.setRangeText("    ", a, b, "end"); paint();
+      }
+    });
+
+    $("new").addEventListener("click", () => {
+      source.value = "";
+      clearRenderedOutput();
+      paint(); switchView("code"); source.focus();
+    });
+
+    $("open-file").addEventListener("change", async event => {
+      const file = event.target.files?.[0]; if (!file) return;
+      source.value = await file.text(); paint(); event.target.value = ""; switchView("code");
+    });
+
+    $("save").addEventListener("click", async () => {
+      try {
+        if (desktop) {
+          await invoke("save_file", { content: source.value });
+        } else {
+          const blob = new Blob([source.value], {type:"text/plain;charset=utf-8"});
+          const url = URL.createObjectURL(blob), a = document.createElement("a");
+          a.href = url; a.download = "program.arq"; a.click(); URL.revokeObjectURL(url);
+        }
+      } catch (error) {
+        output.textContent = String(error); output.classList.add("error");
+      }
+    });
+
+    $("open-file").addEventListener("click", async event => {
+      if (!desktop) return;
+      event.preventDefault();
+      try {
+        const text = await invoke("open_file");
+        if (text !== null) { source.value = text; paint(); switchView("code"); }
+      } catch (error) {
+        output.textContent = String(error); output.classList.add("error");
+      }
+    });
+
+    $("clear-output").addEventListener("click", clearRenderedOutput);
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      $("output-panel").classList.remove("graphics-active");
+      switchView("output");
+      output.classList.remove("error");
+      output.textContent = ""; $("game-log").textContent="";
+      gameContext = $("game-canvas").getContext("2d");
+      graphicsBuffer = document.createElement("canvas");
+      graphicsBuffer.width = $("game-canvas").width;
+      graphicsBuffer.height = $("game-canvas").height;
+      graphicsBufferContext = graphicsBuffer.getContext("2d");
+      gameContext.fillStyle="#171717"; gameContext.fillRect(0,0,$("game-canvas").width,$("game-canvas").height);
+      try {
+        if (desktop) {
+          const result = await invoke("run_arqon", { source: source.value });
+          output.textContent = result || "Программа выполнена без вывода.";
+        } else {
+          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value);
+          if (gameMode) $("output-panel").classList.add("graphics-active");
+          await runBrowserProgram(source.value);
+        }
+      } catch (error) {
+          $("output-panel").classList.remove("graphics-active");
+        switchView("output");
+        output.textContent = String(error); output.classList.add("error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    paint();
+    try {
+      if (desktop) {
+        await window.__TAURI__.event.listen("arqon-input-request", event => {
+          // Browser terminal input is implemented in the published web editor.
+        });
+      } else {
+        const module = await import("./pkg/arqon_web.js?v=30");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=30", { cache: "no-store" });
+        if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
+        await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
+        wasmStep = module.run_arqon_step;
+        embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
+      }
+      button.disabled = false;
+      button.textContent = "Запустить";
+    } catch (error) {
+      button.disabled = true;
+      output.textContent = String(error); output.classList.add("error");
+    }
+  </script>
+</body>
+</html>

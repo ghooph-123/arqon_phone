@@ -1,0 +1,11 @@
+[package]
+name = "arqon_engine"
+version = "1.1.0"
+edition = "2024"
+
+[lib]
+name = "arqon_engine"
+path = "src/lib.rs"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+js-sys = "0.3"

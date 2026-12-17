@@ -1,0 +1,16 @@
+// Переменные, списки, индексация и изменение значений
+let player_name = "Mira"
+let hp = 100
+let inventory = ["Key", "Map"]
+
+say("Игрок: {player_name}")
+say("Здоровье: {hp}")
+say("Предметов: ", inventory nm)
+
+add inventory "Potion"
+ch hp = hp - 15
+
+say("После события:")
+say("Здоровье: {hp}")
+say("Новый инвентарь: ", inventory)
+say("Последний предмет: ", inventory nm 2)

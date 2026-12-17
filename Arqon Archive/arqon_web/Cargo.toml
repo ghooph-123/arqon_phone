@@ -1,0 +1,15 @@
+[package]
+name = "arqon_web"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+arqon_engine = { path = "../arqon_engine" }
+arqon_game = { path = "../arqon_game" }
+serde_json = "1"
+wasm-bindgen = "0.2"
+js-sys = "0.3"
+web-sys = { version = "0.3", features = ["Window"] }

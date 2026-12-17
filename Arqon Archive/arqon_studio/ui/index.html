@@ -1,0 +1,421 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#111111">
+  <title>Arqon Studio</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, -apple-system, sans-serif; background:#101010; color:#f1f1f1; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding: max(22px, env(safe-area-inset-top)) 24px max(28px, env(safe-area-inset-bottom)); width:min(100%, 1800px); margin-inline:auto; }
+    header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 2px 20px; }
+    h1 { font-size:34px; margin:0; letter-spacing:-.6px; }
+    .subtitle { color:#929292; font-size:16px; margin-top:5px; }
+    .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+    button,.file-label { border:1px solid #444; border-radius:10px; padding:14px 22px; background:#242424; color:#eee; font-size:18px; font-weight:650; cursor:pointer; min-height:56px; display:inline-flex; align-items:center; justify-content:center; }
+    button.primary { background:#eee; color:#111; border-color:#eee; }
+    button:disabled { opacity:.48; }
+    input[type=file] { display:none; }
+    .editor { display:flex; width:100%; height:min(66vh, 820px); min-height:360px; flex:0 0 auto; border:1px solid #414141; border-radius:13px; overflow:hidden; background:#171717; }
+    .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
+    .code-area { position:relative; flex:1; min-width:0; overflow:hidden; }
+    .code-area pre,.code-area textarea { position:absolute; inset:0; width:100%; height:100%; margin:0; padding:13px 12px 18px; border:0; white-space:pre; overflow:auto; tab-size:4; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; letter-spacing:0; }
+    .code-area pre { pointer-events:none; color:#e7e7e7; scrollbar-width:none; }
+    .code-area pre::-webkit-scrollbar { display:none; }
+    .code-area textarea { resize:none; outline:none; background:transparent; color:transparent; -webkit-text-fill-color:transparent; caret-color:#fff; overflow:auto; border-radius:0; }
+    .code-area textarea::selection { background:rgba(160,160,160,.35); -webkit-text-fill-color:transparent; }
+    .tok-key { color:#d5b8ff; } .tok-bool { color:#e5c28a; } .tok-string { color:#a8c995; } .tok-number { color:#e8bd83; } .tok-comment { color:#777; font-style:italic; } .tok-fn { color:#8fc9dc; }
+    .panel { margin-top:0; height:280px; min-height:130px; flex:0 0 auto; display:flex; flex-direction:column; }
+    h2 { font-size:18px; margin:0 0 7px; color:#ddd; }
+    #output { margin:0; min-height:90px; max-height:none; height:calc(100% - 27px); overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; padding:13px; border:1px solid #383838; border-radius:12px; background:#171717; background-clip:padding-box; color:#e6e6e6; font:17px/1.6 ui-monospace,monospace; }
+    #output.error { color:#ffaaaa; }
+
+    .splitter { height:30px; flex:0 0 30px; cursor:row-resize; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none; border-top:1px solid #292929; border-bottom:1px solid #292929; }
+    .splitter::after { content:""; width:140px; height:6px; border-radius:6px; background:#777; box-shadow:0 0 0 1px #333; transition:background .15s, width .15s, height .15s; }
+    .splitter:hover::after, .splitter.dragging::after { background:#ddd; width:190px; height:8px; }
+    .panel-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:7px; }
+    .panel-heading h2 { margin:0; }
+    .clear-button { min-height:30px; padding:5px 10px; font-size:12px; border-radius:8px; }
+    .input-modal { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center; padding:18px; background:rgba(0,0,0,.68); }
+    .library-modal { position:fixed; inset:0; z-index:30; display:grid; place-items:center; padding:24px; background:rgba(0,0,0,.68); }
+    .library-modal[hidden] { display:none; }
+    .library-dialog { width:min(680px,100%); max-height:min(80vh,760px); overflow:auto; padding:22px; border:1px solid #444; border-radius:16px; background:#191919; box-shadow:0 24px 80px rgba(0,0,0,.55); }
+    .library-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+    .library-heading h2 { margin:0; font-size:22px; }
+    .library-description { color:#aaa; line-height:1.5; }
+    .library-list { display:grid; gap:10px; }
+    .library-card { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px; border:1px solid #383838; border-radius:12px; background:#202020; }
+    .library-card h3 { margin:0 0 5px; font-size:17px; }
+    .library-card p { margin:0; color:#aaa; font-size:14px; line-height:1.45; }
+    .library-meta { margin-top:7px; color:#858585; font-size:12px; }
+    .library-error { color:#ff8585; }
+    .input-modal[hidden] { display:none; }
+    .input-dialog { width:min(100%,420px); padding:20px; border:1px solid #484848; border-radius:14px; background:#1b1b1b; box-shadow:0 18px 60px rgba(0,0,0,.5); }
+    .input-dialog h2 { margin:0 0 12px; font-size:16px; }
+    .input-prompt { margin-bottom:12px; color:#aaa; font:13px/1.5 ui-monospace,monospace; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .input-dialog input { width:100%; min-height:42px; padding:10px 12px; border:1px solid #484848; border-radius:9px; outline:none; background:#111; color:#f1f1f1; font:14px system-ui,sans-serif; }
+    .input-dialog input:focus { border-color:#888; }
+    .input-actions { display:flex; justify-content:flex-end; gap:8px; margin-top:14px; }
+    .input-actions button { min-height:38px; padding:8px 13px; }
+
+    .hint { margin-top:8px; color:#777; font-size:11px; line-height:1.4; }
+    @media (max-width:700px) {
+      body {
+        width:100%;
+        max-width:100%;
+        padding-top:max(12px, env(safe-area-inset-top));
+        padding-right:max(12px, env(safe-area-inset-right));
+        padding-bottom:max(14px, env(safe-area-inset-bottom));
+        padding-left:max(12px, env(safe-area-inset-left));
+        overflow-x:hidden;
+      }
+      header { gap:10px; margin:0 2px 12px; align-items:center; }
+      h1 { font-size:clamp(20px, 5.2vw, 23px); }
+      .subtitle { font-size:12px; }
+      .toolbar {
+        display:grid;
+        grid-template-columns:repeat(2,minmax(0,1fr));
+        gap:8px;
+        margin-bottom:10px;
+      }
+      button,.file-label {
+        width:100%;
+        min-width:0;
+        min-height:42px;
+        padding:9px 10px;
+        font-size:14px;
+        border-radius:10px;
+      }
+      .splitter { display:none; }
+      .panel { height:auto; min-height:0; display:block; }
+      #output { height:auto; }
+      .editor {
+        width:100%;
+        height:clamp(300px, 54dvh, 560px);
+        min-height:0;
+        max-height:none;
+        border-radius:12px;
+      }
+      .gutter {
+        flex:0 0 36px;
+        padding:13px 6px 18px 0;
+        font-size:clamp(14px, 3.9vw, 15.5px);
+        line-height:1.5;
+      }
+      .code-area { min-width:0; }
+      .code-area pre,.code-area textarea {
+        padding:13px 10px 18px;
+        font-size:clamp(14px, 3.9vw, 15.5px);
+        line-height:1.5;
+        -webkit-text-size-adjust:100%;
+      }
+      .panel { margin-top:12px; }
+      h2 { font-size:16px; margin-bottom:8px; }
+      #output {
+        min-height:84px;
+        max-height:clamp(110px, 20dvh, 190px);
+        padding:12px;
+        font-size:clamp(13px, 3.5vw, 14px);
+        line-height:1.5;
+      }
+    }
+    @media (max-width:360px) {
+      body {
+        padding-right:max(9px, env(safe-area-inset-right));
+        padding-left:max(9px, env(safe-area-inset-left));
+      }
+      .gutter { flex-basis:32px; padding-right:5px; }
+      .code-area pre,.code-area textarea { padding-left:8px; padding-right:8px; }
+      button,.file-label { padding-left:7px; padding-right:7px; }
+    }
+    @media (max-height:650px) and (max-width:700px) {
+      .editor { height:46dvh; min-height:240px; }
+      #output { max-height:16dvh; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div><h1>Arqon Studio</h1><div class="subtitle">Редактор и запуск Arqon</div></div>
+    
+  </header>
+  <div class="toolbar">
+    <button class="primary" id="run" disabled>Запустить</button>
+    <button id="new">Новый</button>
+    <label class="file-label" for="open-file">Открыть</label><input id="open-file" type="file" accept=".arq,.txt,text/plain">
+    <button id="save">Сохранить</button>
+    <button id="library-open" type="button">Библиотеки</button>
+  </div>
+  <section class="editor" aria-label="Редактор кода Arqon">
+    <div class="gutter" id="gutter">1</div>
+    <div class="code-area">
+      <pre id="highlight" aria-hidden="true"></pre>
+      <textarea id="source" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" aria-label="Код Arqon"></textarea>
+    </div>
+  </section>
+  <div class="splitter" id="splitter" role="separator" aria-label="Изменить высоту редактора и вывода" aria-orientation="horizontal" tabindex="0"></div>
+  <section class="panel">
+    <div class="panel-heading"><h2>Вывод программы</h2><button class="clear-button" id="clear-output" type="button">Очистить</button></div>
+    <pre id="output"></pre>
+  </section>
+  <div class="library-modal" id="library-modal" hidden>
+    <section class="library-dialog" role="dialog" aria-modal="true" aria-labelledby="library-title">
+      <div class="library-heading"><h2 id="library-title">Библиотеки Arqon</h2><button id="library-close" type="button">Закрыть</button></div>
+      <p class="library-description">Подключай библиотеку директивой <code>lib имя</code>. Исходный код библиотеки не копируется в программу.</p>
+      <div id="library-list" class="library-list"></div>
+      <p id="library-error" class="library-error" hidden></p>
+    </section>
+  </div>
+  <div class="input-modal" id="input-modal" hidden>
+    <form class="input-dialog" id="input-form">
+      <h2>Ввод данных</h2>
+      <div class="input-prompt" id="input-prompt"></div>
+      <input id="program-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ввод для программы">
+      <div class="input-actions"><button class="primary" type="submit">Продолжить</button></div>
+    </form>
+  </div>
+  <script type="module">
+    const $ = id => document.getElementById(id);
+    const source = $("source"), highlight = $("highlight"), gutter = $("gutter");
+    const button = $("run"), output = $("output");
+    const desktop = Boolean(window.__TAURI__);
+    const invoke = desktop ? window.__TAURI__.core.invoke : null;
+    const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
+    let wasmRun = null;
+    let activeRunId = null;
+
+    function paint() {
+      const code = source.value;
+      let html = "", i = 0;
+      const keywords = new Set(["let","ch","fn","if","elif","else","while","lp","break","ret","add","clear","del","as","not","and","or","True","False","call","lib"]);
+      while (i < code.length) {
+        const rest = code.slice(i);
+        let m, cls = "";
+        if ((m = rest.match(/^\/\/[^\n]*/))) cls = "comment";
+        else if ((m = rest.match(/^"(?:\\.|[^"\\])*"?/))) cls = "string";
+        else if ((m = rest.match(/^(?:\d+\.\d*|\.\d+|\d+)/))) cls = "number";
+        else if ((m = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/))) {
+          cls = keywords.has(m[0]) ? (["True","False"].includes(m[0]) ? "bool" : "key") : "";
+          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type","root","flr","cel","has","cln"].includes(m[0])) cls = "fn";
+        }
+        if (m) {
+          const value = escapeHtml(m[0]);
+          html += cls ? '<span class="tok-' + cls + '">' + value + '</span>' : value;
+          i += m[0].length;
+        } else {
+          html += escapeHtml(code[i]); i++;
+        }
+      }
+      highlight.innerHTML = html + (code.endsWith("\n") ? " " : "");
+      const count = Math.max(1, code.split("\n").length);
+      gutter.textContent = Array.from({length:count}, (_,n)=>n+1).join("\n");
+      syncScroll();
+    }
+
+    function syncScroll() {
+      highlight.scrollTop = source.scrollTop; highlight.scrollLeft = source.scrollLeft;
+      gutter.scrollTop = source.scrollTop;
+    }
+
+    const libraryModal = $("library-modal");
+    function closeLibraryCatalog() { libraryModal.hidden = true; }
+    $("library-close").addEventListener("click", closeLibraryCatalog);
+    libraryModal.addEventListener("click", event => { if (event.target === libraryModal) closeLibraryCatalog(); });
+    $("library-open").addEventListener("click", async () => {
+      const list = $("library-list"), error = $("library-error");
+      list.replaceChildren();
+      error.hidden = true;
+      libraryModal.hidden = false;
+      try {
+        const libraries = await invoke("list_libraries");
+        if (!libraries.length) {
+          list.textContent = "В каталоге пока нет библиотек.";
+          return;
+        }
+        for (const library of libraries) {
+          const card = document.createElement("article");
+          card.className = "library-card";
+          const details = document.createElement("div");
+          const title = document.createElement("h3");
+          title.textContent = library.name + " · v" + library.version;
+          const description = document.createElement("p");
+          description.textContent = library.description;
+          const meta = document.createElement("div");
+          meta.className = "library-meta";
+          meta.textContent = "API " + library.api_version + " · " + library.status + " · " + library.targets.join(", ");
+          details.append(title, description, meta);
+          const connect = document.createElement("button");
+          connect.type = "button";
+          const alreadyConnected = new RegExp("^\\s*lib\\s+" + library.name + "\\s*$","m").test(source.value);
+          const supportedHere = library.targets.includes("desktop");
+          connect.textContent = !supportedHere ? "Только Web" : alreadyConnected ? "Уже подключена" : "Подключить";
+          connect.disabled = !supportedHere || alreadyConnected;
+          connect.addEventListener("click", () => {
+            source.value = "lib " + library.name + "\n" + source.value;
+            paint();
+            closeLibraryCatalog();
+            source.focus();
+          });
+          card.append(details, connect);
+          list.append(card);
+        }
+      } catch (reason) {
+        error.textContent = "Не удалось загрузить каталог: " + String(reason);
+        error.hidden = false;
+      }
+    });
+
+    function showInput(prompt, runId) {
+      activeRunId = runId;
+      $("input-prompt").textContent = prompt || "Программа ожидает ввод:";
+      $("program-input").value = "";
+      $("input-modal").hidden = false;
+      $("program-input").focus();
+    }
+
+    function hideInput() {
+      $("input-modal").hidden = true;
+      activeRunId = null;
+    }
+
+    // Desktop: drag the horizontal grip to resize editor and output together.
+    if (desktop) {
+      const splitter = $("splitter"), panel = document.querySelector(".panel");
+      let dragStartY = 0, editorStart = 0, panelStart = 0;
+      splitter.addEventListener("pointerdown", event => {
+        dragStartY = event.clientY;
+        editorStart = source.closest(".editor").getBoundingClientRect().height;
+        panelStart = panel.getBoundingClientRect().height;
+        splitter.classList.add("dragging");
+        splitter.setPointerCapture(event.pointerId);
+      });
+      splitter.addEventListener("pointermove", event => {
+        if (!splitter.hasPointerCapture(event.pointerId)) return;
+        const delta = event.clientY - dragStartY;
+        const available = editorStart + panelStart;
+        const editorHeight = Math.max(360, Math.min(available - 130, editorStart + delta));
+        const panelHeight = available - editorHeight;
+        source.closest(".editor").style.height = editorHeight + "px";
+        panel.style.height = panelHeight + "px";
+      });
+      const endResize = () => splitter.classList.remove("dragging");
+      splitter.addEventListener("pointerup", endResize);
+      splitter.addEventListener("pointercancel", endResize);
+      splitter.addEventListener("keydown", event => {
+        if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+        event.preventDefault();
+        const editor = source.closest(".editor");
+        const current = editor.getBoundingClientRect().height;
+        const total = current + panel.getBoundingClientRect().height;
+        const next = Math.max(360, Math.min(total - 130, current + (event.key === "ArrowDown" ? 32 : -32)));
+        editor.style.height = next + "px";
+        panel.style.height = (total - next) + "px";
+      });
+    }
+
+    source.addEventListener("input", paint);
+    source.addEventListener("scroll", syncScroll);
+    source.addEventListener("keydown", event => {
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const a = source.selectionStart, b = source.selectionEnd;
+        source.setRangeText("    ", a, b, "end"); paint();
+      }
+    });
+
+    $("new").addEventListener("click", () => {
+      source.value = ""; output.textContent = ""; output.classList.remove("error");
+      paint(); source.focus();
+    });
+
+    $("open-file").addEventListener("change", async event => {
+      const file = event.target.files?.[0]; if (!file) return;
+      source.value = await file.text(); paint(); event.target.value = "";
+    });
+
+    $("save").addEventListener("click", async () => {
+      try {
+        if (desktop) {
+          await invoke("save_file", { content: source.value });
+        } else {
+          const blob = new Blob([source.value], {type:"text/plain;charset=utf-8"});
+          const url = URL.createObjectURL(blob), a = document.createElement("a");
+          a.href = url; a.download = "program.arq"; a.click(); URL.revokeObjectURL(url);
+        }
+      } catch (error) {
+        output.textContent = String(error); output.classList.add("error");
+      }
+    });
+
+    $("open-file").addEventListener("click", async event => {
+      if (!desktop) return;
+      event.preventDefault();
+      try {
+        const text = await invoke("open_file");
+        if (text !== null) { source.value = text; paint(); }
+      } catch (error) {
+        output.textContent = String(error); output.classList.add("error");
+      }
+    });
+
+    $("clear-output").addEventListener("click", () => {
+      output.textContent = ""; output.classList.remove("error");
+    });
+
+    $("input-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      if (!desktop || activeRunId === null) return;
+      const runId = activeRunId;
+      const value = $("program-input").value;
+      hideInput();
+      try { await invoke("submit_input", { runId, value }); }
+      catch (error) { output.textContent = String(error); output.classList.add("error"); }
+    });
+
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      output.classList.remove("error");
+      output.textContent = "";
+      try {
+        const result = desktop
+          ? await invoke("run_arqon", { source: source.value })
+          : wasmRun(source.value);
+        if (!desktop) {
+          output.textContent = result || "Программа выполнена без вывода.";
+        } else if (!output.textContent && result) {
+          output.textContent = result;
+        } else if (!output.textContent) {
+          output.textContent = "Программа выполнена без вывода.";
+        }
+      } catch (error) {
+        output.textContent = String(error); output.classList.add("error");
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    paint();
+    try {
+      if (desktop) {
+        await window.__TAURI__.event.listen("arqon-output", event => {
+          output.textContent += event.payload.text;
+          output.scrollTop = output.scrollHeight;
+        });
+        await window.__TAURI__.event.listen("arqon-input-request", event => {
+          showInput(event.payload.prompt, event.payload.run_id);
+        });
+      } else {
+        const module = await import("./pkg/arqon_web.js");
+        await module.default();
+        wasmRun = module.run_arqon;
+      }
+      button.disabled = false;
+      button.textContent = "Запустить";
+    } catch (error) {
+      button.disabled = true;
+      output.textContent = String(error); output.classList.add("error");
+    }
+  </script>
+</body>
+</html>

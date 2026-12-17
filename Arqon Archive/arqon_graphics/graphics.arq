@@ -1,0 +1,22 @@
+// Arqon Graphics 2D library — host protocol for Arqon Studio Web
+fn g_window(title, width, height): {
+    say("@ARQON_GFX|window|{title}|{width}|{height}")
+}
+fn g_clear(color): {
+    say("@ARQON_GFX|clear|{color}")
+}
+fn g_rect(x, y, width, height, color): {
+    say("@ARQON_GFX|rect|{x}|{y}|{width}|{height}|{color}")
+}
+fn g_circle(x, y, radius, color): {
+    say("@ARQON_GFX|circle|{x}|{y}|{radius}|{color}")
+}
+fn g_text(x, y, size, color, value): {
+    say("@ARQON_GFX|text|{x}|{y}|{size}|{color}|{value}")
+}
+fn g_line(x1, y1, x2, y2, width, color): {
+    say("@ARQON_GFX|line|{x1}|{y1}|{x2}|{y2}|{width}|{color}")
+}
+fn g_present(): {
+    say("@ARQON_GFX|present")
+}
