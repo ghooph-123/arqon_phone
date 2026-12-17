@@ -197,7 +197,7 @@
         else if ((m = rest.match(/^(?:\d+\.\d*|\.\d+|\d+)/))) cls = "number";
         else if ((m = rest.match(/^[A-Za-z_][A-Za-z0-9_]*/))) {
           cls = keywords.has(m[0]) ? (["True","False"].includes(m[0]) ? "bool" : "key") : "";
-          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type"].includes(m[0])) cls = "fn";
+          if (!cls && ["inp","say","len","cnt","round","random","str","num","abs","min","max","up","low","type","root","flr","cel"].includes(m[0])) cls = "fn";
         }
         if (m) {
           const value = escapeHtml(m[0]);
