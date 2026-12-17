@@ -489,7 +489,7 @@ fn game_inventory_valid(inventory, registry): {
         if (slot nm 0) == 0: {
             if (slot nm 1) != 0: { ret False }
         }
-        else: {
+        if (slot nm 0) != 0: {
             if (slot nm 0) < 1 or (slot nm 1) < 1: { ret False }
             if flr(slot nm 1) != (slot nm 1): { ret False }
             let definition = call game_item_definition_find(registry, slot nm 0)
@@ -553,7 +553,7 @@ fn game_inventory_remove_result(inventory, item_id, amount, registry): {
             let count = (slot nm 1) - taken
             ch remaining = remaining - taken
             if count == 0: { ch next_slot = [0, 0] }
-            else: { ch next_slot = [item_id, count] }
+            if count > 0: { ch next_slot = [item_id, count] }
         }
         add result next_slot
     }
