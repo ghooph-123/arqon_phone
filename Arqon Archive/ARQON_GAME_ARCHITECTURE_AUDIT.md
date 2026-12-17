@@ -170,3 +170,5 @@ The remaining work to call the Game foundation production-ready is now narrower 
 - Keep networking transport, servers, matchmaking and replication infrastructure in the separate Network library.
 
 No production-ready or cross-platform-complete claim should be made until the required tests and host integration pass.
+
+The existing `foundation_check` example has also been extended with an end-to-end generic `GameSession` scenario: create a scene/entity, map host input to a game action, execute a custom system, update a typed component, publish an event, and encode/restore a generic snapshot. The earlier tile/platformer checks remain intact as optional legacy coverage.
