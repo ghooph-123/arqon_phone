@@ -6,6 +6,7 @@ pub mod camera;
 pub mod collision;
 pub mod physics;
 pub mod input;
+pub mod interactions;
 pub mod inventory;
 pub mod objects;
 pub mod platformer;

@@ -216,3 +216,15 @@ The foundation example now verifies extraction of a background rectangle and tex
 Game's intended public API and reusable library behavior are to be authored in Arqon (`.arq`), not exposed as a Rust-only programming surface. Current Rust Game modules are part of the temporary bootstrap runtime. They are not the final user-facing implementation model. The self-hosting and migration requirements are recorded in `ARQON_SELF_HOSTING_ROADMAP.md`.
 
 The renderer-neutral extraction added in this branch is a bootstrap-stage internal contract. The next integration must expose scene creation, entity/component authoring, frame execution and rendering through an Arqon-authored Game library API, with only a narrow host backend for platform/GPU/window operations. Do not treat a Rust API as the final Game developer experience.
+
+## Generic interaction request pipeline added
+
+The generic runtime now has an opt-in interaction contract:
+
+- Entities opt in with the `arqon.interactable` component and declare allowed action names (or `*` for game-defined actions).
+- A game/host submits a request containing source entity, target entity, action name and arbitrary structured data.
+- `InteractionSystem` validates that both entities exist and are active, and that the target allows the requested action.
+- Valid requests become `game.interaction.accepted` events; invalid requests become `game.interaction.rejected` events.
+- Game-authored systems consume accepted events and implement the actual behavior. The core does not decide what "open", "talk", "use", "inspect", or any other action means.
+
+This deliberately does not impose a player model, tile grid, inventory, camera, input device, interaction distance, UI prompt or genre. Target selection and range/visibility checks belong to the game or a separately selected query/physics capability. The new Rust module is still temporary bootstrap code: it must be exposed through an Arqon-authored `.arq` API before it is considered part of the finished developer experience.
