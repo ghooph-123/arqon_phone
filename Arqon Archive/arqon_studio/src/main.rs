@@ -239,15 +239,23 @@ struct LibraryManifest {
 
 fn library_roots(app: &AppHandle) -> Vec<std::path::PathBuf> {
     let mut roots = Vec::new();
+
+    // In packaged builds, bundled resources are authoritative. The process
+    // working directory may contain an unrelated or outdated "libraries"
+    // folder, which must never shadow the version shipped with the app.
+    if let Ok(resources) = app.path().resource_dir() {
+        roots.push(resources.join("libraries"));
+    }
+
+    // Development fallbacks: cargo/tauri may be launched from the project
+    // root or from its Studio subdirectory.
     if let Ok(current) = std::env::current_dir() {
         roots.push(current.join("libraries"));
         if let Some(parent) = current.parent() {
             roots.push(parent.join("libraries"));
         }
     }
-    if let Ok(resources) = app.path().resource_dir() {
-        roots.push(resources.join("libraries"));
-    }
+
     roots
 }
 
