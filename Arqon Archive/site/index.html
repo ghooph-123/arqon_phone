@@ -86,7 +86,11 @@
     .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
     .touch-dash:active { transform:scale(.94); }
     .touch-mode { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); min-width:104px; min-height:42px; padding:9px 12px; border:1px solid rgba(255,255,255,.45); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:13px; backdrop-filter:blur(8px); pointer-events:auto; touch-action:manipulation; }
-    @media (max-width:700px) { .touch-controls.active { display:flex; } }
+    @media (max-width:700px) {
+      .touch-controls.active { display:flex; }
+      .platformer-active .save-game { top:60px; left:10px; }
+      .platformer-active .load-game { top:60px; left:102px; }
+    }
     /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
     .game-stage:fullscreen .touch-controls.active { display:flex; }
     .game-stage:fullscreen .touch-controls { pointer-events:none; }
@@ -526,6 +530,8 @@
         const saved = localStorage.getItem("arqon.platformer.save.v1");
         if (!saved) throw new Error("Сохранение не найдено.");
         g.session = JSON.parse(wasmPlatformerLoad(saved));
+        $("pause-game").textContent = g.session.paused ? "Продолжить" : "Пауза";
+        $("pause-game").setAttribute("aria-label", g.session.paused ? "Продолжить игру" : "Поставить игру на паузу");
         const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), 0, false, 0, g.width, g.height));
         g.session = frame.session;
         g.last = 0;
