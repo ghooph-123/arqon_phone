@@ -243,6 +243,7 @@
     let graphicsBuffer = null;
     let graphicsBufferContext = null;
     let graphicsCommands = [];
+    let graphicsAnimationFrame = 0;
     const graphicsImages = new Map();
 
     function paint() {
@@ -324,7 +325,7 @@
           ellipse:5, ellipse_outline:6, triangle:7, arc:7, line:6, text:5,
           text_align:1, font:2, alpha:1, shadow:4, translate:2, rotate:1, scale:2,
           reset_transform:0, camera:3, clip_rect:4, push_state:0, pop_state:0,
-          image:5, sprite:9, present:0
+          image:5, sprite:9, animated_sprite:9, gradient_rect:6, quadratic:8, bezier:10, present:0
         };
         if (!Object.prototype.hasOwnProperty.call(counts, kind)) return;
         const fields = payload.split("|"), count = counts[kind];
@@ -360,7 +361,7 @@
         ctx.__fontFamily="sans-serif"; ctx.__fontWeight="normal";
       };
       reset(); ctx.clearRect(0,0,graphicsBuffer.width,graphicsBuffer.height);
-      const stack=[];
+      const stack=[]; let hasAnimation=false;
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
           const image = new Image(), entry={image,loaded:false};
@@ -398,10 +399,15 @@
           case "pop_state":if(stack.length){ctx.restore();stack.pop()}break;
           case "image":{const entry=imageFor(a[4]);if(entry.loaded)ctx.drawImage(entry.image,number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
           case "sprite":{const entry=imageFor(a[8]);if(entry.loaded)ctx.drawImage(entry.image,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]),number(a[5]),number(a[6]),number(a[7]));break}
+          case "animated_sprite":{const entry=imageFor(a[8]),fw=Math.max(1,number(a[0],1)),fh=Math.max(1,number(a[1],1)),count=Math.max(1,number(a[2],1)),fps=clamp(number(a[3],8),1,60);if(entry.loaded){const columns=Math.max(1,Math.floor(entry.image.width/fw)),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;if(sx+fw<=entry.image.width&&sy+fh<=entry.image.height)ctx.drawImage(entry.image,sx,sy,fw,fh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));hasAnimation=true}break}
+          case "gradient_rect":{const gradient=ctx.createLinearGradient(number(a[0]),number(a[1]),number(a[0]),number(a[1])+number(a[3]));gradient.addColorStop(0,a[4]||"#fff");gradient.addColorStop(1,a[5]||"#000");ctx.fillStyle=gradient;ctx.fillRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
+          case "quadratic":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.quadraticCurveTo(number(a[2]),number(a[3]),number(a[4]),number(a[5]));ctx.lineWidth=Math.max(.1,number(a[6],1));ctx.strokeStyle=a[7]||"#fff";ctx.stroke();break;
+          case "bezier":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.bezierCurveTo(number(a[2]),number(a[3]),number(a[4]),number(a[5]),number(a[6]),number(a[7]));ctx.lineWidth=Math.max(.1,number(a[8],1));ctx.strokeStyle=a[9]||"#fff";ctx.stroke();break;
           case "present":gameContext.clearRect(0,0,canvas.width,canvas.height);gameContext.drawImage(graphicsBuffer,0,0);break;
         }
       }
       while(stack.length){ctx.restore();stack.pop()}
+      if(hasAnimation && !graphicsAnimationFrame) graphicsAnimationFrame=requestAnimationFrame(()=>{graphicsAnimationFrame=0;renderGraphicsCommands()});
     }
 
     function consumeOutput(chunk, gameMode) {
@@ -445,6 +451,7 @@
       gameContext = null;
       graphicsBuffer = null;
       graphicsBufferContext = null;
+      if(graphicsAnimationFrame){cancelAnimationFrame(graphicsAnimationFrame);graphicsAnimationFrame=0;}
     }
 
     function startTouchGame(protocolOutput) {
