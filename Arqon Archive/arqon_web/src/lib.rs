@@ -334,6 +334,25 @@ pub fn despawn_platformer_object(session_json: &str, instance_id: u32) -> Result
         .map_err(|error| JsValue::from_str(&format!("Could not encode despawned object session: {error}")))
 }
 
+/// Encodes a validated platformer session into a versioned save container.
+#[wasm_bindgen]
+pub fn save_platformer_session(session_json: &str) -> Result<String, JsValue> {
+    let session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
+        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
+    let save = arqon_game::save::PlatformerSave::from_session(&session)
+        .map_err(|error| JsValue::from_str(&error))?;
+    save.encode().map_err(|error| JsValue::from_str(&error))
+}
+
+/// Loads a versioned platformer save and returns its validated session JSON.
+#[wasm_bindgen]
+pub fn load_platformer_session(save_json: &str) -> Result<String, JsValue> {
+    let save = arqon_game::save::PlatformerSave::decode(save_json)
+        .map_err(|error| JsValue::from_str(&error))?;
+    serde_json::to_string(&save.session)
+        .map_err(|error| JsValue::from_str(&format!("Could not encode loaded platformer session: {error}")))
+}
+
 /// Returns the metadata catalogue embedded into this browser build.
 #[wasm_bindgen]
 pub fn list_arqon_libraries() -> Result<String, JsValue> {
