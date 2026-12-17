@@ -129,3 +129,17 @@ The generic `input` module now adds:
 - No keyboard/controller/window/OS APIs are embedded in Game. The host supplies `InputFrame` source names.
 
 This is a mapping contract only. Device discovery, rebinding UI, persistence of user preferences and actual host event translation remain outside this module.
+
+## Integrated GameSession added
+
+The new `session` module composes the previously separate foundations into one public game loop:
+
+- Owns the scene manager, action map, event queue, scheduler and lifecycle clock.
+- Requires an active scene before starting.
+- Evaluates normalized host input through enabled action contexts before each simulation tick.
+- Exposes both raw normalized input and resolved actions to every game system through `FrameContext`.
+- Runs registered systems against the active scene's generic world.
+- Advances elapsed time and frame counters only after a successful scheduler tick.
+- Supports pause, resume, stop and reset. Reset clears timing, queued events and scheduler tick while preserving scene data, registered systems and input configuration.
+
+This is the first integrated generic simulation loop. It is still a Rust API: the Arqon script/Core bridge, Studio controls, and Desktop/WASM host integration remain to be implemented. System-owned internal state is intentionally not reset automatically; games must define that behavior in their own systems.
