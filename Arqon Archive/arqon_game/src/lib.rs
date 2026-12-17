@@ -9,6 +9,7 @@ pub mod objects;
 pub mod platformer;
 pub mod runtime;
 pub mod scenes;
+pub mod session;
 pub mod systems;
 pub mod save;
 pub mod world;
