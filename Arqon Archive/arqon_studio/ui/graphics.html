@@ -39,6 +39,7 @@ function render(){
  if(!ready)return;
  reset();draw.clearRect(0,0,backbuffer.width,backbuffer.height);
  const stack=[];
+ let hasAnimation=false;
  for(const item of [...commands.values()].sort((a,b)=>a.sequence-b.sequence)){
   const a=item.args||[];
   switch(item.kind){
@@ -67,10 +68,19 @@ function render(){
    case "pop_state":if(stack.length){draw.restore();stack.pop()}break;
    case "image":{const e=imageFor(a[4]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
    case "sprite":{const e=imageFor(a[8]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
+   case "animated_sprite":{
+    const e=imageFor(a[8]),fw=Math.max(1,num(a[0],1)),fh=Math.max(1,num(a[1],1)),count=Math.max(1,num(a[2],1)),fps=clamp(num(a[3],8),1,60);
+    if(e.loaded){const columns=Math.max(1,Math.floor(e.image.width/fw)),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;if(sx+fw<=e.image.width&&sy+fh<=e.image.height)draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));hasAnimation=true}
+    break;
+   }
+   case "gradient_rect":{const gradient=draw.createLinearGradient(num(a[0]),num(a[1]),num(a[0]),num(a[1])+num(a[3]));gradient.addColorStop(0,a[4]||"#fff");gradient.addColorStop(1,a[5]||"#000");draw.fillStyle=gradient;draw.fillRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
+   case "quadratic":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.quadraticCurveTo(num(a[2]),num(a[3]),num(a[4]),num(a[5]));draw.lineWidth=Math.max(.1,num(a[6],1));draw.strokeStyle=a[7]||"#fff";draw.stroke();break;
+   case "bezier":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.bezierCurveTo(num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]));draw.lineWidth=Math.max(.1,num(a[8],1));draw.strokeStyle=a[9]||"#fff";draw.stroke();break;
    case "present":ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(backbuffer,0,0);break;
   }
  }
  while(stack.length){draw.restore();stack.pop()}
+ if(hasAnimation)scheduleRender();
 }
 function scheduleRender(){if(framePending)return;framePending=true;requestAnimationFrame(()=>{framePending=false;render()})}
 async function start(){
