@@ -38,7 +38,7 @@ The new first foundation provides:
 - generic runtime lifecycle and simulation clock via `GameRuntime`;
 - tests for custom entity data, 3D transforms, input and lifecycle.
 
-This is an additive foundation. It does **not** yet migrate or replace `PlatformerSession`, and it does not by itself complete a 3D engine, physics engine, renderer, editor, asset pipeline or scripting scheduler.
+This paragraph described the initial audit state. The legacy platformer implementation has since been removed; the generic runtime foundations remain separate from the final Arqon-authored API.
 
 ## Architecture work still required before feature expansion
 
@@ -63,7 +63,7 @@ This is an additive foundation. It does **not** yet migrate or replace `Platform
 - Examples demonstrating unrelated game styles using the same runtime.
 - Regression tests for extension points and custom components/systems.
 - Performance profiling and explicit configurable safety budgets.
-- Migration path: preserve the platformer as an optional sample/module rather than deleting working functionality.
+- The former platformer sample was removed from the universal Game crate and browser API; genre-specific mechanics must be authored by each game.
 
 ## Explicit non-goals for Game
 
@@ -152,7 +152,7 @@ A versioned generic `GameSnapshot` now serializes and validates the complete sce
 
 ## Current readiness after integrated foundations
 
-Implemented generic foundations now include the runtime world/entity model, 3D transform data, normalized input frames, typed component access, system scheduler, event queue, scene manager, action mapping contexts, integrated `GameSession`, and versioned generic scene/world snapshots. Existing platformer code remains available as a genre-specific legacy module and is not the generic session's world model.
+Implemented generic foundations include the runtime world/entity model, 3D transform data, normalized input frames, typed component access, system scheduler, event queue, scene manager, action mapping contexts, integrated `GameSession`, versioned generic snapshots, generic collision detection, and renderer-neutral 2D scene extraction. The former tile/chunk platformer and top-down collectible demo implementations have been removed from the Game crate and browser API.
 
 The remaining work to call the Game foundation production-ready is now narrower and explicit:
 
@@ -171,7 +171,7 @@ The remaining work to call the Game foundation production-ready is now narrower 
 
 No production-ready or cross-platform-complete claim should be made until the required tests and host integration pass.
 
-The existing `foundation_check` example has also been extended with an end-to-end generic `GameSession` scenario: create a scene/entity, map host input to a game action, execute a custom system, update a typed component, publish an event, and encode/restore a generic snapshot. The earlier tile/platformer checks remain intact as optional legacy coverage.
+The `foundation_check` example now covers only the generic `GameSession`, input mapping, scheduled systems, events, snapshots, generic collision detection and renderer-neutral scene extraction. It contains no preset items, tiles, terrain, player controller or genre rules.
 
 
 ## Transform-aware collision integration added
@@ -192,7 +192,7 @@ Current limits are intentional and must not be confused with a complete physics 
 
 ## Generic Game rendering status
 
-The generic GameSession and collision system do not yet produce graphics output themselves. Graphics 1.0 remains a separate drawing library, and the existing browser smoke tests verify its drawing-command output and the legacy platformer rendering path. There is not yet a generic Game-to-Graphics bridge that traverses active scenes/entities and submits their render data. Manual visual testing of the universal Game runtime is therefore not ready; the Rust runtime, physics queries and event flow can be tested independently, but visual scene rendering still requires the host/Graphics integration step.
+The generic GameSession and collision system do not yet produce graphics output themselves. Graphics 1.0 remains a separate drawing library. Browser smoke tests verify Graphics drawing commands; the old platformer rendering path has been removed. There is not yet a generic Game-to-Graphics bridge that traverses active scenes/entities and submits their render data. Manual visual testing of the universal Game runtime is therefore not ready; the Rust runtime, physics queries and event flow can be tested independently, but visual scene rendering still requires the host/Graphics integration step.
 
 
 ## Renderer-neutral scene extraction added
@@ -234,4 +234,4 @@ This deliberately does not impose a player model, tile grid, inventory, camera, 
 
 Item definitions and inventories are genre-neutral. An item action is stored as a game-defined name plus typed parameters; the Game core validates the data but does not prescribe built-in actions such as healing, attacking, equipping, mining or placing blocks. Individual games interpret their own action names.
 
-The tile-placement action used by the optional platformer module is now defined inside that module as the game-specific `place_tile` action. It is not a built-in inventory or item-system rule.
+No tile-placement or mining action exists in the Game crate. Generic item actions are only developer-supplied names and structured parameters; Game does not define their meaning.

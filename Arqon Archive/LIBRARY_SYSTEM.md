@@ -87,29 +87,19 @@ The basic 2D drawing API currently provides:
 
 The Web host uses an off-screen buffer, so drawing commands become visible when `g_present()` is called. The current API is an experimental primitive renderer; image assets, sprite sheets, audio, and a general animation/timing API are not implemented yet.
 
-### `game` — v0.1.0, API 1
+### `game` — v0.2.0, API 1
 
-The experimental `game` package depends on `graphics`. Its current scene-description functions are:
+The experimental `game` package depends on `graphics`. It exposes only a small drawing facade:
 
-- `g_touch_world(title, width, height, collectibles)`
-- `g_touch_player(x, y)`
-- `g_touch_wall(x, y, width, height)`
-- `g_touch_crystal(x, y)`
-- `g_touch_exit(x, y)`
-- `g_touch_start()`
+- `game_window(title, width, height)`
+- `game_frame_clear(color)`
+- `game_draw_rect(x, y, width, height, color)`
+- `game_draw_circle(x, y, radius, color)`
+- `game_draw_line(x1, y1, x2, y2, width, color)`
+- `game_draw_text(x, y, size, color, value)`
+- `game_frame_present()`
 
-Example:
-
-```arqon
-lib game
-
-call g_touch_world("Forest", 800, 600, 8)
-call g_touch_player(68, 300)
-call g_touch_exit(735, 535)
-call g_touch_start()
-```
-
-This package currently describes a scene for the Web Game Runtime; it is not yet a general entity/component API.
+It contains no prebuilt player, world, blocks, collectibles, enemies, inventory entries, or gameplay actions. Developers define all game state, content, and rules themselves. The generic Rust Game runtime is still being connected to the Arqon-authored library API.
 
 ## 5. Error locations
 
