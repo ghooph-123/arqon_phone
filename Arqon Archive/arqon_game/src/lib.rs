@@ -7,6 +7,7 @@ pub mod inventory;
 pub mod objects;
 pub mod platformer;
 pub mod runtime;
+pub mod systems;
 pub mod save;
 pub mod world;
 
