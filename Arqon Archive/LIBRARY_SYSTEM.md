@@ -50,7 +50,7 @@ Each entry contains:
 | `description` | Short catalogue description |
 | `dependencies` | Other library names required by this package |
 | `targets` | Supported hosts, currently `web` and/or `desktop` |
-| `status` | Maturity label, e.g. `experimental` |
+| `status` | Maturity label, such as `experimental` or `stable` |
 | `capabilities` | Machine-readable feature tags |
 
 Package names and entry paths are validated by Studio. Entry paths must be a single filename ending in `.arq`; directory traversal is not accepted.
@@ -73,19 +73,20 @@ The manifest's `dependencies` list documents and validates package relationships
 
 ## 4. Current packages
 
-### `graphics` — v0.1.0, API 1
+### `graphics` — v1.0.0, API 1, stable
 
-The basic 2D drawing API currently provides:
+The cross-platform 2D drawing API provides 32 commands across both Web and Desktop renderers:
 
-- `g_window(title, width, height)` — set logical scene dimensions.
-- `g_clear(color)` — clear the back buffer.
-- `g_rect(x, y, width, height, color)` — filled rectangle.
-- `g_circle(x, y, radius, color)` — filled circle.
-- `g_line(x1, y1, x2, y2, width, color)` — line.
-- `g_text(x, y, size, color, value)` — text.
-- `g_present()` — copy the completed back buffer to the visible canvas.
+- Scene and frame: `g_window`, `g_clear`, `g_present`.
+- Shapes and paths: `g_rect`, `g_rect_outline`, `g_round_rect`, `g_circle`, `g_circle_outline`, `g_ellipse`, `g_ellipse_outline`, `g_triangle`, `g_arc`, `g_line`, `g_quadratic`, `g_bezier`, `g_gradient_rect`.
+- Text: `g_text`, `g_text_align`, `g_font`.
+- State and effects: `g_alpha`, `g_shadow`, `g_push_state`, `g_pop_state`, `g_clip_rect`.
+- Transforms and camera: `g_translate`, `g_rotate`, `g_scale`, `g_reset_transform`, `g_camera`.
+- Images and animation: `g_image`, `g_sprite`, `g_animated_sprite`.
 
-The Web host uses an off-screen buffer, so drawing commands become visible when `g_present()` is called. The current API is an experimental primitive renderer; image assets, sprite sheets, audio, and a general animation/timing API are not implemented yet.
+Both renderers use logical-pixel coordinates and high-density canvas backing stores. Images load asynchronously and are cached by URL. Sprite sheets support row-major frame animation; an animated sprite is continuously redrawn after it is included in a presented frame. The full API and argument order are documented in `libraries/GRAPHICS.md`.
+
+Audio and a general-purpose animation/timing API are not part of Graphics 1.0.0.
 
 ### `game` — v0.1.0, API 1
 
