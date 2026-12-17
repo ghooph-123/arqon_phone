@@ -349,7 +349,15 @@
       }
       if (!graphicsBufferContext) return;
       graphicsCommands.push({kind,args});
-      renderGraphicsCommands();
+      scheduleGraphicsRender();
+    }
+
+    function scheduleGraphicsRender() {
+      if(graphicsAnimationFrame) return;
+      graphicsAnimationFrame=requestAnimationFrame(()=>{
+        graphicsAnimationFrame=0;
+        renderGraphicsCommands();
+      });
     }
 
     function renderGraphicsCommands() {
@@ -379,7 +387,7 @@
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
           const image = new Image(), entry={image,loaded:false};
-          image.onload=()=>{entry.loaded=true;renderGraphicsCommands()};
+          image.onload=()=>{entry.loaded=true;scheduleGraphicsRender()};
           image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
           graphicsImages.set(url,entry); image.src=url;
         }
@@ -421,7 +429,7 @@
         }
       }
       while(stack.length){ctx.restore();stack.pop()}
-      if(hasAnimation && !graphicsAnimationFrame) graphicsAnimationFrame=requestAnimationFrame(()=>{graphicsAnimationFrame=0;renderGraphicsCommands()});
+      if(hasAnimation) scheduleGraphicsRender();
     }
 
     function consumeOutput(chunk, gameMode) {
@@ -859,8 +867,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=37");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=37", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=38");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=38", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
