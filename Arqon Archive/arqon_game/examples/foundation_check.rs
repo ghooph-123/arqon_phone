@@ -204,6 +204,36 @@ fn main() -> Result<(), String> {
     assert_eq!(overlaps[0].payload["sensor"], true);
     println!("[PASS] transform-aware 2D colliders; integrated collision system; overlap events");
 
-    println!("ALL FOUNDATION CHECKS PASSED");
+
+    // 8. Renderer-neutral extraction from the active Game scene.
+    use arqon_game::render::{
+        RenderPrimitive2D, Renderable2D, RENDERABLE_2D_COMPONENT,
+    };
+    let mut render_game = GameSession::new();
+    render_game.create_scene("render-scene")?;
+    let mut background = Entity::new(EntityId(0), "background");
+    background.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D {
+        visible: true,
+        layer: -10,
+        primitive: RenderPrimitive2D::Rect {
+            width: 800.0, height: 600.0, color: "#202020".into(),
+        },
+    })?;
+    render_game.scenes.active_world_mut().unwrap().spawn(background)?;
+    let mut label = Entity::new(EntityId(0), "title");
+    label.transform.position = [24.0, 32.0, 0.0];
+    label.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D::new(
+        RenderPrimitive2D::Text {
+            value: "Arqon Game".into(), size: 28.0, color: "#ffffff".into(),
+        },
+    ))?;
+    render_game.scenes.active_world_mut().unwrap().spawn(label)?;
+    let render_frame = render_game.render_frame_2d()?;
+    assert_eq!(render_frame.scene_name, "render-scene");
+    assert_eq!(render_frame.items.len(), 2);
+    assert_eq!(render_frame.items[0].layer, -10);
+    assert_eq!(render_frame.items[1].entity_name, "title");
+    println!("[PASS] renderer-neutral 2D scene extraction; deterministic draw ordering");
+\n    println!("ALL FOUNDATION CHECKS PASSED");
     Ok(())
 }
