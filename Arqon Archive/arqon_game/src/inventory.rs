@@ -58,6 +58,9 @@ impl Inventory {
         }
 
         for slot in &mut next {
+            if remaining == 0 {
+                break;
+            }
             if slot.is_none() {
                 let moved = remaining.min(stack_limit);
                 *slot = Some(ItemStack { item, count: moved });
@@ -126,6 +129,16 @@ mod tests {
         registry.register(stone).unwrap();
         registry.register(ItemDefinition::new(ItemId(2), "Pickaxe")).unwrap();
         registry
+    }
+
+    #[test]
+    fn inserting_one_item_does_not_create_zero_count_stacks() {
+        let registry = registry();
+        let mut inventory = Inventory::default();
+        inventory.insert(ItemId(1), 1, &registry).unwrap();
+        assert_eq!(inventory.slots.iter().flatten().count(), 1);
+        assert!(inventory.slots.iter().flatten().all(|stack| stack.count > 0));
+        inventory.validate(&registry).unwrap();
     }
 
     #[test]
