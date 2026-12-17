@@ -347,12 +347,12 @@ mod tests {
     #[test]
     fn spawned_instances_copy_components_and_receive_stable_ids() {
         let mut registry = GameObjectRegistry::new();
-        let mut definition = GameObjectDefinition::new(GameObjectId(7), "Object A");
-        definition.tags.push("custom.tag".into());
-        definition.components.insert("custom.component".into(), BTreeMap::from([
-            ("mass".into(), PropertyValue::Number(2.0)),
+        let mut object_a = GameObjectDefinition::new(GameObjectId(7), "Object A");
+        object_a.tags.push("custom.tag".into());
+        object_a.components.insert("custom.component".into(), BTreeMap::from([
+            ("field_a".into(), PropertyValue::Number(2.0)),
         ]));
-        registry.register(definition).unwrap();
+        registry.register(object_a).unwrap();
 
         let mut store = GameObjectStore::new();
         let first = store.spawn(&registry, GameObjectId(7), Transform2D::default()).unwrap();
@@ -407,28 +407,28 @@ mod tests {
     fn registry_accepts_unrelated_custom_object_types() {
         let mut registry = GameObjectRegistry::new();
 
-        let mut hover_vehicle = GameObjectDefinition::new(GameObjectId(10), "Object A");
-        hover_vehicle.tags = vec!["custom.category.a".into(), "custom.category.b".into()];
-        hover_vehicle.properties.insert("custom.number".into(), PropertyValue::Number(18.5));
-        hover_vehicle.components.insert("custom.component.a".into(), BTreeMap::from([
-            ("mass".into(), PropertyValue::Number(720.0)),
-            ("gravity_enabled".into(), PropertyValue::Bool(false)),
+        let mut object_a = GameObjectDefinition::new(GameObjectId(10), "Object A");
+        object_a.tags = vec!["custom.category.a".into(), "custom.category.b".into()];
+        object_a.properties.insert("custom.number".into(), PropertyValue::Number(18.5));
+        object_a.components.insert("custom.component.a".into(), BTreeMap::from([
+            ("field_a".into(), PropertyValue::Number(720.0)),
+            ("field_b".into(), PropertyValue::Bool(false)),
         ]));
-        hover_vehicle.components.insert("custom.component.b".into(), BTreeMap::from([
-            ("lift_mode".into(), PropertyValue::Text("antigravity".into())),
-        ]));
-
-        let mut dialogue_panel = GameObjectDefinition::new(GameObjectId(11), "Object B");
-        dialogue_panel.tags = vec!["custom.category.c".into(), "custom.category.d".into()];
-        dialogue_panel.components.insert("custom.component.c".into(), BTreeMap::from([
-            ("anchor".into(), PropertyValue::Text("bottom_center".into())),
+        object_a.components.insert("custom.component.b".into(), BTreeMap::from([
+            ("field_c".into(), PropertyValue::Text("value".into())),
         ]));
 
-        registry.register(hover_vehicle).unwrap();
-        registry.register(dialogue_panel).unwrap();
+        let mut object_b = GameObjectDefinition::new(GameObjectId(11), "Object B");
+        object_b.tags = vec!["custom.category.c".into(), "custom.category.d".into()];
+        object_b.components.insert("custom.component.c".into(), BTreeMap::from([
+            ("field_d".into(), PropertyValue::Text("value".into())),
+        ]));
+
+        registry.register(object_a).unwrap();
+        registry.register(object_b).unwrap();
 
         assert!(registry.get_by_name("object a").unwrap().has_tag("CUSTOM.CATEGORY.A"));
-        assert!(registry.get_by_name("Object B").unwrap().components.contains_key("custom.component.c"));
+        assert!(registry.get_by_name("object b").unwrap().components.contains_key("custom.component.c"));
         assert!(registry.validate().is_ok());
     }
 
@@ -440,7 +440,7 @@ mod tests {
         assert!(registry.register(GameObjectDefinition::new(GameObjectId(2), "DEFINITION A")).is_err());
 
         let mut invalid = GameObjectDefinition::new(GameObjectId(3), "Invalid");
-        invalid.properties.insert("temperature".into(), PropertyValue::Number(f64::NAN));
+        invalid.properties.insert("custom.number".into(), PropertyValue::Number(f64::NAN));
         assert!(invalid.validate().is_err());
     }
 }

@@ -266,42 +266,42 @@ mod tests {
     #[test]
     fn world_supports_arbitrary_entities_and_3d_transforms() {
         let mut world = RuntimeWorld::new("custom").unwrap();
-        let mut entity = Entity::new(EntityId(0), "spaceship");
+        let mut entity = Entity::new(EntityId(0), "entity-a");
         entity.transform.position = [10.0, -2.0, 900.0];
-        entity.components.insert("custom.flight_model".into(), serde_json::json!({"warp": true, "thrust": 42}));
+        entity.components.insert("custom.data".into(), serde_json::json!({"flag": true, "value": 42}));
         let id = world.spawn(entity).unwrap();
         assert_eq!(world.entity(id).unwrap().transform.position, [10.0, -2.0, 900.0]);
-        assert_eq!(world.entity(id).unwrap().components["custom.flight_model"]["warp"], true);
+        assert_eq!(world.entity(id).unwrap().components["custom.data"]["flag"], true);
     }
 
     #[test]
     fn typed_components_can_be_added_read_queried_and_removed() {
         #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-        struct Health { current: u32, maximum: u32 }
+        struct ComponentData { primary: u32, secondary: u32 }
 
         let mut world = RuntimeWorld::new("typed-components").unwrap();
         let mut entity = Entity::new(EntityId(0), "entity-a");
-        entity.tags.push("actor".into());
-        entity.set_component("game.health", &Health { current: 75, maximum: 100 }).unwrap();
+        entity.tags.push("custom.tag".into());
+        entity.set_component("custom.data", &ComponentData { primary: 75, secondary: 100 }).unwrap();
         let id = world.spawn(entity).unwrap();
 
-        let stored: Health = world.entity(id).unwrap().component("game.health").unwrap().unwrap();
-        assert_eq!(stored, Health { current: 75, maximum: 100 });
-        assert_eq!(world.entities_with_component("game.health").count(), 1);
-        assert_eq!(world.entities_with_tag("actor").count(), 1);
-        assert!(world.entity_mut(id).unwrap().remove_component("game.health").is_some());
-        assert_eq!(world.entities_with_component("game.health").count(), 0);
+        let stored: ComponentData = world.entity(id).unwrap().component("custom.data").unwrap().unwrap();
+        assert_eq!(stored, ComponentData { primary: 75, secondary: 100 });
+        assert_eq!(world.entities_with_component("custom.data").count(), 1);
+        assert_eq!(world.entities_with_tag("custom.tag").count(), 1);
+        assert!(world.entity_mut(id).unwrap().remove_component("custom.data").is_some());
+        assert_eq!(world.entities_with_component("custom.data").count(), 0);
     }
 
     #[test]
     fn input_is_generic_and_does_not_assume_a_game_genre() {
         let input = InputFrame {
-            axes: BTreeMap::from([("move.forward".into(), 1.0), ("camera.zoom".into(), -0.5)]),
+            axes: BTreeMap::from([("axis-a".into(), 1.0), ("axis-b".into(), -0.5)]),
             buttons_down: vec!["action-a".into()],
             ..InputFrame::default()
         };
         input.validate().unwrap();
-        assert_eq!(input.axis("move.forward"), 1.0);
+        assert_eq!(input.axis("axis-a"), 1.0);
         assert!(input.is_down("action-a"));
     }
 

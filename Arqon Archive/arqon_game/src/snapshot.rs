@@ -71,8 +71,8 @@ mod tests {
     #[test]
     fn generic_snapshot_round_trip_preserves_multiple_scenes_and_entities() {
         let mut scenes = SceneManager::new();
-        let first = scenes.create_scene("menu").unwrap();
-        let second = scenes.create_scene("arena").unwrap();
+        let first = scenes.create_scene("scene-a").unwrap();
+        let second = scenes.create_scene("scene-c").unwrap();
         scenes.activate(second).unwrap();
         scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "entity-a")).unwrap();
 

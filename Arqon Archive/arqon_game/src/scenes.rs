@@ -111,18 +111,18 @@ mod tests {
     #[test]
     fn creates_scenes_and_activates_first_scene_by_default() {
         let mut manager = SceneManager::new();
-        let first = manager.create_scene("menu").unwrap();
-        let second = manager.create_scene("arena").unwrap();
+        let first = manager.create_scene("scene-a").unwrap();
+        let second = manager.create_scene("scene-c").unwrap();
         assert_eq!(manager.active_scene_id(), Some(first));
         assert_eq!(manager.activate(second).unwrap(), Some(first));
-        assert_eq!(manager.active_world().unwrap().name, "arena");
+        assert_eq!(manager.active_world().unwrap().name, "scene-c");
     }
 
     #[test]
     fn scene_worlds_keep_independent_entities_and_state() {
         let mut manager = SceneManager::new();
-        let menu = manager.create_scene("menu").unwrap();
-        let game = manager.create_scene("game").unwrap();
+        let menu = manager.create_scene("scene-a").unwrap();
+        let game = manager.create_scene("scene-b").unwrap();
         manager.scene_mut(game).unwrap().world.spawn(
             crate::runtime::Entity::new(crate::runtime::EntityId(0), "entity-a")
         ).unwrap();

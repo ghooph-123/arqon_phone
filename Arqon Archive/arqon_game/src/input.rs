@@ -242,16 +242,16 @@ mod tests {
     fn multiple_contexts_combine_button_actions_and_clamp_axis_values() {
         let mut first = InputContext::new("first", 10).unwrap();
         first.bind_button("source-a", "action-a").unwrap();
-        first.bind_axis("host.x", "move", 1.0, 0.0).unwrap();
+        first.bind_axis("source-x", "move", 1.0, 0.0).unwrap();
         let mut second = InputContext::new("second", 10).unwrap();
-        second.bind_axis("host.x", "move", 1.0, 0.0).unwrap();
+        second.bind_axis("source-x", "move", 1.0, 0.0).unwrap();
         let mut map = InputActionMap::new();
         map.register_context(first).unwrap();
         map.register_context(second).unwrap();
         map.set_enabled("first", true).unwrap();
         map.set_enabled("second", true).unwrap();
         let input = InputFrame {
-            axes: BTreeMap::from([("host.x".into(), 0.8)]),
+            axes: BTreeMap::from([("source-x".into(), 0.8)]),
             buttons_down: vec!["source-a".into()],
             ..InputFrame::default()
         };
