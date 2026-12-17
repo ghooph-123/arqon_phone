@@ -31,7 +31,9 @@ The crate currently contains two models:
 - player body, movement physics, and tile collision;
 - a 2D camera that follows the player;
 - the visible tile list used by the renderer;
-- session lifecycle state.
+- session lifecycle state;
+- a bounded item inventory and item registry;
+- configured block drops and item-driven block placement.
 
 The runtime is authoritative for player movement, collisions, camera position, and generated world data. The host sends normalized horizontal input, jump state, frame delta, and viewport dimensions to `step_platformer_session`.
 
@@ -50,9 +52,19 @@ The WebAssembly host exposes:
 - `run_platformer_program` — executes the Arqon program and handles the `g_platformer_start_native` host function;
 - `step_platformer_session` — advances the authoritative Rust session and returns the updated session, player, camera, and visible tiles;
 - `set_platformer_paused` — pauses or resumes a serialized session;
-- `reset_platformer_session` — resets a serialized session to its seeded initial state.
+- `reset_platformer_session` — resets a serialized session to its seeded initial state;
+- `mine_platformer_tile` — mines a reachable tile and returns the updated session and visible tiles;
+- `place_platformer_tile` — places a tile using a registered inventory item.
 
 The browser platformer view provides pause, resume, and restart controls. These controls update the Rust session rather than maintaining an independent JavaScript pause flag.
+
+## Inventory and block interaction
+
+The platformer session owns an item registry and a 24-slot inventory. Inventory operations are transactional: insertion or removal either completes fully or leaves the inventory unchanged. Stack limits come from each registered item definition.
+
+Terrain tiles may declare a drop item. Mining checks reach, tile registration, and mineability; the drop must fit in inventory before the world tile is removed. Placement is driven by an item's `PlaceTile` action, checks reach and occupancy, prevents placement inside the player, and consumes the item only after the world accepts the tile.
+
+The initial platformer registers grass, dirt, and stone as stackable block items. Their inventory entries can be mined and placed again. This is the first connected gameplay loop; crafting, tools, mining hardness/progress, selected hotbar slots, and host input/UI controls remain separate work.
 
 ## Library boundary
 
