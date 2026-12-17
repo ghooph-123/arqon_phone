@@ -89,7 +89,10 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
         "line" => 7,
         "text" => 6,
         "image" => 6,
-        "sprite" => 10,
+        "sprite" | "animated_sprite" => 10,
+        "gradient_rect" => 7,
+        "quadratic" => 9,
+        "bezier" => 11,
         _ => return None,
     };
     let mut parts = payload.splitn(count, '|');
