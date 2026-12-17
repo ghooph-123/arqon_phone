@@ -489,6 +489,31 @@ jobs:
             throw new Error("Exact lib graphics program failed in WASM: " + JSON.stringify({exactGraphicsOutput, exactGraphicsStep}));
           }
 
+          const gameFacadeProgram = [
+            "lib game",
+            'call game_window("Arqon Game API", 800, 600)',
+            'call game_frame_clear("#101010")',
+            'call game_draw_rect(10, 20, 30, 40, "#ffffff")',
+            'call game_draw_circle(60, 70, 12, "#cccccc")',
+            'call game_draw_line(1, 2, 3, 4, 2, "#eeeeee")',
+            'call game_draw_text(8, 90, 16, "#ffffff", "Game API")',
+            "call game_frame_present()"
+          ].join("\n");
+          const gameFacadeOutput = run_arqon(gameFacadeProgram);
+          for (const command of [
+            "@ARQON_GFX|window|Arqon Game API|800|600",
+            "@ARQON_GFX|clear|#101010",
+            "@ARQON_GFX|rect|10|20|30|40|#ffffff",
+            "@ARQON_GFX|circle|60|70|12|#cccccc",
+            "@ARQON_GFX|line|1|2|3|4|2|#eeeeee",
+            "@ARQON_GFX|text|8|90|16|#ffffff|Game API",
+            "@ARQON_GFX|present"
+          ]) {
+            if (!gameFacadeOutput.includes(command)) {
+              throw new Error("Arqon Game facade missing Graphics command: " + command + "\n" + gameFacadeOutput);
+            }
+          }
+
           const forestSource = await readFile("./forest_lights_mobile.arq", "utf8");
           const forestOutput = run_arqon(forestSource);
           const forestStep = run_arqon_step(forestSource, [], 123);
