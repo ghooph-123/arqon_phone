@@ -1,9 +1,0 @@
-lib graphics
-
-call g_window("Arqon Graphics", 800, 600)
-call g_clear("#101820")
-call g_rect(60, 70, 220, 130, "#ffffff")
-call g_circle(400, 180, 55, "#66ccff")
-call g_line(80, 280, 700, 420, 5, "#ffcc66")
-call g_text(80, 500, 30, "#ffffff", "Arqon Graphics API")
-call g_present()

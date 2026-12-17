@@ -1,6 +1,0 @@
-// Два режима random
-let direction = random("Север"; "Юг"; "Запад"; "Восток")
-let roll = random(1, 6)
-
-say("Направление: {direction}")
-say("Результат броска: {roll}")

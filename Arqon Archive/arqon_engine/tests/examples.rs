@@ -343,11 +343,14 @@ say(world_box nm 0)
 say(call game_collision_shape_valid(world_box nm 1))
 let local_circle = call game_circle2(0, 0, 2)
 let non_uniform = [0, 0, 0, 0, 0, 0, 1, 2, 1, 1]
-say(call game_collider_world_shape(local_circle, [0, 0, 0], non_uniform) nm 0)
+let non_uniform_result = call game_collider_world_shape(local_circle, [0, 0, 0], non_uniform)
+say(non_uniform_result nm 0)
 let rotated = [0, 0, 0, 0, 0.70710678, 0, 0.70710678, 1, 1, 1]
-say(call game_collider_world_shape(local_box, [0, 0, 0], rotated) nm 0)
+let rotated_result = call game_collider_world_shape(local_box, [0, 0, 0], rotated)
+say(rotated_result nm 0)
 let zero_scale = [0, 0, 0, 0, 0, 0, 1, 0, 1, 1]
-say(call game_collider_world_shape(local_box, [0, 0, 0], zero_scale) nm 0)
+let zero_scale_result = call game_collider_world_shape(local_box, [0, 0, 0], zero_scale)
+say(zero_scale_result nm 0)
 "#;
     let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
         .expect("Arqon-authored collision and collider APIs should execute");
