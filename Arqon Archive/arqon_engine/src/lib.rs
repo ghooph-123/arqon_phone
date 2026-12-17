@@ -3322,6 +3322,16 @@ say(item)
         assert!(run("lp missing as item: { say(item) }").unwrap_err().contains("Name Error"));
         assert!(run("let values = [1] :: lp values as item: { ch values nm 0 = 2 }").unwrap_err().contains("Runtime Error"));
         assert!(run("let values = [1] :: lp values as item: { ch values = [2] }").unwrap_err().contains("Runtime Error"));
+        let through_function = r#"
+let values = [1]
+fn mutate(): {
+    clear values
+}
+lp values as item: {
+    call mutate()
+}
+"#;
+        assert!(run(through_function).unwrap_err().contains("Runtime Error"));
         assert_eq!(run("let values = [1] :: let result = [] :: lp values as item: { add result item } :: say(result)").unwrap(), "1\n");
     }
 
@@ -3362,6 +3372,35 @@ say(type(values nm 3), ":", values nm 3)
         assert!(run("if True:\n    {\n        say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
         assert!(run("if True:\n{\n    say(\"bad\")\n    }").unwrap_err().contains("Syntax Error"));
         assert!(run("if True:\n\t{\n    say(\"bad\")\n}").unwrap_err().contains("Syntax Error"));
+    }
+
+    #[test]
+    fn aligned_multiline_blocks_work_for_functions_conditions_and_loops() {
+        let program = r#"
+fn answer():
+{
+    ret 7
+}
+if False:
+{
+    say("wrong")
+elif True:
+    say("correct")
+else:
+    say("wrong")
+}
+while False:
+{
+    say("wrong")
+}
+lp 0:
+{
+    say("wrong")
+}
+say(call answer())
+"#;
+        assert_eq!(run(program).unwrap(), "correct\n7\n");
+        assert!(run("say(\n 1,\n 2\n)").unwrap_err().contains("Syntax Error"));
     }
 
     #[test]

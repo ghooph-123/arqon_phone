@@ -292,6 +292,27 @@ jobs:
             throw new Error("Browser library catalogue is incomplete: " + JSON.stringify(packageNames));
           }
 
+          const coreV11Output = run_arqon(`
+          let original = [1, [2]]
+          let copied = cln(original)
+          ch original nm 1 = [3]
+          let mods = ["Iris", "Sodium", "OptiFine"]
+          del mods 1
+          say(has(mods, "Iris"))
+          say(has(mods, "Sodium"))
+          say(copied)
+          lp mods as item:
+          {
+              say(item)
+          }
+          clear mods
+          say(mods nm)
+          `);
+          const expectedCoreV11Output = "True\\nFalse\\n1, 2\\nIris\\nOptiFine\\n0\\n";
+          if (coreV11Output !== expectedCoreV11Output) {
+            throw new Error("Arqon Core v1.1 WASM regression: " + JSON.stringify(coreV11Output));
+          }
+
           const graphicsSource = await readFile("./graphics_primitives.arq", "utf8");
           const graphicsOutput = run_arqon(graphicsSource);
           for (const command of [
