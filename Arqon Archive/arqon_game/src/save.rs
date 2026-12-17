@@ -5,6 +5,14 @@ pub const PLATFORMER_SAVE_FORMAT: &str = "arqon.platformer";
 pub const PLATFORMER_SAVE_VERSION: u32 = 1;
 pub const MAX_SAVE_BYTES: usize = 64 * 1024 * 1024;
 
+fn check_size(size: usize) -> Result<(), String> {
+    if size > MAX_SAVE_BYTES {
+        Err("Platformer save exceeds the 64 MiB size limit".into())
+    } else {
+        Ok(())
+    }
+}
+
 /// Versioned, validated container for a complete platformer session.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlatformerSave {
@@ -27,16 +35,12 @@ impl PlatformerSave {
         self.validate()?;
         let encoded = serde_json::to_string(self)
             .map_err(|error| format!("Could not encode platformer save: {error}"))?;
-        if encoded.len() > MAX_SAVE_BYTES {
-            return Err("Platformer save exceeds the 64 MiB size limit".into());
-        }
+        check_size(encoded.len())?;
         Ok(encoded)
     }
 
     pub fn decode(encoded: &str) -> Result<Self, String> {
-        if encoded.len() > MAX_SAVE_BYTES {
-            return Err("Platformer save exceeds the 64 MiB size limit".into());
-        }
+        check_size(encoded.len())?;
         let save: Self = serde_json::from_str(encoded)
             .map_err(|error| format!("Invalid platformer save: {error}"))?;
         save.validate()?;
@@ -96,7 +100,7 @@ mod tests {
     #[test]
     fn save_rejects_oversized_and_malformed_data() {
         assert!(PlatformerSave::decode("{").is_err());
-        assert!(PlatformerSave::decode(&" ".repeat(MAX_SAVE_BYTES + 1)).is_err());
+        assert!(check_size(MAX_SAVE_BYTES + 1).is_err());
     }
 
     #[test]
