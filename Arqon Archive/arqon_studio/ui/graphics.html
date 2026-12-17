@@ -50,12 +50,12 @@ function render(){
  if(!ready)return;
  reset();draw.clearRect(0,0,backbuffer.width,backbuffer.height);
  const stack=[];
- let hasAnimation=false;
+ let hasAnimation=false,pendingAnimation=false;
  for(const item of [...commands.values()].sort((a,b)=>a.sequence-b.sequence)){
   const a=item.args||[];
   switch(item.kind){
    case "window":break;
-   case "clear":reset();draw.clearRect(0,0,backbuffer.width,backbuffer.height);draw.fillStyle=a[0]||"#17191d";draw.fillRect(0,0,backbuffer.width,backbuffer.height);break;
+   case "clear":pendingAnimation=false;hasAnimation=false;reset();draw.clearRect(0,0,backbuffer.width,backbuffer.height);draw.fillStyle=a[0]||"#17191d";draw.fillRect(0,0,backbuffer.width,backbuffer.height);break;
    case "rect":draw.fillStyle=a[4]||"#fff";draw.fillRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break;
    case "rect_outline":draw.strokeStyle=a[5]||"#fff";draw.lineWidth=Math.max(.1,num(a[4],1));draw.strokeRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break;
    case "round_rect":{const x=num(a[0]),y=num(a[1]),w=num(a[2]),h=num(a[3]),r=clamp(num(a[4]),0,Math.min(Math.abs(w),Math.abs(h))/2);draw.beginPath();draw.roundRect(x,y,w,h,r);draw.fillStyle=a[5]||"#fff";draw.fill();break}
@@ -81,13 +81,13 @@ function render(){
    case "sprite":{const e=imageFor(a[8]),sx=num(a[0]),sy=num(a[1]),sw=num(a[2]),sh=num(a[3]);if(e.loaded&&sw>0&&sh>0)draw.drawImage(e.image,sx,sy,sw,sh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
    case "animated_sprite":{
     const e=imageFor(a[8]),fw=Math.max(1,num(a[0],1)),fh=Math.max(1,num(a[1],1)),fps=clamp(num(a[3],8),1,60);
-    if(e.loaded&&fw<=e.image.width&&fh<=e.image.height){const columns=Math.floor(e.image.width/fw),rows=Math.floor(e.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(num(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));hasAnimation=count>1}
+    if(e.loaded&&fw<=e.image.width&&fh<=e.image.height){const columns=Math.floor(e.image.width/fw),rows=Math.floor(e.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(num(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;draw.drawImage(e.image,sx,sy,fw,fh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));pendingAnimation=count>1}
     break;
    }
    case "gradient_rect":{const gradient=draw.createLinearGradient(num(a[0]),num(a[1]),num(a[0]),num(a[1])+num(a[3]));gradient.addColorStop(0,a[4]||"#fff");gradient.addColorStop(1,a[5]||"#000");draw.fillStyle=gradient;draw.fillRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
    case "quadratic":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.quadraticCurveTo(num(a[2]),num(a[3]),num(a[4]),num(a[5]));draw.lineWidth=Math.max(.1,num(a[6],1));draw.strokeStyle=a[7]||"#fff";draw.stroke();break;
    case "bezier":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.bezierCurveTo(num(a[2]),num(a[3]),num(a[4]),num(a[5]),num(a[6]),num(a[7]));draw.lineWidth=Math.max(.1,num(a[8],1));draw.strokeStyle=a[9]||"#fff";draw.stroke();break;
-   case "present":ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(backbuffer,0,0);break;
+   case "present":ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(backbuffer,0,0);hasAnimation=pendingAnimation;break;
   }
  }
  while(stack.length){draw.restore();stack.pop()}
