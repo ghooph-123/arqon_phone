@@ -47,7 +47,7 @@ struct GraphicsRun {
 }
 
 fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
-    let line = text.trim();
+    let line = text.trim_end_matches(|character| character == '\r' || character == '\n');
     let payload = line.strip_prefix("@ARQON_GFX|")?;
     let kind = payload.split('|').next()?.to_string();
     if kind == "window" {
@@ -68,7 +68,8 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "rect" => 6,
                 "circle" => 5,
                 "ellipse" => 6,
-                "translate" | "scale" | "text_align" => 3,
+                "translate" | "scale" => 3,
+                "text_align" => 2,
                 "camera" => 4,
                 "clip_rect" => 5,
                 _ => unreachable!(),
@@ -120,7 +121,7 @@ fn ensure_graphics_window(
         .resizable(true);
 
     if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
+        builder = builder.icon(icon.clone()).map_err(|error| error.to_string())?;
     }
 
     builder.build().map_err(|error| format!("Could not open Graphics window: {error}"))?;
@@ -477,5 +478,31 @@ mod graphics_protocol_tests {
         let text = parse_graphics_command("@ARQON_GFX|text|10|20|18|#ffffff|A | B").unwrap();
         assert_eq!(text.0, "text");
         assert_eq!(text.1, vec!["10", "20", "18", "#ffffff", "A | B"]);
+
+        let align = parse_graphics_command("@ARQON_GFX|text_align|center").unwrap();
+        assert_eq!(align.1, vec!["center"]);
+        let sprite = parse_graphics_command("@ARQON_GFX|sprite|0|0|32|32|100|100|64|64|https://example.test/a|b.png").unwrap();
+        assert_eq!(sprite.1.len(), 9);
+        assert_eq!(sprite.1[8], "https://example.test/a|b.png");
+
+        for command in [
+            "@ARQON_GFX|rect_outline|1|2|3|4|2|white",
+            "@ARQON_GFX|round_rect|1|2|3|4|5|white",
+            "@ARQON_GFX|circle_outline|1|2|3|4|white",
+            "@ARQON_GFX|ellipse|1|2|3|4|white",
+            "@ARQON_GFX|ellipse_outline|1|2|3|4|5|white",
+            "@ARQON_GFX|triangle|1|2|3|4|5|6|white",
+            "@ARQON_GFX|arc|1|2|3|0|90|4|white",
+            "@ARQON_GFX|font|sans-serif|bold",
+            "@ARQON_GFX|shadow|black|8|2|3",
+            "@ARQON_GFX|translate|1|2",
+            "@ARQON_GFX|rotate|15",
+            "@ARQON_GFX|scale|2|2",
+            "@ARQON_GFX|camera|0|0|1",
+            "@ARQON_GFX|clip_rect|0|0|10|10",
+            "@ARQON_GFX|image|1|2|3|4|https://example.test/image.png",
+        ] {
+            assert!(parse_graphics_command(command).is_some(), "command was rejected: {command}");
+        }
     }
 }
