@@ -23,7 +23,7 @@
       "version": "0.2.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Универсальный фасад 2D-рисования поверх Graphics; игровой контент и правила полностью определяет разработчик.",
+      "description": "Genre-neutral 2D Graphics facade and Arqon-authored 2D camera utilities; game content and rules are developer-defined.",
       "dependencies": [
         "graphics"
       ],
@@ -33,7 +33,8 @@
       "status": "experimental",
       "capabilities": [
         "2d-rendering-facade",
-        "graphics-integration"
+        "graphics-integration",
+        "camera-2d"
       ]
     }
   ]

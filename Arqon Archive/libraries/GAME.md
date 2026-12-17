@@ -8,7 +8,7 @@ Connect the library with:
 lib game
 ```
 
-The current public `.arq` surface provides a small, genre-neutral 2D rendering facade over Graphics:
+The public `.arq` surface currently contains a genre-neutral 2D rendering facade over Graphics and an Arqon-authored 2D camera utility:
 
 | Function | Purpose |
 |---|---|
@@ -19,8 +19,16 @@ The current public `.arq` surface provides a small, genre-neutral 2D rendering f
 | `game_draw_line(x1, y1, x2, y2, width, color)` | Draw a line |
 | `game_draw_text(x, y, size, color, value)` | Draw text |
 | `game_frame_present()` | Present the completed frame |
+| `game_camera_new(width, height, smoothing)` | Create a camera state |
+| `game_camera_valid(camera)` | Validate a camera state |
+| `game_camera_follow(camera, target_x, target_y, delta)` | Return an updated camera that follows a target |
+| `game_camera_world_to_screen(camera, x, y)` | Convert world coordinates to screen coordinates |
+| `game_camera_screen_to_world(camera, x, y)` | Convert screen coordinates to world coordinates |
+| `game_camera_visible_tile_bounds(camera, tile_size, margin)` | Calculate inclusive visible tile bounds |
 
-A complete runnable example is in `game_example.arq`.
+Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
+
+The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results.
 
 ## Important current limitations
 
