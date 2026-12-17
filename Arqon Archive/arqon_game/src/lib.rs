@@ -10,6 +10,7 @@ pub mod inventory;
 pub mod objects;
 pub mod platformer;
 pub mod runtime;
+pub mod render;
 pub mod scenes;
 pub mod session;
 pub mod snapshot;
