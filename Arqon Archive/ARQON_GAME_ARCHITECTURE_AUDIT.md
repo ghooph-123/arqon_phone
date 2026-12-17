@@ -209,3 +209,10 @@ The Game runtime now exposes an opt-in 2D visual component contract:
 This is the Game-side render contract and extraction stage, not yet a complete Game-to-Graphics host bridge. The browser and Desktop hosts still need a shared adapter that consumes `RenderFrame2D` and submits the corresponding Graphics drawing operations. Graphics 1.0 remains unchanged. The current Graphics browser renderer is Canvas 2D; it does not provide a 3D renderer, so this bridge is initially limited to 2D output.
 
 The foundation example now verifies extraction of a background rectangle and text item, including stable layer ordering. Manual visual testing of generic Game scenes is still gated on the host adapter and a runnable scene entry point.
+
+
+## Arqon implementation and self-hosting requirement
+
+Game's intended public API and reusable library behavior are to be authored in Arqon (`.arq`), not exposed as a Rust-only programming surface. Current Rust Game modules are part of the temporary bootstrap runtime. They are not the final user-facing implementation model. The self-hosting and migration requirements are recorded in `ARQON_SELF_HOSTING_ROADMAP.md`.
+
+The renderer-neutral extraction added in this branch is a bootstrap-stage internal contract. The next integration must expose scene creation, entity/component authoring, frame execution and rendering through an Arqon-authored Game library API, with only a narrow host backend for platform/GPU/window operations. Do not treat a Rust API as the final Game developer experience.
