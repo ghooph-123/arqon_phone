@@ -374,12 +374,19 @@ fn game_collider_world_shape(shape, offset, transform): {
     }
     if len(offset) != 3: { ret [False, "Collider offset must contain three values"] }
     if len(transform) != 10: { ret [False, "Transform must contain ten values"] }
-    lp 3: {
-        if type(offset nm _) != "Number": { ret [False, "Collider offset must contain numbers"] }
-    }
-    lp 10: {
-        if type(transform nm _) != "Number": { ret [False, "Transform must contain numbers"] }
-    }
+    if type(offset nm 0) != "Number": { ret [False, "Collider offset must contain numbers"] }
+    if type(offset nm 1) != "Number": { ret [False, "Collider offset must contain numbers"] }
+    if type(offset nm 2) != "Number": { ret [False, "Collider offset must contain numbers"] }
+    if type(transform nm 0) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 1) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 2) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 3) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 4) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 5) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 6) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 7) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 8) != "Number": { ret [False, "Transform must contain numbers"] }
+    if type(transform nm 9) != "Number": { ret [False, "Transform must contain numbers"] }
     let sx = transform nm 7
     let sy = transform nm 8
     let sz = transform nm 9
