@@ -394,11 +394,14 @@ let instance = call game_object_instance_new(1, definition, 10, 20)
 let moving = call game_object_instance_velocity(instance, 4, -2)
 let stepped = call game_object_instance_step(moving, 0.5)
 say(stepped nm 0)
-say(stepped nm 1 nm 2)
-say(stepped nm 1 nm 3)
+let stepped_instance = stepped nm 1
+say(stepped_instance nm 2)
+say(stepped_instance nm 3)
 let store_step = call game_object_store_step([moving, instance], 0.1)
 say(store_step nm 0)
-say(store_step nm 1 nm 0 nm 2)
+let updated_instances = store_step nm 1
+let first_updated = updated_instances nm 0
+say(first_updated nm 2)
 "#;
     let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
         .expect("Arqon-authored inventory and object APIs should execute");
