@@ -149,3 +149,24 @@ This is the first integrated generic simulation loop. It is still a Rust API: th
 The generic entity model now provides typed serde-based component helpers (`set_component`, `component`, `has_component`, `remove_component`) over its namespaced component storage, plus world queries by component key and exact tag. This gives Rust game systems typed access without forcing a fixed component schema into Game. It remains serialized dynamic storage rather than a high-performance archetype ECS; archetype storage and query acceleration remain future optimization work.
 
 A versioned generic `GameSnapshot` now serializes and validates the complete scene manager, all contained generic worlds/entities, active-scene selection, elapsed simulation time and frame number. `GameSession` can create and restore snapshots. Restore returns the session to Ready, clears queued events and restores the scheduler clock while preserving registered systems and input mappings. System-private state and host/device configuration are intentionally not included and must be handled by game/host extensions.
+
+## Current readiness after integrated foundations
+
+Implemented generic foundations now include the runtime world/entity model, 3D transform data, normalized input frames, typed component access, system scheduler, event queue, scene manager, action mapping contexts, integrated `GameSession`, and versioned generic scene/world snapshots. Existing platformer code remains available as a genre-specific legacy module and is not the generic session's world model.
+
+The remaining work to call the Game foundation production-ready is now narrower and explicit:
+
+### Required before a stable 1.0 foundation
+1. Compile and run the full `arqon_game` test suite on the canonical Windows CI workflow; resolve every failure.
+2. Add actual Arqon Engine/Studio host bindings for creating sessions, registering or invoking systems, forwarding normalized input, advancing frames, and rendering active scenes through Graphics.
+3. Verify the same runtime contracts under the supported WASM target.
+4. Define and test a stable component schema/versioning contract for snapshots, including migrations for game-authored component data.
+5. Add end-to-end examples that exercise the generic API rather than only the legacy platformer entry point.
+
+### Follow-up capabilities
+- Replace dynamic JSON-backed component storage with an archetype-oriented ECS only when profiling demonstrates the need; the current typed serde access API is functional but not an archetype ECS.
+- Add separate reusable 2D and 3D physics/collision modules and connect them through game systems.
+- Add resource lifecycle and rendering integration with Graphics.
+- Keep networking transport, servers, matchmaking and replication infrastructure in the separate Network library.
+
+No production-ready or cross-platform-complete claim should be made until the required tests and host integration pass.
