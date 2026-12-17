@@ -1,6 +1,7 @@
 use crate::camera::Camera2D;
 use crate::world::{ChunkCoord, ChunkedTileWorld, PhysicsConfig, PlatformerBody, PlatformerInput, TerrainProfile, CHUNK_SIZE};
-use crate::{TileCollision, TileDefinition, TileId, TileRegistry};
+use crate::inventory::Inventory;
+use crate::{ItemAction, ItemDefinition, ItemId, ItemRegistry, TileCollision, TileDefinition, TileId, TileRegistry};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -13,6 +14,10 @@ pub struct VisibleTile {
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlatformerSession {
     pub registry: TileRegistry,
+    #[serde(default)]
+    pub item_registry: ItemRegistry,
+    #[serde(default)]
+    pub inventory: Inventory,
     pub terrain: TerrainProfile,
     pub world: ChunkedTileWorld,
     pub player: PlatformerBody,
@@ -25,15 +30,30 @@ pub struct PlatformerSession {
 impl PlatformerSession {
     pub fn new(seed: u64, viewport_width: f32, viewport_height: f32) -> Result<Self, String> {
         let mut registry = TileRegistry::new();
+        let mut item_registry = ItemRegistry::new();
+        for (id, name, tile) in [
+            (ItemId(1), "grass", TileId(1)),
+            (ItemId(2), "dirt", TileId(2)),
+            (ItemId(3), "stone", TileId(3)),
+        ] {
+            let mut item = ItemDefinition::new(id, name);
+            item.stackable = true;
+            item.max_stack = 999;
+            item.actions.push(ItemAction::PlaceTile { tile, cooldown_seconds: 0.0 });
+            item_registry.register(item)?;
+        }
         let mut grass = TileDefinition::new(TileId(1), "grass");
+        grass.drop_item = Some(ItemId(1));
         grass.tags = vec!["terrain".into(), "surface".into()];
         grass.texture = Some("grass".into());
         registry.register(grass)?;
         let mut dirt = TileDefinition::new(TileId(2), "dirt");
+        dirt.drop_item = Some(ItemId(2));
         dirt.tags = vec!["terrain".into(), "soil".into()];
         dirt.texture = Some("dirt".into());
         registry.register(dirt)?;
         let mut stone = TileDefinition::new(TileId(3), "stone");
+        stone.drop_item = Some(ItemId(3));
         stone.tags = vec!["terrain".into(), "rock".into()];
         stone.texture = Some("stone".into());
         registry.register(stone)?;
@@ -55,7 +75,7 @@ impl PlatformerSession {
         let mut camera = Camera2D::new(viewport_width, viewport_height, 8.0)?;
         camera.x = player.x - viewport_width * 0.5;
         camera.y = player.y - viewport_height * 0.5;
-        let mut session = Self { registry, terrain, world, player, camera, physics: PhysicsConfig::default(), paused: false };
+        let mut session = Self { registry, item_registry, inventory: Inventory::default(), terrain, world, player, camera, physics: PhysicsConfig::default(), paused: false };
         session.prepare_visible_world()?;
         Ok(session)
     }
@@ -96,6 +116,76 @@ impl PlatformerSession {
         let width = self.camera.viewport_width;
         let height = self.camera.viewport_height;
         *self = Self::new(seed, width, height)?;
+        Ok(())
+    }
+
+    /// Mines a reachable tile and transfers its configured drop into inventory.
+    /// The world is changed only after the complete drop has been accepted.
+    pub fn mine_tile(&mut self, x: i64, y: i64) -> Result<TileId, String> {
+        self.ensure_reachable_tile(x, y)?;
+        let tile = self.world.get_generated(x, y, &self.terrain, &self.registry)?;
+        if tile == TileId::AIR {
+            return Err("Cannot mine empty space".into());
+        }
+        let definition = self.registry.get(tile)
+            .ok_or_else(|| "Target tile is not registered".to_string())?;
+        if !definition.mineable {
+            return Err("This tile cannot be mined".into());
+        }
+        let drop = definition.drop_item
+            .ok_or_else(|| "This tile has no configured item drop".to_string())?;
+        self.inventory.insert(drop, 1, &self.item_registry)?;
+        if let Err(error) = self.world.set(x, y, TileId::AIR, &self.registry) {
+            let _ = self.inventory.remove(drop, 1, &self.item_registry);
+            return Err(error);
+        }
+        Ok(tile)
+    }
+
+    /// Places the tile action associated with an item in inventory.
+    /// The item is consumed only after the world accepts the placement.
+    pub fn place_tile(&mut self, x: i64, y: i64, item: ItemId) -> Result<TileId, String> {
+        self.ensure_reachable_tile(x, y)?;
+        let definition = self.item_registry.get(item)
+            .ok_or_else(|| "Placement item is not registered".to_string())?;
+        let tile = definition.actions.iter().find_map(|action| match action {
+            ItemAction::PlaceTile { tile, .. } => Some(*tile),
+            _ => None,
+        }).ok_or_else(|| "This item cannot place a tile".to_string())?;
+        if tile == TileId::AIR || !self.registry.contains(tile) {
+            return Err("Placement item refers to an invalid tile".into());
+        }
+        if self.world.get_generated(x, y, &self.terrain, &self.registry)? != TileId::AIR {
+            return Err("Target cell is occupied".into());
+        }
+        let size = self.world.tile_size as f32;
+        let left = x as f32 * size;
+        let top = y as f32 * size;
+        let overlaps_player = self.player.x + self.player.half_width > left
+            && self.player.x - self.player.half_width < left + size
+            && self.player.y + self.player.half_height > top
+            && self.player.y - self.player.half_height < top + size;
+        if overlaps_player {
+            return Err("Cannot place a tile inside the player".into());
+        }
+        self.inventory.remove(item, 1, &self.item_registry)?;
+        if let Err(error) = self.world.set(x, y, tile, &self.registry) {
+            let _ = self.inventory.insert(item, 1, &self.item_registry);
+            return Err(error);
+        }
+        Ok(tile)
+    }
+
+    fn ensure_reachable_tile(&self, x: i64, y: i64) -> Result<(), String> {
+        let size = self.world.tile_size as f32;
+        let center_x = (x as f32 + 0.5) * size;
+        let center_y = (y as f32 + 0.5) * size;
+        let reach = size * 5.0;
+        let dx = center_x - self.player.x;
+        let dy = center_y - self.player.y;
+        if dx * dx + dy * dy > reach * reach {
+            return Err("Target tile is out of interaction range".into());
+        }
         Ok(())
     }
 
@@ -144,6 +234,8 @@ impl PlatformerSession {
 
     pub fn validate(&self) -> Result<(), String> {
         self.registry.validate()?;
+        self.item_registry.validate()?;
+        self.inventory.validate(&self.item_registry)?;
         self.terrain.validate(&self.registry)?;
         self.world.validate(&self.registry)?;
         self.camera.validate()?;
@@ -165,6 +257,46 @@ impl PlatformerSession {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mining_adds_the_configured_drop_and_removes_the_tile() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        let x = 5;
+        let y = session.terrain.surface_y(x);
+        let original = session.world.get_generated(x, y, &session.terrain, &session.registry).unwrap();
+        assert_ne!(original, TileId::AIR);
+        assert_eq!(session.mine_tile(x, y), Ok(original));
+        assert_eq!(session.world.get(x, y), TileId::AIR);
+        assert_eq!(session.inventory.count(ItemId(original.0 as u64)), 1);
+        session.validate().unwrap();
+    }
+
+    #[test]
+    fn placement_consumes_inventory_only_after_success() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        let x = 5;
+        let y = session.terrain.surface_y(x);
+        let original = session.world.get_generated(x, y, &session.terrain, &session.registry).unwrap();
+        let drop = session.registry.get(original).unwrap().drop_item.unwrap();
+        session.mine_tile(x, y).unwrap();
+        assert_eq!(session.inventory.count(drop), 1);
+        assert_eq!(session.place_tile(x, y, drop), Ok(original));
+        assert_eq!(session.world.get(x, y), original);
+        assert_eq!(session.inventory.count(drop), 0);
+        session.validate().unwrap();
+    }
+
+    #[test]
+    fn interaction_rejects_out_of_range_and_player_overlap() {
+        let mut session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
+        assert!(session.mine_tile(1000, 1000).is_err());
+        let drop = ItemId(1);
+        session.inventory.insert(drop, 1, &session.item_registry).unwrap();
+        let player_tile_x = (session.player.x / session.world.tile_size as f32).floor() as i64;
+        let player_tile_y = (session.player.y / session.world.tile_size as f32).floor() as i64;
+        assert!(session.place_tile(player_tile_x, player_tile_y, drop).is_err());
+        assert_eq!(session.inventory.count(drop), 1);
+    }
 
     #[test]
     fn platformer_session_round_trips_through_json() {
