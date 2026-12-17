@@ -281,7 +281,7 @@ mod tests {
         assert!(InputContext::new("", 0).is_err());
         let mut context = InputContext::new("bad", 0).unwrap();
         assert!(context.bind_axis("x", "move", f32::NAN, 0.0).is_err());
-        let map = InputActionMap::new();
+        let mut map = InputActionMap::new();
         assert!(map.set_enabled("missing", true).is_err());
     }
 }
