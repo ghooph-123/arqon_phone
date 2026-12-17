@@ -113,6 +113,14 @@ impl GameSession {
         Ok(true)
     }
 
+    /// Extracts the active scene's renderer-neutral 2D draw list. The host is
+    /// responsible for translating this frame into Graphics commands.
+    pub fn render_frame_2d(&self) -> Result<crate::render::RenderFrame2D, String> {
+        let scene = self.scenes.active_scene()
+            .ok_or_else(|| "Game session has no active scene".to_string())?;
+        crate::render::RenderFrame2D::from_scene(scene)
+    }
+
     /// Captures generic scene/world state and simulation timing.
     pub fn snapshot(&self) -> Result<crate::snapshot::GameSnapshot, String> {
         crate::snapshot::GameSnapshot::new(&self.scenes, self.elapsed_seconds, self.frame)
