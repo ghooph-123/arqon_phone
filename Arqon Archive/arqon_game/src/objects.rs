@@ -347,9 +347,9 @@ mod tests {
     #[test]
     fn spawned_instances_copy_components_and_receive_stable_ids() {
         let mut registry = GameObjectRegistry::new();
-        let mut definition = GameObjectDefinition::new(GameObjectId(7), "Moving Platform");
-        definition.tags.push("platform".into());
-        definition.components.insert("physics".into(), BTreeMap::from([
+        let mut definition = GameObjectDefinition::new(GameObjectId(7), "Object A");
+        definition.tags.push("custom.tag".into());
+        definition.components.insert("custom.component".into(), BTreeMap::from([
             ("mass".into(), PropertyValue::Number(2.0)),
         ]));
         registry.register(definition).unwrap();
@@ -359,8 +359,8 @@ mod tests {
         let second = store.spawn(&registry, GameObjectId(7), Transform2D { x: 10.0, ..Transform2D::default() }).unwrap();
         assert_eq!(first, GameObjectInstanceId(1));
         assert_eq!(second, GameObjectInstanceId(2));
-        assert!(store.get(first).unwrap().components.contains_key("physics"));
-        assert_eq!(store.find_by_tag(&registry, "PLATFORM"), vec![first, second]);
+        assert!(store.get(first).unwrap().components.contains_key("custom.component"));
+        assert_eq!(store.find_by_tag(&registry, "CUSTOM.TAG"), vec![first, second]);
         store.validate(&registry).unwrap();
     }
 
@@ -407,37 +407,37 @@ mod tests {
     fn registry_accepts_unrelated_custom_object_types() {
         let mut registry = GameObjectRegistry::new();
 
-        let mut hover_vehicle = GameObjectDefinition::new(GameObjectId(10), "Hover Vehicle");
-        hover_vehicle.tags = vec!["vehicle".into(), "controllable".into()];
-        hover_vehicle.properties.insert("thrust".into(), PropertyValue::Number(18.5));
-        hover_vehicle.components.insert("physics.rigid_body".into(), BTreeMap::from([
+        let mut hover_vehicle = GameObjectDefinition::new(GameObjectId(10), "Object A");
+        hover_vehicle.tags = vec!["custom.category.a".into(), "custom.category.b".into()];
+        hover_vehicle.properties.insert("custom.number".into(), PropertyValue::Number(18.5));
+        hover_vehicle.components.insert("custom.component.a".into(), BTreeMap::from([
             ("mass".into(), PropertyValue::Number(720.0)),
             ("gravity_enabled".into(), PropertyValue::Bool(false)),
         ]));
-        hover_vehicle.components.insert("game.custom_hover_drive".into(), BTreeMap::from([
+        hover_vehicle.components.insert("custom.component.b".into(), BTreeMap::from([
             ("lift_mode".into(), PropertyValue::Text("antigravity".into())),
         ]));
 
-        let mut dialogue_panel = GameObjectDefinition::new(GameObjectId(11), "Dialogue Panel");
-        dialogue_panel.tags = vec!["ui".into(), "interactive".into()];
-        dialogue_panel.components.insert("ui.layout".into(), BTreeMap::from([
+        let mut dialogue_panel = GameObjectDefinition::new(GameObjectId(11), "Object B");
+        dialogue_panel.tags = vec!["custom.category.c".into(), "custom.category.d".into()];
+        dialogue_panel.components.insert("custom.component.c".into(), BTreeMap::from([
             ("anchor".into(), PropertyValue::Text("bottom_center".into())),
         ]));
 
         registry.register(hover_vehicle).unwrap();
         registry.register(dialogue_panel).unwrap();
 
-        assert!(registry.get_by_name("hover vehicle").unwrap().has_tag("VEHICLE"));
-        assert!(registry.get_by_name("Dialogue Panel").unwrap().components.contains_key("ui.layout"));
+        assert!(registry.get_by_name("object a").unwrap().has_tag("CUSTOM.CATEGORY.A"));
+        assert!(registry.get_by_name("Object B").unwrap().components.contains_key("custom.component.c"));
         assert!(registry.validate().is_ok());
     }
 
     #[test]
     fn registry_rejects_duplicate_ids_names_and_invalid_values() {
         let mut registry = GameObjectRegistry::new();
-        registry.register(GameObjectDefinition::new(GameObjectId(1), "Planet")).unwrap();
-        assert!(registry.register(GameObjectDefinition::new(GameObjectId(1), "Moon")).is_err());
-        assert!(registry.register(GameObjectDefinition::new(GameObjectId(2), "PLANET")).is_err());
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Definition A")).unwrap();
+        assert!(registry.register(GameObjectDefinition::new(GameObjectId(1), "Definition B")).is_err());
+        assert!(registry.register(GameObjectDefinition::new(GameObjectId(2), "DEFINITION A")).is_err());
 
         let mut invalid = GameObjectDefinition::new(GameObjectId(3), "Invalid");
         invalid.properties.insert("temperature".into(), PropertyValue::Number(f64::NAN));

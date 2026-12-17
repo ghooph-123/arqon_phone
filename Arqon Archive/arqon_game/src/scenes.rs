@@ -124,7 +124,7 @@ mod tests {
         let menu = manager.create_scene("menu").unwrap();
         let game = manager.create_scene("game").unwrap();
         manager.scene_mut(game).unwrap().world.spawn(
-            crate::runtime::Entity::new(crate::runtime::EntityId(0), "player")
+            crate::runtime::Entity::new(crate::runtime::EntityId(0), "entity-a")
         ).unwrap();
         assert_eq!(manager.scene(menu).unwrap().world.len(), 0);
         assert_eq!(manager.scene(game).unwrap().world.len(), 1);

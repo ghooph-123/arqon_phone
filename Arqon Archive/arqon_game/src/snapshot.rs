@@ -74,7 +74,7 @@ mod tests {
         let first = scenes.create_scene("menu").unwrap();
         let second = scenes.create_scene("arena").unwrap();
         scenes.activate(second).unwrap();
-        scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "player")).unwrap();
+        scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "entity-a")).unwrap();
 
         let snapshot = GameSnapshot::new(&scenes, 42.5, 120).unwrap();
         let decoded = GameSnapshot::decode(&snapshot.encode().unwrap()).unwrap();

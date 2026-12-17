@@ -280,7 +280,7 @@ mod tests {
         struct Health { current: u32, maximum: u32 }
 
         let mut world = RuntimeWorld::new("typed-components").unwrap();
-        let mut entity = Entity::new(EntityId(0), "player");
+        let mut entity = Entity::new(EntityId(0), "entity-a");
         entity.tags.push("actor".into());
         entity.set_component("game.health", &Health { current: 75, maximum: 100 }).unwrap();
         let id = world.spawn(entity).unwrap();
@@ -297,12 +297,12 @@ mod tests {
     fn input_is_generic_and_does_not_assume_a_game_genre() {
         let input = InputFrame {
             axes: BTreeMap::from([("move.forward".into(), 1.0), ("camera.zoom".into(), -0.5)]),
-            buttons_down: vec!["weapon.fire".into()],
+            buttons_down: vec!["action-a".into()],
             ..InputFrame::default()
         };
         input.validate().unwrap();
         assert_eq!(input.axis("move.forward"), 1.0);
-        assert!(input.is_down("weapon.fire"));
+        assert!(input.is_down("action-a"));
     }
 
     #[test]

@@ -123,11 +123,11 @@ mod tests {
 
     fn registry() -> ItemRegistry {
         let mut registry = ItemRegistry::new();
-        let mut stone = ItemDefinition::new(ItemId(1), "Stone");
+        let mut stone = ItemDefinition::new(ItemId(1), "Definition A");
         stone.stackable = true;
         stone.max_stack = 64;
         registry.register(stone).unwrap();
-        registry.register(ItemDefinition::new(ItemId(2), "Pickaxe")).unwrap();
+        registry.register(ItemDefinition::new(ItemId(2), "Definition B")).unwrap();
         registry
     }
 
