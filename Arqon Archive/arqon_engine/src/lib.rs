@@ -2935,7 +2935,7 @@ say(type([1, 2]))
 "#;
         assert_eq!(
             run(program).unwrap(),
-            "15\\n2.50\\n3\\n4\\n8\\n15\\nHELLO\\nhello\\nNumber\\nText\\nBoolean\\nList\\n"
+            "15\n2.50\n3\n4\n8\n15\nHELLO\nhello\nNumber\nText\nBoolean\nList\n"
         );
     }
 
@@ -2945,7 +2945,7 @@ say(type([1, 2]))
 say(name)"#;
         assert_eq!(
             run_with_input(program, |_| Ok("MAKAR".into())).unwrap(),
-            "makar\\n"
+            "makar\n"
         );
     }
 
