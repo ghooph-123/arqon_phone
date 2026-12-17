@@ -84,7 +84,7 @@ fn main() -> Result<(), String> {
     assert_eq!(overlaps.len(), 1);
     assert_eq!(overlaps[0].payload["a"], 1);
     assert_eq!(overlaps[0].payload["b"], 2);
-    assert_eq!(overlaps[0].payload["entity-b"], true);
+    assert_eq!(overlaps[0].payload["sensor"], true);
     println!("[PASS] transform-aware 2D colliders; integrated collision system; overlap events");
 
 
