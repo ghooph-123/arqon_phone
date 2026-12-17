@@ -20,6 +20,17 @@ const commands=new Map(),images=new Map();
 let ready=false,framePending=false,pixelRatio=1,logicalWidth=800,logicalHeight=600;
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+const cssFontFamily=value=>String(value||"sans-serif").split(",").map(part=>{
+ const family=part.trim();
+ if(!family)return "sans-serif";
+ if(/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong)$/i.test(family))return family;
+ if((family.startsWith('"')&&family.endsWith('"'))||(family.startsWith("'")&&family.endsWith("'")))return family;
+ return '"'+family.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
+}).join(", ");
+const cssFontWeight=value=>{
+ const weight=String(value||"normal").trim().toLowerCase();
+ return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(weight)?weight:"normal";
+};
 function imageFor(url){
  if(!images.has(url)){
   const image=new Image(),entry={image,loaded:false};
@@ -53,9 +64,9 @@ function render(){
    case "triangle":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.lineTo(num(a[2]),num(a[3]));draw.lineTo(num(a[4]),num(a[5]));draw.closePath();draw.fillStyle=a[6]||"#fff";draw.fill();break;
    case "arc":draw.beginPath();draw.arc(num(a[0]),num(a[1]),Math.max(0,num(a[2])),num(a[3])*Math.PI/180,num(a[4])*Math.PI/180);draw.strokeStyle=a[6]||"#fff";draw.lineWidth=Math.max(.1,num(a[5],1));draw.stroke();break;
    case "line":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.lineTo(num(a[2]),num(a[3]));draw.lineWidth=Math.max(.1,num(a[4],1));draw.strokeStyle=a[5]||"#fff";draw.stroke();break;
-   case "text":draw.fillStyle=a[3]||"#fff";draw.font=(draw.__fontWeight||"normal")+" "+num(a[2],16)+"px "+(draw.__fontFamily||"sans-serif");draw.fillText(a[4]||"",num(a[0]),num(a[1]));break;
+   case "text":draw.fillStyle=a[3]||"#fff";draw.font=cssFontWeight(draw.__fontWeight)+" "+Math.max(1,num(a[2],16))+"px "+cssFontFamily(draw.__fontFamily);draw.fillText(a[4]||"",num(a[0]),num(a[1]));break;
    case "text_align":draw.textAlign=["left","center","right","start","end"].includes(a[0])?a[0]:"left";break;
-   case "font":draw.__fontFamily=a[0]||"sans-serif";draw.__fontWeight=a[1]||"normal";break;
+   case "font":draw.__fontFamily=String(a[0]||"sans-serif");draw.__fontWeight=cssFontWeight(a[1]);break;
    case "alpha":draw.globalAlpha=clamp(num(a[0],1),0,1);break;
    case "shadow":draw.shadowColor=a[0]||"transparent";draw.shadowBlur=Math.max(0,num(a[1]));draw.shadowOffsetX=num(a[2]);draw.shadowOffsetY=num(a[3]);break;
    case "translate":draw.translate(num(a[0]),num(a[1]));break;
