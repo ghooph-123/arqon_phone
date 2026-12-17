@@ -95,7 +95,9 @@ impl PlatformerSession {
         }
         self.prepare_player_chunks()?;
         self.player.step(&self.world, &self.registry, input, self.physics, delta_seconds)?;
-        self.objects.step(delta_seconds)?;
+        if delta_seconds.is_finite() && delta_seconds > 0.0 {
+            self.objects.step(delta_seconds)?;
+        }
         self.camera.follow(self.player.x, self.player.y, delta_seconds)?;
         self.prepare_visible_world()?;
         self.visible_tiles()
