@@ -181,30 +181,43 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
     let mut tokens = Vec::new();
     let mut pos = 0;
     let mut line = 1;
-    let mut line_start = 0usize;
+    let mut column = 0usize;
+    let mut line_has_tab = false;
 
     while pos < chars.len() {
         let c = chars[pos];
 
-        if c == ' ' || c == '\t' || c == '\r' {
+        if c == ' ' {
+            column += 1;
+            pos += 1;
+            continue;
+        }
+
+        if c == '\t' {
+            column = (column / 4 + 1) * 4;
+            line_has_tab = true;
+            pos += 1;
+            continue;
+        }
+
+        if c == '\r' {
             pos += 1;
             continue;
         }
 
         if c == '\n' {
-            let prefix = &chars[line_start..pos];
-            let column = prefix.iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum();
-            let tab_prefix = prefix.contains(&'\t');
-            push_token(&mut tokens, TokenKind::Newline, line, column, tab_prefix)?;
+            push_token(&mut tokens, TokenKind::Newline, line, column, line_has_tab)?;
             line += 1;
             pos += 1;
-            line_start = pos;
+            column = 0;
+            line_has_tab = false;
             continue;
         }
 
         if c == '/' && chars.get(pos + 1) == Some(&'/') {
             while pos < chars.len() && chars[pos] != '\n' {
                 pos += 1;
+                column += 1;
             }
             continue;
         }
@@ -213,6 +226,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
         // Например, 2age — имя, а не число 2 и имя age.
         if c.is_ascii_digit() {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
 
             while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
                 pos += 1;
@@ -225,9 +240,8 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             if has_letters {
                 let name: String = chars[start..pos].iter().collect();
                 validate_name(&name, line)?;
-                push_token(&mut tokens, TokenKind::Identifier(name), line,
-                    chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-                    chars[line_start..start].contains(&'\t'))?;
+                column += pos - start;
+                push_token(&mut tokens, TokenKind::Identifier(name), line, token_column, token_tab_prefix)?;
                 continue;
             }
 
@@ -251,14 +265,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Invalid number", line));
             }
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line,
-                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-                chars[line_start..start].contains(&'\t'))?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c == '.' && chars.get(pos + 1).is_some_and(|x| x.is_ascii_digit()) {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
             let mut precision = 0;
 
@@ -272,14 +287,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 .parse::<f64>()
                 .map_err(|_| error("Syntax Error", "Invalid number", line))?;
 
-            push_token(&mut tokens, TokenKind::Number(number, precision), line,
-                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-                chars[line_start..start].contains(&'\t'))?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Number(number, precision), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c == '"' {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
             let mut value = String::new();
             let mut closed = false;
@@ -329,14 +345,15 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
                 return Err(error("Syntax Error", "Unclosed string", line));
             }
 
-            push_token(&mut tokens, TokenKind::String(value), line,
-                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-                chars[line_start..start].contains(&'\t'))?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::String(value), line, token_column, token_tab_prefix)?;
             continue;
         }
 
         if c.is_alphabetic() || c == '_' {
             let start = pos;
+            let token_column = column;
+            let token_tab_prefix = line_has_tab;
             pos += 1;
 
             while pos < chars.len() && (chars[pos].is_alphanumeric() || chars[pos] == '_') {
@@ -346,12 +363,13 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             let name: String = chars[start..pos].iter().collect();
             validate_name(&name, line)?;
 
-            push_token(&mut tokens, TokenKind::Identifier(name), line,
-                chars[line_start..start].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-                chars[line_start..start].contains(&'\t'))?;
+            column += pos - start;
+            push_token(&mut tokens, TokenKind::Identifier(name), line, token_column, token_tab_prefix)?;
             continue;
         }
 
+        let token_column = column;
+        let token_tab_prefix = line_has_tab;
         let next = chars.get(pos + 1).copied();
 
         let (kind, advance) = match (c, next) {
@@ -392,16 +410,12 @@ fn tokenize(source: &str) -> Result<Vec<Token>, ArqonError> {
             }
         };
 
-        push_token(&mut tokens, kind, line,
-            chars[line_start..pos].iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-            chars[line_start..pos].contains(&'\t'))?;
+        push_token(&mut tokens, kind, line, token_column, token_tab_prefix)?;
         pos += advance;
+        column += advance;
     }
 
-    let prefix = &chars[line_start..pos];
-    push_token(&mut tokens, TokenKind::End, line,
-        prefix.iter().map(|ch| if *ch == '\t' { 4 } else { 1 }).sum(),
-        prefix.contains(&'\t'))?;
+    push_token(&mut tokens, TokenKind::End, line, column, line_has_tab)?;
 
     Ok(tokens)
 }
