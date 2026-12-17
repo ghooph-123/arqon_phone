@@ -395,7 +395,7 @@
           case "translate":ctx.translate(number(a[0]),number(a[1]));break;
           case "rotate":ctx.rotate(number(a[0])*Math.PI/180);break;
           case "scale":ctx.scale(number(a[0],1),number(a[1],1));break;
-          case "reset_transform":ctx.setTransform(1,0,0,1,0,0);break;
+          case "reset_transform":ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0);break;
           case "camera":{const zoom=clamp(number(a[2],1),.05,20);ctx.translate(canvas.width/(2*graphicsPixelRatio)-number(a[0])*zoom,canvas.height/(2*graphicsPixelRatio)-number(a[1])*zoom);ctx.scale(zoom,zoom);break}
           case "clip_rect":ctx.beginPath();ctx.rect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));ctx.clip();break;
           case "push_state":ctx.save();stack.push(true);break;
@@ -848,8 +848,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=31");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=31", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=32");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=32", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
