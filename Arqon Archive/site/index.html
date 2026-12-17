@@ -357,6 +357,17 @@
       const ctx = graphicsBufferContext, canvas = $("game-canvas");
       const number = (value, fallback=0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
       const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
+      const cssFontFamily = value => String(value||"sans-serif").split(",").map(part => {
+        const family=part.trim();
+        if(!family) return "sans-serif";
+        if(/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong)$/i.test(family)) return family;
+        if((family.startsWith('"')&&family.endsWith('"'))||(family.startsWith("'")&&family.endsWith("'"))) return family;
+        return '"'+family.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
+      }).join(", ");
+      const cssFontWeight = value => {
+        const weight=String(value||"normal").trim().toLowerCase();
+        return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(weight) ? weight : "normal";
+      };
       const reset = () => {
         ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0); ctx.globalAlpha=1; ctx.globalCompositeOperation="source-over";
         ctx.lineWidth=1; ctx.lineCap="butt"; ctx.lineJoin="miter"; ctx.textAlign="left"; ctx.textBaseline="alphabetic";
@@ -387,9 +398,9 @@
           case "triangle":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.lineTo(number(a[2]),number(a[3]));ctx.lineTo(number(a[4]),number(a[5]));ctx.closePath();ctx.fillStyle=a[6]||"#fff";ctx.fill();break;
           case "arc":ctx.beginPath();ctx.arc(number(a[0]),number(a[1]),Math.max(0,number(a[2])),number(a[3])*Math.PI/180,number(a[4])*Math.PI/180);ctx.strokeStyle=a[6]||"#fff";ctx.lineWidth=Math.max(.1,number(a[5],1));ctx.stroke();break;
           case "line":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.lineTo(number(a[2]),number(a[3]));ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.strokeStyle=a[5]||"#fff";ctx.stroke();break;
-          case "text":ctx.fillStyle=a[3]||"#fff";ctx.font=(ctx.__fontWeight||"normal")+" "+number(a[2],16)+"px "+(ctx.__fontFamily||"sans-serif");ctx.fillText(a[4]||"",number(a[0]),number(a[1]));break;
+          case "text":ctx.fillStyle=a[3]||"#fff";ctx.font=cssFontWeight(ctx.__fontWeight)+" "+Math.max(1,number(a[2],16))+"px "+cssFontFamily(ctx.__fontFamily);ctx.fillText(a[4]||"",number(a[0]),number(a[1]));break;
           case "text_align":ctx.textAlign=["left","center","right","start","end"].includes(a[0])?a[0]:"left";break;
-          case "font":ctx.__fontFamily=a[0]||"sans-serif";ctx.__fontWeight=a[1]||"normal";break;
+          case "font":ctx.__fontFamily=String(a[0]||"sans-serif");ctx.__fontWeight=cssFontWeight(a[1]);break;
           case "alpha":ctx.globalAlpha=clamp(number(a[0],1),0,1);break;
           case "shadow":ctx.shadowColor=a[0]||"transparent";ctx.shadowBlur=Math.max(0,number(a[1]));ctx.shadowOffsetX=number(a[2]);ctx.shadowOffsetY=number(a[3]);break;
           case "translate":ctx.translate(number(a[0]),number(a[1]));break;
@@ -848,8 +859,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=32");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=32", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=33");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=33", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
