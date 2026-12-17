@@ -177,6 +177,9 @@ impl RuntimeScheduler {
     pub fn reset(&mut self) { self.tick = 0; }
 
     pub fn restore_tick(&mut self, tick: u64) { self.tick = tick; }
+
+    /// Number of registered systems currently owned by this scheduler.
+    pub fn system_count(&self) -> usize { self.systems.len() }
 }
 
 #[cfg(test)]
