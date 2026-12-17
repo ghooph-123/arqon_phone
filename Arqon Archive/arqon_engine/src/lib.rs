@@ -683,7 +683,7 @@ impl Parser {
                 self.expect(&TokenKind::Colon, "Expected ':' after while condition")?;
                 let opening = self.open_block(line, token.column)?;
                 let body = self.parse_statements(false)?;
-                self.close_block(&opening)?;
+                self.close_block(&opening, line)?;
                 Ok(Stmt::While(condition, body, line))
             }
 
@@ -697,14 +697,14 @@ impl Parser {
                         self.expect(&TokenKind::Colon, "Expected ':' after lp list iterator")?;
                         let opening = self.open_block(line, token.column)?;
                         let body = self.parse_statements(false)?;
-                        self.close_block(&opening)?;
+                        self.close_block(&opening, line)?;
                         Stmt::ListLoop(list_name, item_name, body, line)
                     } else {
                         let count = self.expression()?;
                         self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
                         let opening = self.open_block(line, token.column)?;
                         let body = self.parse_statements(false)?;
-                        self.close_block(&opening)?;
+                        self.close_block(&opening, line)?;
                         Stmt::Loop(count, body, line)
                     }
                 } else {
@@ -712,7 +712,7 @@ impl Parser {
                     self.expect(&TokenKind::Colon, "Expected ':' after lp count")?;
                     let opening = self.open_block(line, token.column)?;
                     let body = self.parse_statements(false)?;
-                    self.close_block(&opening)?;
+                    self.close_block(&opening, line)?;
                     Stmt::Loop(count, body, line)
                 };
                 Ok(loop_stmt)
@@ -792,7 +792,7 @@ impl Parser {
             }
         }
 
-        self.close_block(&opening)?;
+        self.close_block(&opening, line)?;
         Ok(Stmt::If(branches, line))
     }
 
