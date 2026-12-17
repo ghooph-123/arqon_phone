@@ -110,3 +110,9 @@ The generic `scenes` module now provides:
 - Validation of scene IDs, active-scene references and contained worlds.
 
 The manager activates the first inserted scene by default. Scene switching is currently an explicit host/game operation; transition effects, async loading, additive scene layers and scheduler wiring are not implemented yet.
+
+## Existing inventory defect found during CI investigation
+
+The Windows Game Runtime test run exposed an existing inventory insertion bug: after placing the requested amount into the first empty slot, insertion continued through every remaining empty slot and created zero-count stacks. This made otherwise valid platformer sessions fail validation and broke save round-trip tests.
+
+Fixed the insertion loop to stop as soon as the requested amount is fully placed, and added a regression test for inserting one item into the default-capacity inventory. The diagnostic for invalid stack sizes now reports the item ID, actual count, allowed limit and stackability.
