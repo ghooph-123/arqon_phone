@@ -173,6 +173,8 @@ impl RuntimeScheduler {
     }
 
     pub fn tick(&self) -> u64 { self.tick }
+
+    pub fn reset(&mut self) { self.tick = 0; }
 }
 
 #[cfg(test)]
