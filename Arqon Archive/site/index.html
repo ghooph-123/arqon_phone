@@ -82,7 +82,7 @@
     .touch-stick { position:absolute; width:52px; height:52px; left:33px; top:33px; border:2px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(205,225,205,.42); box-shadow:0 3px 12px rgba(0,0,0,.35); transform:translate(0,0); }
     .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
     .touch-dash:active { transform:scale(.94); }
-    .touch-mode { min-width:104px; min-height:42px; padding:9px 12px; border:1px solid rgba(255,255,255,.45); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:13px; backdrop-filter:blur(8px); pointer-events:auto; touch-action:manipulation; }
+    .touch-mode { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); min-width:104px; min-height:42px; padding:9px 12px; border:1px solid rgba(255,255,255,.45); border-radius:10px; background:rgba(20,20,20,.82); color:#fff; font-size:13px; backdrop-filter:blur(8px); pointer-events:auto; touch-action:manipulation; }
     @media (max-width:700px) { .touch-controls.active { display:flex; } }
     /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
     .game-stage:fullscreen .touch-controls.active { display:flex; }
@@ -369,6 +369,7 @@
       touchGame = null;
       touchDashHeld = false;
       $("touch-controls").classList.remove("active");
+      $("touch-mode").hidden = true;
       $("touch-stick").style.transform = "translate(0px,0px)";
       $("pause-game").textContent = "Пауза";
       $("pause-game").setAttribute("aria-label", "Поставить игру на паузу");
@@ -522,11 +523,12 @@
         drawPlatformer(g, result.tiles);
         const total = (g.session.inventory?.slots || []).flat().filter(Boolean)
           .reduce((sum, stack) => sum + stack.count, 0);
-        $("game-log").textContent = g.title + " · " +
-          (mode === "place" ? "Блок установлен" : "Блок добыт") +
+        g.statusMessage = (mode === "place" ? "Блок установлен" : "Блок добыт") +
           " · Предметов в инвентаре: " + total;
+        $("game-log").textContent = g.title + " · " + g.statusMessage;
       } catch (error) {
-        $("game-log").textContent = String(error);
+        g.statusMessage = String(error);
+        $("game-log").textContent = g.statusMessage;
       }
     }
 
@@ -563,7 +565,8 @@
         const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), Math.max(-1, Math.min(1, axis)), jump, dt, g.width, g.height));
         g.session = frame.session;
         drawPlatformer(g, frame.tiles, time);
-        $("game-log").textContent = g.title + " · X: " + Math.round(g.session.player.x) + " · Чанков: " + Object.keys(g.session.world.chunks).length;
+        $("game-log").textContent = g.title + " · " + (g.statusMessage ||
+          ("X: " + Math.round(g.session.player.x) + " · Чанков: " + Object.keys(g.session.world.chunks).length));
         touchFrame = requestAnimationFrame(platformerLoop);
       } catch (error) {
         stopTouchGame();
