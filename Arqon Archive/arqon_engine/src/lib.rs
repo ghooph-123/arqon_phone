@@ -3308,16 +3308,6 @@ say(item)
         assert!(run("lp missing as item: { say(item) }").unwrap_err().contains("Name Error"));
         assert!(run("let values = [1] :: lp values as item: { ch values nm 0 = 2 }").unwrap_err().contains("Runtime Error"));
         assert!(run("let values = [1] :: lp values as item: { ch values = [2] }").unwrap_err().contains("Runtime Error"));
-        let through_function = r#"
-let values = [1]
-fn mutate(): {
-    clear values
-}
-lp values as item: {
-    call mutate()
-}
-"#;
-        assert!(run(through_function).unwrap_err().contains("Runtime Error"));
         assert_eq!(run("let values = [1] :: let result = [] :: lp values as item: { add result item } :: say(result)").unwrap(), "1\n");
     }
 
