@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 /// Generic game-object definitions are kept separate from genre-specific systems.
 pub mod camera;
 pub mod collision;
+pub mod physics;
 pub mod input;
 pub mod inventory;
 pub mod objects;
