@@ -115,6 +115,69 @@ fn main() -> Result<(), String> {
     objects.validate()?;
     println!("[PASS] generic game objects; tags; custom components; object registry");
 
+
+    // 6. Genre-neutral GameSession: scenes, typed components, mapped input,
+    // scheduled systems, events and versioned generic snapshots.
+    use arqon_game::input::InputContext;
+    use arqon_game::runtime::{Entity, EntityId, InputFrame, RuntimeWorld};
+    use arqon_game::session::GameSession;
+    use arqon_game::snapshot::GameSnapshot;
+    use arqon_game::systems::{EventQueue, FrameContext, GameSystem, RuntimeEvent};
+    use serde_json::json;
+
+    struct GenericCounter;
+    impl GameSystem for GenericCounter {
+        fn name(&self) -> &str { "example.counter" }
+
+        fn update(
+            &mut self,
+            world: &mut RuntimeWorld,
+            frame: &FrameContext<'_>,
+            events: &mut EventQueue,
+        ) -> Result<(), String> {
+            if !frame.actions.was_pressed("example.confirm") {
+                return Err("Expected mapped example.confirm action".into());
+            }
+            let id = world.entities().next().map(|entity| entity.id)
+                .ok_or_else(|| "Expected example entity".to_string())?;
+            let entity = world.entity_mut(id).unwrap();
+            let ticks: u64 = entity.component("example.ticks")?.unwrap_or(0);
+            entity.set_component("example.ticks", &(ticks + 1))?;
+            events.publish(RuntimeEvent::new(
+                "example.updated",
+                json!({ "frame": frame.frame }),
+                frame.frame,
+            )?)
+        }
+    }
+
+    let mut game = GameSession::new();
+    let scene = game.create_scene("example-world")?;
+    game.scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "example-entity"))?;
+    let mut controls = InputContext::new("example-controls", 0)?;
+    controls.bind_button("host.enter", "example.confirm")?;
+    game.input_map.register_context(controls)?;
+    game.input_map.set_enabled("example-controls", true)?;
+    game.register_system(GenericCounter)?;
+    assert_eq!(game.scenes.active_scene_id(), Some(scene));
+    game.start()?;
+    let input = InputFrame {
+        buttons_pressed: vec!["host.enter".into()],
+        ..InputFrame::default()
+    };
+    assert!(game.advance(1.0 / 60.0, &input)?);
+    let entity = game.scenes.active_world().unwrap().entities().next().unwrap();
+    let ticks: u64 = entity.component("example.ticks")?.unwrap();
+    assert_eq!(ticks, 1);
+    assert_eq!(game.events.len(), 1);
+
+    let encoded = game.snapshot()?.encode()?;
+    let decoded = GameSnapshot::decode(&encoded)?;
+    game.restore_snapshot(decoded)?;
+    assert_eq!(game.frame(), 1);
+    assert_eq!(game.scenes.active_world().unwrap().len(), 1);
+    println!("[PASS] generic GameSession; typed components; action mapping; scheduler; events; snapshots");
+
     println!("ALL FOUNDATION CHECKS PASSED");
     Ok(())
 }
