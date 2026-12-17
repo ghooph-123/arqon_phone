@@ -77,3 +77,24 @@ This is an additive foundation. It does **not** yet migrate or replace `Platform
 Game is **not ready for broad gameplay-feature development** until P0 is implemented and tested. P1 must have a stable design and at least the core extensible contracts before claiming 3D/game-genre universality. Multiplayer transport remains a separate Network project and must not block the Game core, provided the integration boundary is designed cleanly.
 
 A source change is not considered verified until Rust tests, desktop compilation, WASM compilation and relevant integration tests actually pass. A missing CI run is not a passing result.
+
+## Scheduler and event foundation added
+
+The generic runtime now also exports `systems`:
+
+- `GameSystem` is the extension contract for game-authored behavior.
+- `RuntimeScheduler` runs registered systems in deterministic phase, priority, then registration order.
+- Update phases are `PreUpdate`, `Update`, `PostUpdate`, and `LateUpdate`.
+- Each system receives the generic mutable `RuntimeWorld`, an immutable frame/input context, and the shared event queue. This allows safe sequential world changes without exposing conflicting simultaneous mutable borrows.
+- `RuntimeEvent` is a namespaced event envelope with structured payload and frame number; `EventQueue` preserves FIFO order and supports draining by event kind.
+- Duplicate system names, invalid timing/input/world state, oversized event payloads, and event queue overflow are rejected.
+
+This establishes an execution extension point, not a complete ECS: component storage remains user-defined JSON data, and systems are Rust extensions for now. A scripting/Core binding and a host/WASM bridge are still separate work. The scheduler is not yet wired into `GameRuntime::advance`; the host currently composes those APIs explicitly.
+
+## Remaining P0 work
+
+- Scene collection/activation/transition management (the current `RuntimeWorld` is one world, not a scene stack).
+- Input action mapping and named contexts above the normalized host `InputFrame`.
+- General save/snapshot versioning and restore validation.
+- Desktop/WASM host bridge and Studio integration.
+- End-to-end tests proving system scheduling through the actual host runtime.
