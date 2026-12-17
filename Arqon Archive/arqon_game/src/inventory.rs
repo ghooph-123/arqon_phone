@@ -103,7 +103,10 @@ impl Inventory {
                 .ok_or_else(|| "Inventory contains an unregistered item".to_string())?;
             let limit = if definition.stackable { definition.max_stack } else { 1 };
             if stack.count == 0 || stack.count > limit {
-                return Err("Inventory contains an invalid stack size".into());
+                return Err(format!(
+                    "Inventory stack for item {} has count {} but its allowed limit is {} (stackable: {})",
+                    stack.item.0, stack.count, limit, definition.stackable
+                ));
             }
         }
         Ok(())
