@@ -51,13 +51,13 @@ fn game_camera_valid(camera): {
     if type(camera nm 4) != "Number": {
         ret False
     }
-    if camera nm 2 <= 0: {
+    if (camera nm 2) <= 0: {
         ret False
     }
-    if camera nm 3 <= 0: {
+    if (camera nm 3) <= 0: {
         ret False
     }
-    if camera nm 4 < 0: {
+    if (camera nm 4) < 0: {
         ret False
     }
     ret True
@@ -104,16 +104,16 @@ fn game_camera_follow(camera, target_x, target_y, delta_seconds): {
     }
 
     let amount = 1
-    if camera nm 4 > 0: {
-        let exponent = -camera nm 4 * min(delta_seconds, 0.25)
+    if (camera nm 4) > 0: {
+        let exponent = -(camera nm 4) * min(delta_seconds, 0.25)
         ch amount = 1 - (2.718281828459045 ** exponent)
     }
 
-    let target_left = target_x - camera nm 2 * 0.5
-    let target_top = target_y - camera nm 3 * 0.5
-    let next_x = camera nm 0 + (target_left - camera nm 0) * amount
-    let next_y = camera nm 1 + (target_top - camera nm 1) * amount
-    ret [next_x, next_y, camera nm 2, camera nm 3, camera nm 4]
+    let target_left = target_x - (camera nm 2) * 0.5
+    let target_top = target_y - (camera nm 3) * 0.5
+    let next_x = (camera nm 0) + (target_left - (camera nm 0)) * amount
+    let next_y = (camera nm 1) + (target_top - (camera nm 1)) * amount
+    ret [next_x, next_y, (camera nm 2), (camera nm 3), (camera nm 4)]
 }
 
 fn game_camera_world_to_screen(camera, world_x, world_y): {
@@ -127,7 +127,7 @@ fn game_camera_world_to_screen(camera, world_x, world_y): {
     if type(world_y) != "Number": {
         ret []
     }
-    ret [world_x - camera nm 0, world_y - camera nm 1]
+    ret [world_x - (camera nm 0), world_y - (camera nm 1)]
 }
 
 fn game_camera_screen_to_world(camera, screen_x, screen_y): {
@@ -141,7 +141,7 @@ fn game_camera_screen_to_world(camera, screen_x, screen_y): {
     if type(screen_y) != "Number": {
         ret []
     }
-    ret [screen_x + camera nm 0, screen_y + camera nm 1]
+    ret [screen_x + (camera nm 0), screen_y + (camera nm 1)]
 }
 
 fn game_camera_visible_tile_bounds(camera, tile_size, margin): {
@@ -174,10 +174,10 @@ fn game_camera_visible_tile_bounds(camera, tile_size, margin): {
         ret []
     }
 
-    let left = flr(camera nm 0 / tile_size) - margin
-    let top = flr(camera nm 1 / tile_size) - margin
-    let right = cel((camera nm 0 + camera nm 2) / tile_size) + margin
-    let bottom = cel((camera nm 1 + camera nm 3) / tile_size) + margin
+    let left = flr((camera nm 0) / tile_size) - margin
+    let top = flr((camera nm 1) / tile_size) - margin
+    let right = cel(((camera nm 0) + (camera nm 2)) / tile_size) + margin
+    let bottom = cel(((camera nm 1) + (camera nm 3)) / tile_size) + margin
     ret [left, top, right, bottom]
 }
 
