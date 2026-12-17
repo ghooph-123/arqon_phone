@@ -48,3 +48,15 @@ The Rust Game runtime remains a temporary bootstrap implementation while the Arq
 The generic item and inventory data structures store only developer-defined identifiers, metadata, stack limits, and action names with parameters. The Game core ships no sample items, categories, or predefined action meanings.
 
 The Game core treats an action as a name plus structured parameters. It does not decide what actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device` mean. A game-specific module interprets those names. The current Rust implementation is still temporary bootstrap code; the public Arqon-authored item API remains future work.
+
+
+## Arqon-authored collision API (0.3.0)
+
+The Game library now authors collision-shape validation, all supported 2D/3D overlap pairs, and transform-aware collider geometry in `game.arq`. Shape values are ordinary lists, so game code can inspect and extend them without Rust types:
+
+- `game_aabb2`, `game_circle2`, `game_aabb3`, `game_sphere3`
+- `game_collision_shape_valid`
+- `game_collision_overlap_result` — returns `[True, overlaps]` or `[False, error_message]`
+- `game_collider_world_shape` — applies translation, offset, scale, and the current rotation restrictions.
+
+The API retains inclusive touching-boundary behavior, rejects invalid dimensions and negative extents/radii, rejects cross-dimensional comparisons, and enforces uniform scale for circles/spheres. The Rust collision and physics modules remain as bootstrap/runtime integration while parity and host execution are developed; they have not been deleted.

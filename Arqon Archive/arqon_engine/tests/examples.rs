@@ -309,3 +309,50 @@ say((smooth_followed nm 1) < 600)
     );
 }
 
+
+
+#[test]
+fn game_library_collision_and_collider_math_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let box_a = call game_aabb2(0, 0, 2, 1)
+let box_b = call game_aabb2(4, 0, 2, 1)
+let circle = call game_circle2(2.5, 0, 0.5)
+let near_miss = call game_circle2(1.9, 1.9, 1)
+say(call game_collision_shape_valid(box_a))
+say(call game_collision_overlap_result(box_a, box_b))
+say(call game_collision_overlap_result(box_a, circle))
+say(call game_collision_overlap_result(call game_aabb2(0, 0, 1, 1), near_miss))
+let box3 = call game_aabb3(0, 0, 0, 1, 1, 1)
+let sphere_touch = call game_sphere3(1.5, 0, 0, 0.5)
+let sphere_far = call game_sphere3(2.01, 0, 0, 1)
+say(call game_collision_overlap_result(box3, sphere_touch))
+say(call game_collision_overlap_result(sphere_far, call game_sphere3(0, 0, 0, 1)))
+say(call game_collision_overlap_result(box_a, sphere_touch))
+say(call game_collision_overlap_result(call game_circle2(0, 0, -1), circle))
+let local_box = call game_aabb2(1, 2, 2, 3)
+let offset = [2, -1, 0]
+let transform = [10, 20, 30, 0, 0, 0, 1, 2, 3, 4]
+let world_box = call game_collider_world_shape(local_box, offset, transform)
+say(world_box nm 0)
+say(call game_collision_shape_valid(world_box nm 1))
+let local_circle = call game_circle2(0, 0, 2)
+let non_uniform = [0, 0, 0, 0, 0, 0, 1, 2, 1, 1]
+say(call game_collider_world_shape(local_circle, [0, 0, 0], non_uniform) nm 0)
+let rotated = [0, 0, 0, 0, 0.70710678, 0, 0.70710678, 1, 1, 1]
+say(call game_collider_world_shape(local_box, [0, 0, 0], rotated) nm 0)
+let zero_scale = [0, 0, 0, 0, 0, 0, 1, 0, 1, 1]
+say(call game_collider_world_shape(local_box, [0, 0, 0], zero_scale) nm 0)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored collision and collider APIs should execute");
+    assert_eq!(
+        output,
+        "True\nTrue, True\nTrue, True\nTrue, False\nTrue, True\nTrue, False\nFalse, Cannot compare collision shapes from different dimensions\nFalse, Invalid left collision shape\nTrue\nTrue\nFalse\nFalse\nFalse\n"
+    );
+}

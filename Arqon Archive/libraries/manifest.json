@@ -20,10 +20,10 @@
     },
     {
       "name": "game",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral 2D Graphics facade and Arqon-authored 2D camera utilities; game content and rules are developer-defined.",
+      "description": "Genre-neutral 2D rendering, Arqon-authored camera utilities, 2D/3D collision queries, and transform-aware collider geometry.",
       "dependencies": [
         "graphics"
       ],
@@ -34,7 +34,9 @@
       "capabilities": [
         "2d-rendering-facade",
         "graphics-integration",
-        "camera-2d"
+        "camera-2d",
+        "collision-2d-3d",
+        "collider-transform"
       ]
     }
   ]

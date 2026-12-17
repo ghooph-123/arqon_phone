@@ -44,3 +44,8 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 ## Verification
 
 `arqon_game` tests and `foundation_check` validate generic runtime behavior. Browser smoke tests validate the Graphics and Core interfaces. No claim of a production-ready or fully self-hosted Game implementation should be made until the Arqon-authored API, host bridge, and supported-target CI are complete.
+
+
+## Arqon-authored collision layer
+
+The public `game` library now contains the collision-shape data contract, validation, 2D/3D overlap mathematics, and transform-aware collider geometry. The Rust collision/physics modules remain temporarily because the runtime scheduler and entity-component query system still execute there. They are retained as the reference and integration layer; no collision capability has been removed. The Arqon API is covered by Engine tests for boundary contact, corner separation, 2D/3D shape pairs, dimension mismatch, invalid geometry, transform scale, non-uniform circle scale, and rotated AABB rejection.
