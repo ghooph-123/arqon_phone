@@ -987,11 +987,12 @@ impl Parser {
             }
 
             TokenKind::Identifier(name)
-                if name == "len"
+                if (name == "len"
                     || name == "cnt"
                     || name == "round"
                     || name == "str"
-                    || name == "num" =>
+                    || name == "num")
+                    && self.check(&TokenKind::LeftParen) =>
             {
                 let args = self.arguments()?;
                 Ok(Expr::Call(name, args, token.line))
