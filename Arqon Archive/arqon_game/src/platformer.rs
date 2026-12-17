@@ -122,6 +122,7 @@ impl PlatformerSession {
     /// Mines a reachable tile and transfers its configured drop into inventory.
     /// The world is changed only after the complete drop has been accepted.
     pub fn mine_tile(&mut self, x: i64, y: i64) -> Result<TileId, String> {
+        if self.paused { return Err("Cannot mine while the game is paused".into()); }
         self.ensure_reachable_tile(x, y)?;
         let tile = self.world.get_generated(x, y, &self.terrain, &self.registry)?;
         if tile == TileId::AIR {
@@ -145,6 +146,7 @@ impl PlatformerSession {
     /// Places the tile action associated with an item in inventory.
     /// The item is consumed only after the world accepts the placement.
     pub fn place_tile(&mut self, x: i64, y: i64, item: ItemId) -> Result<TileId, String> {
+        if self.paused { return Err("Cannot place tiles while the game is paused".into()); }
         self.ensure_reachable_tile(x, y)?;
         let definition = self.item_registry.get(item)
             .ok_or_else(|| "Placement item is not registered".to_string())?;
