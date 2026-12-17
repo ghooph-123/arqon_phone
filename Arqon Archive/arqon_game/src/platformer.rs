@@ -2,7 +2,16 @@ use crate::camera::Camera2D;
 use crate::world::{ChunkCoord, ChunkedTileWorld, PhysicsConfig, PlatformerBody, PlatformerInput, TerrainProfile, CHUNK_SIZE};
 use crate::inventory::Inventory;
 use crate::objects::{GameObjectRegistry, GameObjectStore};
-use crate::{ItemAction, ItemDefinition, ItemId, ItemRegistry, TileCollision, TileDefinition, TileId, TileRegistry};
+use crate::{ItemAction, ItemDefinition, ItemId, ItemRegistry, PropertyValue, TileCollision, TileDefinition, TileId, TileRegistry};
+use std::collections::BTreeMap;
+
+fn placement_tile(action: &ItemAction) -> Option<TileId> {
+    if action.name != "place_tile" { return None; }
+    match action.parameters.get("tile_id") {
+        Some(PropertyValue::Integer(id)) if *id > 0 && *id <= u32::MAX as i64 => Some(TileId(*id as u32)),
+        _ => None,
+    }
+}
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -44,7 +53,9 @@ impl PlatformerSession {
             let mut item = ItemDefinition::new(id, name);
             item.stackable = true;
             item.max_stack = 999;
-            item.actions.push(ItemAction::PlaceTile { tile, cooldown_seconds: 0.0 });
+            item.actions.push(ItemAction::new("place_tile", BTreeMap::from([
+                ("tile_id".into(), PropertyValue::Integer(tile.0 as i64)),
+            ])));
             item_registry.register(item)?;
         }
         let mut grass = TileDefinition::new(TileId(1), "grass");
@@ -158,10 +169,8 @@ impl PlatformerSession {
         self.ensure_reachable_tile(x, y)?;
         let definition = self.item_registry.get(item)
             .ok_or_else(|| "Placement item is not registered".to_string())?;
-        let tile = definition.actions.iter().find_map(|action| match action {
-            ItemAction::PlaceTile { tile, .. } => Some(*tile),
-            _ => None,
-        }).ok_or_else(|| "This item cannot place a tile".to_string())?;
+        let tile = definition.actions.iter().find_map(placement_tile)
+            .ok_or_else(|| "This item cannot place a tile".to_string())?;
         if tile == TileId::AIR || !self.registry.contains(tile) {
             return Err("Placement item refers to an invalid tile".into());
         }
@@ -255,8 +264,10 @@ impl PlatformerSession {
         }
         for item in self.item_registry.iter() {
             for action in &item.actions {
-                if let ItemAction::PlaceTile { tile, .. } = action {
-                    if !self.registry.contains(*tile) {
+                if action.name == "place_tile" {
+                    let tile = placement_tile(action)
+                        .ok_or_else(|| format!("Item '{}' has invalid placement action data", item.name))?;
+                    if tile == TileId::AIR || !self.registry.contains(tile) {
                         return Err(format!("Item '{}' references an unregistered placement tile", item.name));
                     }
                 }

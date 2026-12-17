@@ -1,5 +1,5 @@
 use arqon_game::{
-    ItemAction, ItemDefinition, ItemEffect, ItemId, ItemRegistry,
+    ItemAction, ItemDefinition, ItemId, ItemRegistry, PropertyValue,
     PropertyValue, TileCollision, TileDefinition,
     TileId, TileMap, TileRegistry,
     objects::{GameObjectDefinition, GameObjectId, GameObjectRegistry},
@@ -91,10 +91,9 @@ fn main() -> Result<(), String> {
     potion.stackable = true;
     potion.max_stack = 10;
     potion.properties.insert("rarity".into(), PropertyValue::Text("common".into()));
-    potion.actions.push(ItemAction::Consume {
-        effects: vec![ItemEffect::RestoreHealth { amount: 25.0 }],
-        cooldown_seconds: 0.5,
-    });
+    potion.actions.push(ItemAction::new("restore_health", BTreeMap::from([
+        ("amount".into(), PropertyValue::Number(25.0)),
+    ])));
     let mut items = ItemRegistry::new();
     items.register(potion)?;
     assert!(items.get_by_name("field potion").unwrap().has_tag("ITEM.HEALING"));

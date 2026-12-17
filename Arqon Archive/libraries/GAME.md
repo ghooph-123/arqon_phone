@@ -33,3 +33,10 @@ The older `g_touch_*` and `g_platformer_start` functions remain temporarily for 
 Game's public API and reusable behavior are being authored in Arqon. Graphics performs drawing. A future internal Host backend will provide platform services such as native windows, input events, and GPU/device access. Developers should not need to write Rust to use Game.
 
 The Rust Game runtime remains a temporary bootstrap implementation while the Arqon-authored API and host bridge are brought online.
+
+
+## Generic items and inventory
+
+The item registry and inventory store arbitrary game-defined items. They do not require items to be blocks, weapons, potions or any other genre-specific category. Each item can have tags, typed properties, stack limits and game-defined actions.
+
+The Game core treats an action as a name plus structured parameters. It does not decide what actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device` mean. A game-specific module interprets those names. The current Rust implementation is still temporary bootstrap code; the public Arqon-authored item API remains future work.

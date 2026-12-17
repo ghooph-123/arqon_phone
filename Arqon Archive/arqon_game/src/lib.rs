@@ -393,108 +393,37 @@ pub enum PropertyValue {
     Text(String),
 }
 
-/// Effects that an item action may request from the host game.
+/// A game-defined item action. Game core stores and validates its data but
+/// does not prescribe what the action means or how it behaves.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ItemEffect {
-    RestoreHealth { amount: f32 },
-    RestoreStamina { amount: f32 },
-    ApplyStatus { status: String, duration_seconds: f32, magnitude: f32 },
-    Custom { name: String, parameters: BTreeMap<String, PropertyValue> },
-}
-
-/// Declarative actions an item can perform. Custom actions let each game
-/// define behavior without requiring a new engine enum variant.
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(tag = "action", rename_all = "snake_case")]
-pub enum ItemAction {
-    MeleeAttack { damage: f32, range: f32, knockback: f32, cooldown_seconds: f32 },
-    Consume { effects: Vec<ItemEffect>, cooldown_seconds: f32 },
-    PlaceTile { tile: TileId, cooldown_seconds: f32 },
-    MineTile { power: f32, cooldown_seconds: f32 },
-    Throw { speed: f32, damage: f32, cooldown_seconds: f32 },
-    Interact { interaction: String, cooldown_seconds: f32 },
-    Equip { slot: String },
-    Custom { name: String, parameters: BTreeMap<String, PropertyValue> },
+pub struct ItemAction {
+    pub name: String,
+    pub parameters: BTreeMap<String, PropertyValue>,
 }
 
 impl ItemAction {
+    pub fn new(name: impl Into<String>, parameters: BTreeMap<String, PropertyValue>) -> Self {
+        Self { name: name.into(), parameters }
+    }
+
     fn validate(&self) -> Result<(), String> {
-        let finite_non_negative = |v: f32| v.is_finite() && v >= 0.0;
-        match self {
-            Self::MeleeAttack { damage, range, knockback, cooldown_seconds } => {
-                if !finite_non_negative(*damage) || !finite_non_negative(*range)
-                    || !finite_non_negative(*knockback) || !finite_non_negative(*cooldown_seconds) {
-                    return Err("Melee attack values must be finite and non-negative".into());
-                }
+        if self.name.trim().is_empty() || self.name.len() > 128 || self.parameters.len() > 256 {
+            return Err("Item action name or parameter count is invalid".into());
+        }
+        for (key, value) in &self.parameters {
+            if key.trim().is_empty() || key.len() > 128 {
+                return Err("Item action parameter name is invalid".into());
             }
-            Self::Consume { effects, cooldown_seconds } => {
-                if !finite_non_negative(*cooldown_seconds) || effects.len() > 128 {
-                    return Err("Consume action exceeds limits or has invalid cooldown".into());
-                }
-                for effect in effects {
-                    match effect {
-                        ItemEffect::RestoreHealth { amount } | ItemEffect::RestoreStamina { amount }
-                            if !finite_non_negative(*amount) => return Err("Item effect amount must be finite and non-negative".into()),
-                        ItemEffect::ApplyStatus { status, duration_seconds, magnitude }
-                            if status.trim().is_empty() || status.len() > 128
-                                || !finite_non_negative(*duration_seconds) || !magnitude.is_finite() =>
-                            return Err("Status effect contains invalid values".into()),
-                        ItemEffect::Custom { name, parameters } =>
-                            validate_custom_action(name, parameters)?,
-                        _ => {}
-                    }
-                }
+            match value {
+                PropertyValue::Number(number) if !number.is_finite() =>
+                    return Err("Item action numeric parameters must be finite".into()),
+                PropertyValue::Text(text) if text.len() > 4096 =>
+                    return Err("Item action text parameter is too long".into()),
+                _ => {}
             }
-            Self::PlaceTile { tile, cooldown_seconds } => {
-                if *tile == TileId::AIR || !finite_non_negative(*cooldown_seconds) {
-                    return Err("Place-tile action requires a non-air tile and valid cooldown".into());
-                }
-            }
-            Self::MineTile { power, cooldown_seconds } => {
-                if !finite_non_negative(*power) || !finite_non_negative(*cooldown_seconds) {
-                    return Err("Mine-tile values must be finite and non-negative".into());
-                }
-            }
-            Self::Throw { speed, damage, cooldown_seconds } => {
-                if !finite_non_negative(*speed) || !finite_non_negative(*damage)
-                    || !finite_non_negative(*cooldown_seconds) {
-                    return Err("Throw values must be finite and non-negative".into());
-                }
-            }
-            Self::Interact { interaction, cooldown_seconds } => {
-                if interaction.trim().is_empty() || interaction.len() > 128 || !finite_non_negative(*cooldown_seconds) {
-                    return Err("Interaction action contains invalid values".into());
-                }
-            }
-            Self::Equip { slot } => {
-                if slot.trim().is_empty() || slot.len() > 64 {
-                    return Err("Equipment slot must contain 1 to 64 bytes".into());
-                }
-            }
-            Self::Custom { name, parameters } => validate_custom_action(name, parameters)?,
         }
         Ok(())
     }
-}
-
-fn validate_custom_action(name: &str, parameters: &BTreeMap<String, PropertyValue>) -> Result<(), String> {
-    if name.trim().is_empty() || name.len() > 128 || parameters.len() > 256 {
-        return Err("Custom action name or parameter count is invalid".into());
-    }
-    for (key, value) in parameters {
-        if key.trim().is_empty() || key.len() > 128 {
-            return Err("Custom action parameter name is invalid".into());
-        }
-        match value {
-            PropertyValue::Number(number) if !number.is_finite() =>
-                return Err("Custom numeric properties must be finite".into()),
-            PropertyValue::Text(text) if text.len() > 4096 =>
-                return Err("Custom text property is too long".into()),
-            _ => {}
-        }
-    }
-    Ok(())
 }
 
 /// General-purpose item definition, independent from tile/block definitions.
@@ -642,65 +571,80 @@ mod item_system_tests {
     use super::*;
 
     #[test]
-    fn custom_items_support_tags_properties_and_multiple_actions() {
+    fn items_support_game_defined_tags_properties_and_actions() {
         let mut sword = ItemDefinition::new(ItemId(1001), "Void Sword");
         sword.tags = vec!["item.weapon".into(), "item.melee".into(), "damage.slashing".into()];
         sword.properties.insert("rarity".into(), PropertyValue::Text("legendary".into()));
         sword.properties.insert("weight".into(), PropertyValue::Number(3.5));
-        sword.actions.push(ItemAction::MeleeAttack {
-            damage: 42.0, range: 48.0, knockback: 8.0, cooldown_seconds: 0.35,
-        });
-        sword.actions.push(ItemAction::Custom {
-            name: "release_void_wave".into(),
-            parameters: BTreeMap::new(),
-        });
+        sword.actions.push(ItemAction::new("melee_attack", BTreeMap::from([
+            ("damage".into(), PropertyValue::Number(42.0)),
+            ("range".into(), PropertyValue::Number(48.0)),
+        ])));
+        sword.actions.push(ItemAction::new("release_void_wave", BTreeMap::new()));
 
         let mut registry = ItemRegistry::new();
         registry.register(sword).unwrap();
         let item = registry.get_by_name("void sword").unwrap();
         assert!(item.has_tag("ITEM.WEAPON"));
         assert_eq!(item.actions.len(), 2);
+        assert_eq!(item.actions[0].name, "melee_attack");
         assert!(registry.validate().is_ok());
     }
 
     #[test]
-    fn consumables_can_define_multiple_effects() {
-        let mut potion = ItemDefinition::new(ItemId(2001), "Healing Potion");
-        potion.tags = vec!["item.consumable".into(), "item.potion".into()];
+    fn arbitrary_item_kinds_can_be_registered_and_stacked() {
+        let mut registry = ItemRegistry::new();
+        let mut key = ItemDefinition::new(ItemId(10), "Access Key");
+        key.tags.push("quest.key".into());
+        registry.register(key).unwrap();
+
+        let mut potion = ItemDefinition::new(ItemId(20), "Healing Potion");
+        potion.tags.push("consumable".into());
         potion.stackable = true;
         potion.max_stack = 20;
-        potion.actions.push(ItemAction::Consume {
-            effects: vec![
-                ItemEffect::RestoreHealth { amount: 50.0 },
-                ItemEffect::ApplyStatus { status: "regeneration".into(), duration_seconds: 5.0, magnitude: 2.0 },
-            ],
-            cooldown_seconds: 1.0,
-        });
-        let mut registry = ItemRegistry::new();
+        potion.actions.push(ItemAction::new("restore_health", BTreeMap::from([
+            ("amount".into(), PropertyValue::Number(50.0)),
+        ])));
         registry.register(potion).unwrap();
-        assert!(registry.get(ItemId(2001)).unwrap().has_tag("item.consumable"));
+
+        let mut tool = ItemDefinition::new(ItemId(30), "Survey Tool");
+        tool.tags.push("equipment.tool".into());
+        tool.actions.push(ItemAction::new("scan_area", BTreeMap::from([
+            ("radius".into(), PropertyValue::Number(12.0)),
+        ])));
+        registry.register(tool).unwrap();
+
+        let mut inventory = crate::inventory::Inventory::new(3).unwrap();
+        inventory.insert(ItemId(10), 1, &registry).unwrap();
+        inventory.insert(ItemId(20), 5, &registry).unwrap();
+        inventory.insert(ItemId(30), 1, &registry).unwrap();
+        assert_eq!(inventory.count(ItemId(10)), 1);
+        assert_eq!(inventory.count(ItemId(20)), 5);
+        assert_eq!(inventory.count(ItemId(30)), 1);
+        inventory.validate(&registry).unwrap();
     }
 
     #[test]
-    fn custom_actions_allow_game_specific_behaviors() {
+    fn arbitrary_action_names_and_typed_parameters_are_accepted() {
         let mut item = ItemDefinition::new(ItemId(3001), "Portal Key");
         item.tags.push("item.quest".into());
-        item.actions.push(ItemAction::Custom {
-            name: "open_dimension_gate".into(),
-            parameters: BTreeMap::from([
-                ("destination".into(), PropertyValue::Text("moon".into())),
-                ("charges".into(), PropertyValue::Integer(3)),
-            ]),
-        });
+        item.actions.push(ItemAction::new("open_dimension_gate", BTreeMap::from([
+            ("destination".into(), PropertyValue::Text("moon".into())),
+            ("charges".into(), PropertyValue::Integer(3)),
+            ("silent".into(), PropertyValue::Bool(true)),
+        ])));
         assert!(item.validate().is_ok());
     }
 
     #[test]
     fn invalid_actions_and_properties_are_rejected() {
         let mut item = ItemDefinition::new(ItemId(4001), "Broken Wand");
-        item.actions.push(ItemAction::MeleeAttack {
-            damage: f32::NAN, range: 10.0, knockback: 0.0, cooldown_seconds: 1.0,
-        });
+        item.actions.push(ItemAction::new("", BTreeMap::new()));
+        assert!(item.validate().is_err());
+        item.actions.clear();
+        item.actions.push(ItemAction::new("cast", BTreeMap::from([
+            ("power".into(), PropertyValue::Number(f64::INFINITY)),
+        ])));
         assert!(item.validate().is_err());
         item.actions.clear();
         item.properties.insert("bad_number".into(), PropertyValue::Number(f64::INFINITY));

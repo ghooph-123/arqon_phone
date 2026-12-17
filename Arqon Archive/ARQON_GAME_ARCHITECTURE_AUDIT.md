@@ -228,3 +228,10 @@ The generic runtime now has an opt-in interaction contract:
 - Game-authored systems consume accepted events and implement the actual behavior. The core does not decide what "open", "talk", "use", "inspect", or any other action means.
 
 This deliberately does not impose a player model, tile grid, inventory, camera, input device, interaction distance, UI prompt or genre. Target selection and range/visibility checks belong to the game or a separately selected query/physics capability. The new Rust module is still temporary bootstrap code: it must be exposed through an Arqon-authored `.arq` API before it is considered part of the finished developer experience.
+
+
+## Generic item actions
+
+Item definitions and inventories are genre-neutral. An item action is stored as a game-defined name plus typed parameters; the Game core validates the data but does not prescribe built-in actions such as healing, attacking, equipping, mining or placing blocks. Individual games interpret their own action names.
+
+The tile-placement action used by the optional platformer module is now defined inside that module as the game-specific `place_tile` action. It is not a built-in inventory or item-system rule.
