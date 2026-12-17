@@ -359,3 +359,51 @@ say(zero_scale_result nm 0)
         "True\nTrue, True\nTrue, True\nTrue, False\nTrue, True\nTrue, False\nFalse, Cannot compare collision shapes from different dimensions\nFalse, Invalid left collision shape\nTrue\nTrue\nFalse\nFalse\nFalse\n"
     );
 }
+
+
+#[test]
+fn game_library_inventory_and_objects_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let stackable = call game_item_definition_new(1, "Resource", True, 10)
+let unique = call game_item_definition_new(2, "Tool", False, 1)
+let registry = [stackable, unique]
+let bag = call game_inventory_new(2)
+let inserted = call game_inventory_insert_result(bag, 1, 15, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, 1))
+say(call game_inventory_valid(inserted nm 1, registry))
+let removed = call game_inventory_remove_result(inserted nm 1, 12, registry)
+say(removed nm 0)
+say(call game_inventory_count(removed nm 1, 1))
+let full = call game_inventory_insert_result(removed nm 1, 99, registry)
+say(full nm 0)
+say(full nm 1 == (removed nm 1))
+let tags = ["world.interactable", "custom.type"]
+let properties = [["mass", 2.5], ["label", "crate"]]
+let components = [["custom.health", [["current", 50], ["maximum", 50]]]]
+let definition = call game_object_definition_new(77, "Crate", tags, properties, components)
+say(call game_object_definition_valid(definition))
+say(call game_object_has_tag(definition, "WORLD.INTERACTABLE"))
+let instance = call game_object_instance_new(1, definition, 10, 20)
+let moving = call game_object_instance_velocity(instance, 4, -2)
+let stepped = call game_object_instance_step(moving, 0.5)
+say(stepped nm 0)
+say(stepped nm 1 nm 2)
+say(stepped nm 1 nm 3)
+let store_step = call game_object_store_step([moving, instance], 0.1)
+say(store_step nm 0)
+say(store_step nm 1 nm 0 nm 2)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored inventory and object APIs should execute");
+    assert_eq!(
+        output,
+        "True\n15\nTrue\nTrue\n3\nFalse\nTrue\nTrue\nTrue\nTrue\n11\n19.5\nTrue\n10.4\n"
+    );
+}
