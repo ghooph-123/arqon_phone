@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashSet};
 
 /// Generic game-object definitions are kept separate from genre-specific systems.
 pub mod camera;
+pub mod inventory;
 pub mod objects;
 pub mod platformer;
 pub mod world;
@@ -30,6 +31,8 @@ pub enum TileCollision {
 pub struct TileDefinition {
     pub id: TileId,
     pub name: String,
+    #[serde(default)]
+    pub drop_item: Option<ItemId>,
     pub collision: TileCollision,
     pub mineable: bool,
     pub hardness: f32,
@@ -44,6 +47,7 @@ impl TileDefinition {
         Self {
             id,
             name: name.into(),
+            drop_item: None,
             collision: TileCollision::Solid,
             mineable: true,
             hardness: 1.0,
