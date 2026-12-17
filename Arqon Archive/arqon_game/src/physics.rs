@@ -2,7 +2,7 @@
 //! This module reports overlaps; it does not resolve penetration or apply forces.
 
 use crate::collision::{Aabb2, Aabb3, Circle2, CollisionShape, Sphere3};
-use crate::runtime::{EntityId, RuntimeWorld};
+use crate::runtime::RuntimeWorld;
 use crate::systems::{EventQueue, FrameContext, GameSystem, RuntimeEvent, SystemPhase};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
