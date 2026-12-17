@@ -1,5 +1,36 @@
 lib graphics
 
+// Arqon Game 2D rendering facade.
+// Scene simulation and entity management are being connected in later stages.
+fn game_window(title, width, height): {
+    call g_window(title, width, height)
+}
+
+fn game_frame_clear(color): {
+    call g_clear(color)
+}
+
+fn game_draw_rect(x, y, width, height, color): {
+    call g_rect(x, y, width, height, color)
+}
+
+fn game_draw_circle(x, y, radius, color): {
+    call g_circle(x, y, radius, color)
+}
+
+fn game_draw_line(x1, y1, x2, y2, width, color): {
+    call g_line(x1, y1, x2, y2, width, color)
+}
+
+fn game_draw_text(x, y, size, color, value): {
+    call g_text(x, y, size, color, value)
+}
+
+fn game_frame_present(): {
+    call g_present()
+}
+
+// Legacy touch-game protocol. Kept temporarily for existing examples.
 fn g_touch_world(title, width, height, crystals): {
     say("@ARQON_TOUCH|world|{title}|{width}|{height}|{crystals}")
 }
@@ -19,6 +50,7 @@ fn g_touch_start(): {
     say("@ARQON_TOUCH|start")
 }
 
+// Legacy native platformer entry point. This is not the universal Game API.
 fn g_platformer_start(title, seed): {
     ret call g_platformer_start_native(title, seed)
 }
