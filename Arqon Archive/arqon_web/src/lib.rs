@@ -248,11 +248,13 @@ pub fn place_platformer_tile(
     session.place_tile(tile_x, tile_y, arqon_game::ItemId(item_id as u64))
         .map_err(|error| JsValue::from_str(&error))?;
     let tiles = session.visible_tiles().map_err(|error| JsValue::from_str(&error))?;
+    let camera = session.camera;
+    let player = session.player;
     let result = serde_json::json!({
         "session": session,
         "tiles": tiles,
-        "camera": session.camera,
-        "player": session.player,
+        "camera": camera,
+        "player": player,
     });
     serde_json::to_string(&result)
         .map_err(|error| JsValue::from_str(&format!("Could not encode placement result: {error}")))
