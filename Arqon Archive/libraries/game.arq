@@ -518,13 +518,13 @@ fn game_inventory_insert_result(inventory, item_id, amount, registry): {
     let remaining = amount
     let merged = []
     lp inventory as slot: {
-        let filled_slot = slot
+        let merged_slot = slot
         if (slot nm 0) == item_id and (slot nm 1) < limit: {
             let moved = min(remaining, limit - (slot nm 1))
-            ch next_slot = [item_id, (slot nm 1) + moved]
+            ch merged_slot = [item_id, (slot nm 1) + moved]
             ch remaining = remaining - moved
         }
-        add merged next_slot
+        add merged merged_slot
     }
     let filled = []
     lp merged as slot: {
