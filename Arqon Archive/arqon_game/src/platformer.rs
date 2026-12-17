@@ -175,6 +175,15 @@ mod tests {
     }
 
     #[test]
+    fn older_serialized_sessions_default_to_unpaused() {
+        let session = PlatformerSession::new(99, 640.0, 360.0).unwrap();
+        let mut encoded = serde_json::to_value(&session).unwrap();
+        encoded.as_object_mut().unwrap().remove("paused");
+        let decoded: PlatformerSession = serde_json::from_value(encoded).unwrap();
+        assert!(!decoded.is_paused());
+    }
+
+    #[test]
     fn session_generates_a_world_and_visible_tiles() {
         let session = PlatformerSession::new(42, 640.0, 360.0).unwrap();
         assert!(!session.visible_tiles().unwrap().is_empty());
