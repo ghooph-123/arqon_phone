@@ -914,6 +914,27 @@ fn game_runtime_entity_remove(entity_id): {
     ret call native_game_runtime_entity_remove(entity_id)
 }
 
+ // Optional 2D rigid-body solver. Enable once per runtime before starting it.
+fn game_physics_enable(gravity_x, gravity_y): {
+    ret call native_game_physics_enable(gravity_x, gravity_y)
+}
+
+fn game_runtime_entity_collider_aabb(entity_id, half_width, half_height, sensor): {
+    ret call native_game_runtime_entity_collider_aabb(entity_id, half_width, half_height, sensor)
+}
+
+fn game_runtime_entity_collider_circle(entity_id, radius, sensor): {
+    ret call native_game_runtime_entity_collider_circle(entity_id, radius, sensor)
+}
+
+fn game_runtime_entity_rigidbody2d(entity_id, mass, velocity_x, velocity_y, restitution, friction, gravity_scale, is_static): {
+    ret call native_game_runtime_entity_rigidbody2d(entity_id, mass, velocity_x, velocity_y, restitution, friction, gravity_scale, is_static)
+}
+
+fn game_runtime_entity_body_acceleration(entity_id, acceleration_x, acceleration_y): {
+    ret call native_game_runtime_entity_body_acceleration(entity_id, acceleration_x, acceleration_y)
+}
+
 fn game_runtime_entity_set_position(entity_id, x, y, z): {
     ret call native_game_runtime_entity_set_position(entity_id, x, y, z)
 }
