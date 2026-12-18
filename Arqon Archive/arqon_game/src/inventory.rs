@@ -49,13 +49,11 @@ impl Inventory {
         let stack_limit = if definition.stackable { definition.max_stack } else { 1 };
         let mut remaining = amount;
 
-        for slot in &mut next {
-            if let Some(stack) = slot {
-                if stack.item == item && stack.count < stack_limit {
-                    let moved = remaining.min(stack_limit - stack.count);
-                    stack.count += moved;
-                    remaining -= moved;
-                }
+        for stack in next.iter_mut().flatten() {
+            if stack.item == item && stack.count < stack_limit {
+                let moved = remaining.min(stack_limit - stack.count);
+                stack.count += moved;
+                remaining -= moved;
             }
         }
 
@@ -88,14 +86,12 @@ impl Inventory {
 
         let mut remaining = amount;
         for index in 0..self.slots.len() {
-            if let Some(mut stack) = self.slots[index] {
-                if stack.item == item {
-                    let taken = remaining.min(stack.count);
-                    stack.count -= taken;
-                    remaining -= taken;
-                    self.slots[index] = if stack.count == 0 { None } else { Some(stack) };
-                    if remaining == 0 { break; }
-                }
+            if let Some(mut stack) = self.slots[index] && stack.item == item {
+                let taken = remaining.min(stack.count);
+                stack.count -= taken;
+                remaining -= taken;
+                self.slots[index] = if stack.count == 0 { None } else { Some(stack) };
+                if remaining == 0 { break; }
             }
         }
         Ok(())
