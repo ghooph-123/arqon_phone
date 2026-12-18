@@ -179,6 +179,7 @@ impl ItemRegistry {
     }
 
     pub fn register(&mut self, definition: ItemDefinition) -> Result<(), String> {
+        self.validate()?;
         definition.validate()?;
         if self.definitions.len() >= Self::MAX_DEFINITIONS {
             return Err("Item registry exceeds the limit of 65,536 definitions".into());
