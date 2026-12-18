@@ -18,6 +18,9 @@ const canvas=document.getElementById("scene"),ctx=canvas.getContext("2d");
 const backbuffer=document.getElementById("backbuffer"),draw=backbuffer.getContext("2d");
 const blurCanvas=document.createElement("canvas"),blurDraw=blurCanvas.getContext("2d");
 const commands=new Map(),images=new Map();
+const rejectedImage={image:null,loaded:false,failed:true};
+const MAX_IMAGES=256;
+let imageLimitWarned=false;
 let ready=false,framePending=false,pixelRatio=1,logicalWidth=800,logicalHeight=600;
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
@@ -52,6 +55,7 @@ const cssFontWeight=value=>{
 };
 function imageFor(url){
  if(!images.has(url)){
+  if(images.size>=MAX_IMAGES){if(!imageLimitWarned){console.warn("Arqon Graphics: image cache limit reached (256 unique URLs)");imageLimitWarned=true;}return rejectedImage;}
   const image=new Image(),entry={image,loaded:false};
   image.onload=()=>{entry.loaded=true;scheduleRender()};
   image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
@@ -134,7 +138,9 @@ async function start(){
  if(!runId||!window.__TAURI__)return;
  await window.__TAURI__.event.listen("arqon-graphics-command",event=>{
   if(event.payload.run_id!==runId)return;
-  const command=event.payload.command;commands.set(command.sequence,command);
+  const command=event.payload.command;
+  if(command.kind==="window"||command.kind==="clear")commands.clear();
+  commands.set(command.sequence,command);
   if(command.kind==="window"){const a=command.args||[];resizeScene(a[1],a[2])}
   scheduleRender();
  });
