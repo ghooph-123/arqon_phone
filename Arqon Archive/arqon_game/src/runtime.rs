@@ -110,6 +110,9 @@ impl Entity {
         }
         let value = serde_json::to_value(component)
             .map_err(|error| format!("Could not serialize component '{}': {error}", key))?;
+        if !self.components.contains_key(&key) && self.components.len() >= 4096 {
+            return Err("Entity component limit reached".into());
+        }
         let value_size = value.to_string().len();
         if value_size > Self::MAX_COMPONENT_BYTES {
             return Err("A component payload exceeds 1 MiB".into());
