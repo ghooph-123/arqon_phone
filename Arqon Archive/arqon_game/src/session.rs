@@ -247,8 +247,9 @@ mod tests {
                 _events: &mut EventQueue,
             ) -> Result<(), String> {
                 self.ticks += 1;
-                if let Some(entity) = world.entities().next().map(|entity| entity.id) {
-                    world.entity_mut(entity).unwrap().components.insert("system.ticks".into(), json!(self.ticks));
+                let entity_id = world.entities().next().map(|entity| entity.id);
+                if let Some(entity_id) = entity_id {
+                    world.entity_mut(entity_id).unwrap().components.insert("system.ticks".into(), json!(self.ticks));
                 }
                 Ok(())
             }
