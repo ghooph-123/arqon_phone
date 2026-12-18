@@ -781,7 +781,7 @@ say(count)
 say(transform)
 call game_runtime_scene_activate(first)
 call game_runtime_scene_remove(second)
-say(call game_runtime_scene_count())
+let remaining = call game_runtime_scene_count()\nsay(remaining)
 "#;
         let mut host = BrowserGameHost::new();
         let output = arqon_engine::run_with_libraries_and_native_functions(
