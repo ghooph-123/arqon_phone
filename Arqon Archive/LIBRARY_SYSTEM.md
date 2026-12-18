@@ -129,6 +129,9 @@ Important limits enforced by the current implementation include:
 | Area | Limit |
 |---|---:|
 | Source file/program size | 1,000,000 bytes |
+| Source lines | 100,000 |
+| Connected libraries per program | 128 |
+| Library dependency depth | 64 |
 | One Engine text value | 16 MiB |
 | One list | 10,000 items and 16 MiB estimated size |
 | Browser replay input prompts | 64 |
@@ -140,6 +143,7 @@ Important limits enforced by the current implementation include:
 | Runtime events | 65,536 events and 16 MiB aggregate payload |
 | One runtime event payload | 1 MiB |
 | Encoded Game snapshot | 16 MiB |
+| Collision colliders per frame | 1,414 |
 | Collision candidate pairs per frame | 1,000,000 |
 | Rendered Graphics command stream | 16 MiB |
 
