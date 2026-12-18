@@ -68,7 +68,7 @@ impl Camera2D {
     /// Inclusive tile bounds visible in the viewport, expanded by a tile margin.
     pub fn visible_tile_bounds(&self, tile_size: u16, margin: i64) -> Result<(i64, i64, i64, i64), String> {
         self.validate()?;
-        if tile_size == 0 || margin < 0 || margin > 64 {
+        if tile_size == 0 || !(0..=64).contains(&margin) {
             return Err("Tile size must be positive and camera margin must be between 0 and 64".into());
         }
         let size = tile_size as f64;
