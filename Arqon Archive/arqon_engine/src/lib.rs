@@ -2918,6 +2918,17 @@ const REPLAY_INPUT_REQUIRED: &str = "__ARQON_BROWSER_INPUT_REQUIRED__";
 const REPLAY_INPUT_LIMIT: &str = "__ARQON_BROWSER_INPUT_LIMIT__";
 const MAX_REPLAY_INPUTS: usize = 64;
 
+fn validate_replay_inputs(inputs: &[String]) -> Result<(), ArqonError> {
+    if inputs.len() > MAX_REPLAY_INPUTS {
+        return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
+    }
+    let total_bytes = inputs.iter().fold(0usize, |total, value| total.saturating_add(value.len()));
+    if total_bytes > MAX_TEXT_BYTES {
+        return Err(error("Resource Limit Error", "Browser replay inputs exceed the 16 MiB total limit", 1));
+    }
+    Ok(())
+}
+
 /// Browser-only resumable execution. The source is replayed with previously
 /// entered inputs; a fixed random seed keeps random() results stable.
 pub fn run_with_replay(source: &str, inputs: &[String], seed: u64) -> Result<ReplayOutcome, ArqonError> {
@@ -2933,9 +2944,7 @@ pub fn run_with_replay_and_libraries(
 ) -> Result<ReplayOutcome, ArqonError> {
     let resolved_source = resolve_library_source(source, libraries)?;
     let source = resolved_source.text.as_str();
-    if inputs.len() > MAX_REPLAY_INPUTS {
-        return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
-    }
+    validate_replay_inputs(inputs)?;
 
     let mut input_index = 0usize;
     let mut pending_prompt = None;
@@ -4010,5 +4019,21 @@ mod library_resource_limit_tests {
         let mut libraries = HashMap::new();
         libraries.insert("large".to_string(), format!("say(\"{}\")", "x".repeat(MAX_SOURCE_BYTES)));
         assert!(resolve_library_source("lib large\nsay(\"main\")", &libraries).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod replay_input_budget_tests {
+    use super::*;
+
+    #[test]
+    fn replay_inputs_have_a_total_byte_budget() {
+        let inputs = vec![
+            "a".repeat(MAX_TEXT_BYTES / 2 + 1),
+            "b".repeat(MAX_TEXT_BYTES / 2 + 1),
+        ];
+        assert!(validate_replay_inputs(&inputs).is_err());
+        assert!(run_with_replay("say(\"ok\")", &inputs, 1).is_err());
     }
 }
