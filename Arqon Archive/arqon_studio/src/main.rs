@@ -517,12 +517,14 @@ async fn run_arqon(
         }
         active.insert(run_id.clone());
     }
-    let active_runs = Arc::clone(&state.active_runs);
+    let active_runs_for_task = Arc::clone(&state.active_runs);
+    let active_runs_cleanup = Arc::clone(&state.active_runs);
+    let cleanup_run_id = run_id.clone();
 
     let task_result = tauri::async_runtime::spawn_blocking(move || {
         let _run_guard = RunGuard {
             run_id: run_id.clone(),
-            active_runs,
+            active_runs: active_runs_for_task,
             pending_inputs: Arc::clone(&pending_inputs),
             graphics_state: graphics_state.clone(),
         };
@@ -577,7 +579,8 @@ async fn run_arqon(
         result.map_err(|error| error.to_string())
     })
     .await;
-    let _ = cleanup_pending_inputs;
+    if let Ok(mut active) = active_runs_cleanup.lock() { active.remove(&cleanup_run_id); }
+    if let Ok(mut pending) = cleanup_pending_inputs.lock() { pending.remove(&cleanup_run_id); }
     task_result.map_err(|error| error.to_string())?
 }
 
