@@ -182,6 +182,7 @@ impl RuntimeScheduler {
         events: &mut EventQueue,
     ) -> Result<u64, String> {
         input.validate()?;
+        actions.validate()?;
         if !delta_seconds.is_finite() || delta_seconds < 0.0 || delta_seconds > 1.0
             || !elapsed_seconds.is_finite() || elapsed_seconds < 0.0 {
             return Err("Scheduler timing values must be finite and delta must be between 0 and 1 second".into());
