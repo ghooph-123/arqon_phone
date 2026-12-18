@@ -424,6 +424,31 @@ jobs:
             throw new Error("Arqon Game item metadata WASM regression: " + JSON.stringify(gameItemsOutput));
           }
 
+          const gameEventsProgram = [
+            "lib game",
+            'let queue = call game_event_queue_new()',
+            'let event = call game_event_new("door.opened", 4, 9, ["north", 2], 1.5)',
+            'let pushed = call game_event_queue_push(queue, event)',
+            'let taken = call game_event_queue_take(pushed nm 1, "door.opened")',
+            'say(taken nm 0)',
+            'say(taken nm 1 nm 0)',
+            'say(len(taken nm 2))',
+            'let request = call game_interaction_request_new(12, 4, 9, "open_door", ["key", 3])',
+            'let accepted = call game_interaction_request_transition(request, "accepted")',
+            'let interaction_event = call game_interaction_request_event(accepted nm 1, 3)',
+            'say(interaction_event nm 0)',
+            'say(interaction_event nm 1)',
+            'say(interaction_event nm 2)',
+            'say(call game_interaction_request_transition(accepted nm 1, "rejected") nm 0)'
+          ].join("\\n");
+          const gameEventsOutput = run_arqon(gameEventsProgram);
+          const expectedGameEventsOutput = [
+            "True", "door.opened", "0", "interaction:open_door", "4", "9", "False"
+          ].join("\\n") + "\\n";
+          if (gameEventsOutput !== expectedGameEventsOutput) {
+            throw new Error("Arqon Game events/interaction WASM regression: " + JSON.stringify(gameEventsOutput));
+          }
+
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
