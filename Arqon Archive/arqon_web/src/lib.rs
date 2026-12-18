@@ -179,6 +179,9 @@ impl BrowserGameHost {
             }
         }
         commands.push_str("@ARQON_GFX|present\n");
+        if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
+            return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
+        }
         Ok(commands)
     }
 
