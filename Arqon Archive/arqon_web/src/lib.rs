@@ -219,7 +219,9 @@ impl BrowserGameHost {
                 let data = serde_json::from_str(&payload_text)
                     .map_err(|error| format!("Interaction payload must be valid JSON: {error}"))?;
                 let request = InteractionRequest { request_id, source, target, action, data };
-                self.session.publish_event(request.into_event(self.session.frame())?)?;
+                let frame = self.session.frame();
+                let event = request.into_event(frame)?;
+                self.session.publish_event(event)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_events" => {
