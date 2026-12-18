@@ -566,7 +566,7 @@
             return rejectedGraphicsImage;
           }
           const image = new Image(), entry={image,loaded:false};
-          image.onload=()=>{entry.loaded=true;scheduleGraphicsRender()};
+          image.onload=()=>{if(image.width*image.height>16000000){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleGraphicsRender()};
           image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
           graphicsImages.set(url,entry); image.src=url;
         }
