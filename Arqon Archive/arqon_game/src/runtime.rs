@@ -34,8 +34,8 @@ impl Transform3D {
             return Err("Transform scale components cannot be zero".into());
         }
         let q = self.rotation.iter().map(|v| v * v).sum::<f64>();
-        if q <= f64::EPSILON {
-            return Err("Transform rotation quaternion cannot be zero".into());
+        if !q.is_finite() || (q - 1.0).abs() > 1e-6 {
+            return Err("Transform rotation quaternion must be normalized".into());
         }
         Ok(())
     }
@@ -66,11 +66,11 @@ impl Entity {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.name.len() > 1024 || self.tags.len() > 4096 || self.components.len() > 4096 {
+        if self.name.trim().is_empty() || self.name.len() > 1024 || self.tags.len() > 4096 || self.components.len() > 4096 {
             return Err("Entity metadata exceeds safety limits".into());
         }
         self.transform.validate()?;
-        if self.tags.iter().any(|tag| tag.len() > 1024) {
+        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 1024) {
             return Err("Entity tag exceeds the maximum length".into());
         }
         for (name, value) in &self.components {
@@ -344,6 +344,17 @@ mod tests {
         assert!(corrupted.validate().is_err());
         assert!(corrupted.spawn(Entity::new(EntityId(0), "second")).is_err());
         assert_eq!(corrupted.entity(first).unwrap().name, "first");
+    }
+
+    #[test]
+    fn rejects_empty_entity_metadata_and_non_normalized_quaternions() {
+        assert!(Entity::new(EntityId(0), "").validate().is_err());
+        let mut entity = Entity::new(EntityId(0), "valid");
+        entity.tags.push(String::new());
+        assert!(entity.validate().is_err());
+        entity.tags.clear();
+        entity.transform.rotation = [0.0, 0.0, 0.0, 2.0];
+        assert!(entity.validate().is_err());
     }
 
     #[test]
