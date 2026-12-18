@@ -581,7 +581,7 @@
           const image = new Image(), entry={image,loaded:false,failed:false};
           image.onload=()=>{
             if(image.width*image.height>MAX_GRAPHICS_IMAGE_PIXELS){
-              entry.failed=true;image.src="";reportGraphicsImageFailure(url+" (image exceeds pixel limit)");return;
+              entry.failed=true;image.onload=null;image.onerror=null;image.removeAttribute("src");reportGraphicsImageFailure(url+" (image exceeds pixel limit)");return;
             }
             entry.loaded=true;scheduleGraphicsRender();
           };
@@ -629,13 +629,13 @@
           case "preload_image":imageFor(a[0]);break;
           case "retry_image":{
             const previous=graphicsImages.get(a[0]);
-            if(previous?.image) previous.image.src="";
+            if(previous?.image) previous.image.removeAttribute("src");
             graphicsImages.delete(a[0]);
             imageFor(a[0]);
             break;
           }
           case "clear_image_cache":{
-            for(const entry of graphicsImages.values()) if(entry.image) entry.image.src="";
+            for(const entry of graphicsImages.values()) if(entry.image) entry.image.removeAttribute("src");
             graphicsImages.clear();
             graphicsImageLimitWarned=false;
             break;
