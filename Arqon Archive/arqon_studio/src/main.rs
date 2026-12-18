@@ -2,6 +2,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
@@ -15,6 +16,7 @@ const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ACTIVE_RUNS: usize = 8;
 const MAX_GRAPHICS_RUNS: usize = 8;
 const MAX_GRAPHICS_COMMANDS_PER_RUN: usize = 10_000;
+const INPUT_WAIT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Default)]
 struct StudioState {
@@ -56,6 +58,23 @@ struct GraphicsRun {
     height: u32,
     commands: Vec<GraphicsCommand>,
     completed: bool,
+}
+
+struct RunGuard {
+    run_id: String,
+    active_runs: Arc<Mutex<HashSet<String>>>,
+    pending_inputs: Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>,
+    graphics_state: GraphicsState,
+}
+
+impl Drop for RunGuard {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.active_runs.lock() { active.remove(&self.run_id); }
+        if let Ok(mut pending) = self.pending_inputs.lock() { pending.remove(&self.run_id); }
+        if let Ok(mut runs) = self.graphics_state.runs.lock() {
+            if let Some(run) = runs.get_mut(&self.run_id) { run.completed = true; }
+        }
+    }
 }
 
 fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
@@ -488,7 +507,9 @@ async fn run_arqon(
     let cleanup_pending_inputs = Arc::clone(&pending_inputs);
     let graphics_state = app.state::<GraphicsState>().inner().clone();
     let output_app = app.clone();
-    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
+    let run_id = NEXT_RUN_ID.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |current| current.checked_add(1))
+        .map_err(|_| "Arqon Studio run ID space is exhausted".to_string())?
+        .to_string();
     {
         let mut active = state.active_runs.lock().map_err(|_| "Run state is unavailable".to_string())?;
         if active.len() >= MAX_ACTIVE_RUNS {
@@ -497,9 +518,14 @@ async fn run_arqon(
         active.insert(run_id.clone());
     }
     let active_runs = Arc::clone(&state.active_runs);
-    let cleanup_run_id = run_id.clone();
 
     let task_result = tauri::async_runtime::spawn_blocking(move || {
+        let _run_guard = RunGuard {
+            run_id: run_id.clone(),
+            active_runs,
+            pending_inputs: Arc::clone(&pending_inputs),
+            graphics_state: graphics_state.clone(),
+        };
         let result = arqon_engine::run_with_libraries(
             &source,
             &libraries,
@@ -522,10 +548,14 @@ async fn run_arqon(
                 return Err(error.to_string());
             }
 
-            match reply_rx.recv() {
+            match reply_rx.recv_timeout(INPUT_WAIT_TIMEOUT) {
                 Ok(value) if value.len() <= MAX_INPUT_BYTES => Ok(value),
                 Ok(_) => Err("Program input exceeds the 16 MiB limit".into()),
-                Err(_) => {
+                Err(mpsc::RecvTimeoutError::Timeout) => {
+                    if let Ok(mut pending) = pending_inputs.lock() { pending.remove(&run_id); }
+                    Err("Program input request timed out after 30 minutes".to_string())
+                }
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
                     if let Ok(mut pending) = pending_inputs.lock() { pending.remove(&run_id); }
                     Err("Input request was interrupted".to_string())
                 }
@@ -544,14 +574,10 @@ async fn run_arqon(
                 );
             },
         );
-        if let Ok(mut runs) = graphics_state.runs.lock() {
-            if let Some(run) = runs.get_mut(&run_id) { run.completed = true; }
-        }
         result.map_err(|error| error.to_string())
     })
     .await;
-    if let Ok(mut active) = active_runs.lock() { active.remove(&cleanup_run_id); }
-    if let Ok(mut pending) = cleanup_pending_inputs.lock() { pending.remove(&cleanup_run_id); }
+    let _ = cleanup_pending_inputs;
     task_result.map_err(|error| error.to_string())?
 }
 
