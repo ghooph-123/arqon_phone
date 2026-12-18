@@ -390,6 +390,25 @@ mod tests {
     }
 
     #[test]
+    fn render_frame_extracts_image_and_sprite_components() {
+        let mut scene = scene();
+        let image_id = add_renderable(&mut scene, "background", -1, RenderPrimitive2D::Image {
+            url: "./assets/background.png".into(), width: 640.0, height: 360.0,
+        });
+        let sprite_id = add_renderable(&mut scene, "hero", 1, RenderPrimitive2D::Sprite {
+            url: "./assets/atlas.png".into(),
+            source_x: 16.0, source_y: 0.0, source_width: 16.0, source_height: 16.0,
+            width: 32.0, height: 32.0,
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 2);
+        assert_eq!(frame.items[0].entity_id, image_id);
+        assert_eq!(frame.items[1].entity_id, sprite_id);
+        assert!(matches!(frame.items[0].primitive, RenderPrimitive2D::Image { .. }));
+        assert!(matches!(frame.items[1].primitive, RenderPrimitive2D::Sprite { .. }));
+    }
+
+    #[test]
     fn malformed_render_components_are_rejected() {
         let mut scene = scene();
         let mut entity = Entity::new(EntityId(0), "bad");
