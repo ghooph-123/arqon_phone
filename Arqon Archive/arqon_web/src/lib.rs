@@ -3,8 +3,7 @@ use std::collections::HashMap;
 
 use arqon_engine::Value;
 use arqon_game::{
-    input::InputFrame,
-    runtime::{Entity, EntityId},
+    runtime::{Entity, EntityId, InputFrame},
     session::GameSession,
 };
 
@@ -55,42 +54,42 @@ impl BrowserGameHost {
 
     fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
         let result = match name {
-            "__game_runtime_scene" => (|| {
+            "native_game_runtime_scene" => (|| {
                 if args.len() != 1 { return Err("game_runtime_scene expects 1 argument".into()); }
                 self.session.create_scene(Self::text(&args, 0)?)?;
                 Ok(Value::Bool(true))
             })(),
-            "__game_runtime_start" => (|| {
+            "native_game_runtime_start" => (|| {
                 if !args.is_empty() { return Err("game_runtime_start expects no arguments".into()); }
                 self.session.start()?;
                 Ok(Value::Bool(true))
             })(),
-            "__game_runtime_pause" => {
+            "native_game_runtime_pause" => {
                 if !args.is_empty() { Err("game_runtime_pause expects no arguments".into()) }
                 else { self.session.pause(); Ok(Value::Bool(true)) }
             },
-            "__game_runtime_resume" => {
+            "native_game_runtime_resume" => {
                 if !args.is_empty() { Err("game_runtime_resume expects no arguments".into()) }
                 else { self.session.resume(); Ok(Value::Bool(true)) }
             },
-            "__game_runtime_stop" => {
+            "native_game_runtime_stop" => {
                 if !args.is_empty() { Err("game_runtime_stop expects no arguments".into()) }
                 else { self.session.stop(); Ok(Value::Bool(true)) }
             },
-            "__game_runtime_step" => (|| {
+            "native_game_runtime_step" => (|| {
                 if args.len() != 1 { return Err("game_runtime_step expects 1 argument".into()); }
                 let delta = Self::number(&args, 0)?;
                 self.session.advance(delta, &InputFrame::default()).map(Value::Bool)
             })(),
-            "__game_runtime_frame" => {
+            "native_game_runtime_frame" => {
                 if !args.is_empty() { Err("game_runtime_frame expects no arguments".into()) }
                 else { Ok(Value::Number(self.session.frame() as f64)) }
             },
-            "__game_runtime_time" => {
+            "native_game_runtime_time" => {
                 if !args.is_empty() { Err("game_runtime_time expects no arguments".into()) }
                 else { Ok(Value::Number(self.session.elapsed_seconds())) }
             },
-            "__game_runtime_entity" => (|| {
+            "native_game_runtime_entity" => (|| {
                 if args.len() != 1 { return Err("game_runtime_entity expects 1 argument".into()); }
                 let name = Self::text(&args, 0)?;
                 let world = self.session.scenes.active_world_mut()
@@ -98,7 +97,7 @@ impl BrowserGameHost {
                 let id = world.spawn(Entity::new(EntityId(0), name))?;
                 Ok(Value::Number(id.0 as f64))
             })(),
-            "__game_runtime_entity_remove" => (|| {
+            "native_game_runtime_entity_remove" => (|| {
                 if args.len() != 1 { return Err("game_runtime_entity_remove expects 1 argument".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let world = self.session.scenes.active_world_mut()
@@ -106,7 +105,7 @@ impl BrowserGameHost {
                 world.despawn(id)?;
                 Ok(Value::Bool(true))
             })(),
-            "__game_runtime_entity_set_position" => (|| {
+            "native_game_runtime_entity_set_position" => (|| {
                 if args.len() != 4 { return Err("game_runtime_entity_set_position expects 4 arguments".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let position = [Self::number(&args, 1)?, Self::number(&args, 2)?, Self::number(&args, 3)?];
@@ -117,7 +116,7 @@ impl BrowserGameHost {
                 entity.transform.validate()?;
                 Ok(Value::Bool(true))
             })(),
-            "__game_runtime_entity_position" => (|| {
+            "native_game_runtime_entity_position" => (|| {
                 if args.len() != 1 { return Err("game_runtime_entity_position expects 1 argument".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let world = self.session.scenes.active_world()
@@ -125,7 +124,7 @@ impl BrowserGameHost {
                 let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
                 Ok(Value::List(entity.transform.position.into_iter().map(Value::Number).collect()))
             })(),
-            "__game_runtime_entity_count" => {
+            "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
                 else {
                     let count = self.session.scenes.active_world().map(|world| world.len()).unwrap_or(0);
@@ -214,29 +213,29 @@ mod tests {
     #[test]
     fn game_host_manages_scene_entities_and_session_clock() {
         let mut host = BrowserGameHost::new();
-        assert_eq!(host.call("__game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Bool(true));
-        assert_eq!(host.call("__game_runtime_start", vec![]).unwrap().unwrap(), Value::Bool(true));
-        let id = host.call("__game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        assert_eq!(host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Bool(true));
+        assert_eq!(host.call("native_game_runtime_start", vec![]).unwrap().unwrap(), Value::Bool(true));
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
         assert_eq!(id, Value::Number(1.0));
-        host.call("__game_runtime_entity_set_position", vec![
+        host.call("native_game_runtime_entity_set_position", vec![
             id.clone(), Value::Number(12.0), Value::Number(24.0), Value::Number(0.0),
         ]).unwrap().unwrap();
         assert_eq!(
-            host.call("__game_runtime_entity_position", vec![id]).unwrap().unwrap(),
+            host.call("native_game_runtime_entity_position", vec![id]).unwrap().unwrap(),
             Value::List(vec![Value::Number(12.0), Value::Number(24.0), Value::Number(0.0)])
         );
-        host.call("__game_runtime_step", vec![Value::Number(0.016)]).unwrap().unwrap();
-        assert_eq!(host.call("__game_runtime_frame", vec![]).unwrap().unwrap(), Value::Number(1.0));
-        assert_eq!(host.call("__game_runtime_entity_count", vec![]).unwrap().unwrap(), Value::Number(1.0));
+        host.call("native_game_runtime_step", vec![Value::Number(0.016)]).unwrap().unwrap();
+        assert_eq!(host.call("native_game_runtime_frame", vec![]).unwrap().unwrap(), Value::Number(1.0));
+        assert_eq!(host.call("native_game_runtime_entity_count", vec![]).unwrap().unwrap(), Value::Number(1.0));
     }
 
     #[test]
     fn game_host_rejects_invalid_entity_positions_and_missing_scenes() {
         let mut host = BrowserGameHost::new();
-        assert!(host.call("__game_runtime_entity", vec![Value::Text("player".into())]).unwrap().is_err());
-        host.call("__game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
-        host.call("__game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
-        assert!(host.call("__game_runtime_entity_set_position", vec![
+        assert!(host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().is_err());
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_entity_set_position", vec![
             Value::Number(1.0), Value::Number(f64::NAN), Value::Number(0.0), Value::Number(0.0),
         ]).unwrap().is_err());
     }
