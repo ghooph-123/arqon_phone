@@ -2999,6 +2999,27 @@ where
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn replay_execution_supports_native_host_functions() {
+        let outcome = run_with_replay_and_libraries_and_native_functions(
+            "say(native_echo(\"Arqon\"))",
+            &HashMap::new(),
+            &[],
+            17,
+            |name, args| {
+                if name == "native_echo" {
+                    Some(Ok(args.into_iter().next().unwrap_or(Value::Bool(false))))
+                } else {
+                    None
+                }
+            },
+        ).unwrap();
+        assert_eq!(outcome.output, "Arqon\\n");
+        assert!(outcome.prompt.is_none());
+    }
+
+
     use super::*;
 
     #[test]
