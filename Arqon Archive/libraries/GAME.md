@@ -1,0 +1,103 @@
+# Arqon Game
+
+## Current library entry point
+
+Connect the library with:
+
+```arq
+lib game
+```
+
+The public `.arq` surface contains a genre-neutral 2D rendering facade, camera and collision utilities, plus a browser-hosted generic scene/entity runtime:
+
+| Function | Purpose |
+|---|---|
+| `game_window(title, width, height)` | Configure the drawing surface |
+| `game_frame_clear(color)` | Clear the frame |
+| `game_draw_rect(x, y, width, height, color)` | Draw a filled rectangle |
+| `game_draw_circle(x, y, radius, color)` | Draw a filled circle |
+| `game_draw_line(x1, y1, x2, y2, width, color)` | Draw a line |
+| `game_draw_text(x, y, size, color, value)` | Draw text |
+| `game_frame_present()` | Present the completed frame |
+| `game_camera_new(width, height, smoothing)` | Create a camera state |
+| `game_camera_valid(camera)` | Validate a camera state |
+| `game_camera_follow(camera, target_x, target_y, delta)` | Return an updated camera that follows a target |
+| `game_camera_world_to_screen(camera, x, y)` | Convert world coordinates to screen coordinates |
+| `game_camera_screen_to_world(camera, x, y)` | Convert screen coordinates to world coordinates |
+| `game_camera_visible_tile_bounds(camera, tile_size, margin)` | Calculate inclusive visible tile bounds |
+| `game_event_queue_count(queue)` / `game_event_queue_has(queue, name)` / `game_event_queue_find(queue, name)` | Inspect queued events without removing them; `find` returns `[found, event, index]` |
+| `game_interaction_request_accept/reject/cancel(request)` | Resolve a pending interaction request with the corresponding status |
+| `game_runtime_scene(name)` / `game_runtime_start()` | Create a scene and start its simulation session |
+| `game_runtime_step(delta, down, pressed, released, axes)` | Advance one frame with normalized host input |
+| `game_input_context`, `game_input_bind_button`, `game_input_bind_axis` | Map host-neutral controls to game-defined actions |
+| `game_input_down`, `game_input_pressed`, `game_input_released`, `game_input_axis` | Read resolved actions for the most recent simulation frame |
+| `game_runtime_entity(name)` and entity helpers | Spawn, move, tag, activate, and remove generic entities |
+| `game_runtime_entity_component_set/get/remove` | Store and query game-owned JSON-compatible component values |
+| `game_runtime_entity_draw_rect/circle/line/text` | Attach renderer-neutral 2D primitives to entities |
+| `game_runtime_render_frame()` | Extract the active scene's sorted renderer-neutral draw list as JSON text |
+| `game_runtime_snapshot()` / `game_runtime_restore(snapshot)` | Save and restore scenes, entities, components, and simulation timing |
+
+Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
+
+The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results.
+
+## Runtime bridge (0.5.0)
+
+The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
+
+The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The host can serialize the frame for a rendering frontend without changing the Graphics API. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
+
+The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, built-in physics behavior, or genre templates. Physics and collision utilities remain separate and can be composed by game-authored logic.
+
+The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
+
+
+## Events and object interactions
+
+The Arqon-authored event layer uses plain list values and a bounded FIFO queue:
+
+- game_event_new(name, source_id, target_id, payload, timestamp) creates a validated event: [name, source_id, target_id, payload, timestamp].
+- game_event_queue_new() creates an empty queue.
+- game_event_queue_push(queue, event) returns [True, updated_queue, ""] or [False, original_queue, error].
+- game_event_queue_take(queue, name) removes the first matching event and returns [True, event, remaining_queue]; a miss returns [False, [], original_queue].
+- Queues are capped at 1024 events. Event payloads may be numbers, text, booleans, or lists.
+
+Interactions use explicit request state:
+
+- game_interaction_request_new(id, source_id, target_id, action, payload) creates a pending request.
+- game_interaction_request_transition(request, status) allows one transition from pending to accepted, rejected, or cancelled.
+- game_interaction_request_event(request, timestamp) converts an accepted request into an event named interaction:<action>. Unaccepted or invalid requests return an empty list.
+
+These helpers are deterministic data operations. They do not silently execute game-specific actions; the game decides whether to accept a request and what to do when its event is consumed.
+
+## Architecture
+
+Game's public API and reusable behavior are being authored in Arqon. Graphics performs drawing. A future internal Host backend will provide platform services such as native windows, input events, and GPU/device access. Developers should not need to write Rust to use Game.
+
+The Rust Game runtime provides generic session, storage, scheduling, and host-bridge machinery. Game-specific behavior and reusable public helpers remain authored in Arqon.
+
+
+## Generic items and inventory
+
+The Arqon-authored item API supports both the original compact definition and an extended metadata definition.
+
+- `game_item_definition_new(id, name, stackable, max_stack)` keeps the compact four-value format.
+- `game_item_definition_new_full(id, name, stackable, max_stack, tags, properties, actions)` creates an extended definition.
+- Tags are a list of strings. `game_item_definition_has_tag(definition, tag)` checks them case-insensitively.
+- Properties are `[key, scalar_value]` pairs. Values may be numbers, text or booleans. `game_item_definition_find_property(definition, key)` returns `[True, value]` or `[False, []]`.
+- Actions are `[name, parameter_pairs]` entries. `game_item_definition_find_action(definition, name)` returns `[True, action]` or `[False, []]`.
+- Property and action parameter keys must be non-empty text; metadata collections have explicit size limits.
+
+Inventories accept both compact and extended item definitions. The Game core stores and validates action names and parameters but does not assign them built-in meanings. A game-specific module interprets actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device`.
+
+
+## Arqon-authored collision API (0.3.0)
+
+The Game library now authors collision-shape validation, all supported 2D/3D overlap pairs, and transform-aware collider geometry in `game.arq`. Shape values are ordinary lists, so game code can inspect and extend them without Rust types:
+
+- `game_aabb2`, `game_circle2`, `game_aabb3`, `game_sphere3`
+- `game_collision_shape_valid`
+- `game_collision_overlap_result` — returns `[True, overlaps]` or `[False, error_message]`
+- `game_collider_world_shape` — applies translation, offset, scale, and the current rotation restrictions.
+
+The API retains inclusive touching-boundary behavior, rejects invalid dimensions and negative extents/radii, rejects cross-dimensional comparisons, and enforces uniform scale for circles/spheres. The Rust collision and physics modules remain as bootstrap/runtime integration while parity and host execution are developed; they have not been deleted.

@@ -1,5 +1,16 @@
 use js_sys::Object;
-use std::collections::HashMap;
+use wasm_bindgen::prelude::*;
+use std::collections::{BTreeMap, HashMap};
+
+use arqon_engine::Value;
+use arqon_game::{
+    runtime::{Entity, EntityId, InputFrame, Transform3D},
+    scenes::SceneId,
+    input::InputContext,
+    snapshot::GameSnapshot,
+    render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
+    session::GameSession,
+};
 
 const GRAPHICS_LIBRARY: &str = include_str!("../../libraries/graphics.arq");
 const GAME_LIBRARY: &str = include_str!("../../libraries/game.arq");
@@ -11,32 +22,527 @@ fn browser_libraries() -> HashMap<String, String> {
         (String::from("game"), GAME_LIBRARY.to_string()),
     ])
 }
-use wasm_bindgen::prelude::*;
+
+struct BrowserGameHost {
+    session: GameSession,
+}
+
+impl BrowserGameHost {
+    fn new() -> Self {
+        Self { session: GameSession::new() }
+    }
+
+    fn number(args: &[Value], index: usize) -> Result<f64, String> {
+        match args.get(index) {
+            Some(Value::Number(value)) | Some(Value::FixedNumber(value, _)) if value.is_finite() =>
+                Ok(*value),
+            Some(_) => Err(format!("Argument {} must be a finite number", index + 1)),
+            None => Err(format!("Missing argument {}", index + 1)),
+        }
+    }
+
+    fn text(args: &[Value], index: usize) -> Result<String, String> {
+        match args.get(index) {
+            Some(Value::Text(value)) => Ok(value.clone()),
+            Some(_) => Err(format!("Argument {} must be text", index + 1)),
+            None => Err(format!("Missing argument {}", index + 1)),
+        }
+    }
+
+    fn entity_id(args: &[Value], index: usize) -> Result<EntityId, String> {
+        let value = Self::number(args, index)?;
+        if value < 1.0 || value.fract() != 0.0 || value > 9_007_199_254_740_991.0 {
+            return Err("Entity ID must be a positive safe integer".into());
+        }
+        Ok(EntityId(value as u64))
+    }
+
+
+    fn string_list(value: &Value, label: &str) -> Result<Vec<String>, String> {
+        match value {
+            Value::List(values) => values.iter().map(|item| match item {
+                Value::Text(text) => Ok(text.clone()),
+                _ => Err(format!("{label} must contain only text values")),
+            }).collect(),
+            _ => Err(format!("{label} must be a list")),
+        }
+    }
+
+    fn input_frame(args: &[Value]) -> Result<InputFrame, String> {
+        if args.len() != 5 {
+            return Err("game_runtime_step expects delta, down, pressed, released, and axes lists".into());
+        }
+        let mut axes = BTreeMap::new();
+        match &args[4] {
+            Value::List(entries) => for entry in entries {
+                let pair = match entry {
+                    Value::List(pair) if pair.len() == 2 => pair,
+                    _ => return Err("Each input axis must be a [name, value] pair".into()),
+                };
+                let name = match &pair[0] {
+                    Value::Text(value) => value.clone(),
+                    _ => return Err("Input axis names must be text".into()),
+                };
+                let number = Self::number(pair, 1)?;
+                let value = number as f32;
+                if !value.is_finite() { return Err("Input axis values must be finite f32 numbers".into()); }
+                if axes.insert(name, value).is_some() { return Err("Input axis names must be unique".into()); }
+            },
+            _ => return Err("Input axes must be a list of [name, value] pairs".into()),
+        }
+        let input = InputFrame {
+            axes,
+            buttons_down: Self::string_list(&args[1], "Down buttons")?,
+            buttons_pressed: Self::string_list(&args[2], "Pressed buttons")?,
+            buttons_released: Self::string_list(&args[3], "Released buttons")?,
+            ..InputFrame::default()
+        };
+        input.validate()?;
+        Ok(input)
+    }
+
+    fn to_json(value: &Value) -> Result<serde_json::Value, String> {
+        Ok(match value {
+            Value::Number(number) | Value::FixedNumber(number, _) if number.is_finite() =>
+                serde_json::Number::from_f64(*number).map(serde_json::Value::Number)
+                    .ok_or_else(|| "Component numbers must be finite".to_string())?,
+            Value::Number(_) | Value::FixedNumber(_, _) =>
+                return Err("Component numbers must be finite".into()),
+            Value::Text(text) => serde_json::Value::String(text.clone()),
+            Value::Bool(value) => serde_json::Value::Bool(*value),
+            Value::List(values) => serde_json::Value::Array(
+                values.iter().map(Self::to_json).collect::<Result<Vec<_>, _>>()?
+            ),
+        })
+    }
+
+    fn from_json(value: &serde_json::Value) -> Value {
+        match value {
+            serde_json::Value::Null => Value::Text("null".into()),
+            serde_json::Value::Bool(value) => Value::Bool(*value),
+            serde_json::Value::Number(value) => Value::Number(value.as_f64().unwrap_or(0.0)),
+            serde_json::Value::String(value) => Value::Text(value.clone()),
+            serde_json::Value::Array(values) => Value::List(values.iter().map(Self::from_json).collect()),
+            serde_json::Value::Object(_) => Value::Text(value.to_string()),
+        }
+    }
+
+    fn boolean(args: &[Value], index: usize) -> Result<bool, String> {
+        match args.get(index) {
+            Some(Value::Bool(value)) => Ok(*value),
+            Some(_) => Err(format!("Argument {} must be Boolean", index + 1)),
+            None => Err(format!("Missing argument {}", index + 1)),
+        }
+    }
+
+    fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
+        let mut commands = String::new();
+        for item in &frame.items {
+            let x = item.transform.position[0];
+            let y = item.transform.position[1];
+            let sx = item.transform.scale[0];
+            let sy = item.transform.scale[1];
+            match &item.primitive {
+                RenderPrimitive2D::Rect { width, height, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    commands.push_str(&format!("@ARQON_GFX|rect|{x}|{y}|{}|{}|{color}\n", width * sx, height * sy));
+                }
+                RenderPrimitive2D::Circle { radius, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let scaled_radius = radius * sx.abs().max(sy.abs());
+                    commands.push_str(&format!("@ARQON_GFX|circle|{x}|{y}|{scaled_radius}|{color}\n"));
+                }
+                RenderPrimitive2D::Line { to, width, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let end_x = x + to[0] * sx;
+                    let end_y = y + to[1] * sy;
+                    let scaled_width = width * sx.abs().max(sy.abs());
+                    commands.push_str(&format!("@ARQON_GFX|line|{x}|{y}|{end_x}|{end_y}|{scaled_width}|{color}\n"));
+                }
+                RenderPrimitive2D::Text { value, size, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let safe_text = value.replace('\n', " ").replace('\r', " ");
+                    commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{}|{color}|{safe_text}\n", size * sy.abs()));
+                }
+            }
+        }
+        commands.push_str("@ARQON_GFX|present\n");
+        Ok(commands)
+    }
+
+    fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
+        let value = serde_json::to_value(Renderable2D::new(primitive))
+            .map_err(|error| format!("Could not encode render component: {error}"))?;
+        Ok(Value::Text(value.to_string()))
+    }
+
+    fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
+        let result = match name {
+            "native_game_runtime_scene" => (|| {
+                if args.len() != 1 { return Err("game_runtime_scene expects 1 argument".into()); }
+                let id = self.session.create_scene(Self::text(&args, 0)?)?;
+                Ok(Value::Number(id.0 as f64))
+            })(),
+            "native_game_runtime_scene_activate" => (|| {
+                if args.len() != 1 { return Err("game_runtime_scene_activate expects a scene ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                self.session.scenes.activate(SceneId(id.0))?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_scene_remove" => (|| {
+                if args.len() != 1 { return Err("game_runtime_scene_remove expects a scene ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                self.session.scenes.remove_scene(SceneId(id.0))?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_scene_count" => {
+                if !args.is_empty() { Err("game_runtime_scene_count expects no arguments".into()) }
+                else { Ok(Value::Number(self.session.scenes.len() as f64)) }
+            },
+            "native_game_runtime_scene_active" => {
+                if !args.is_empty() { Err("game_runtime_scene_active expects no arguments".into()) }
+                else {
+                    Ok(self.session.scenes.active_scene_id()
+                        .map(|id| Value::Number(id.0 as f64))
+                        .unwrap_or(Value::List(Vec::new())))
+                }
+            },
+            "native_game_runtime_start" => (|| {
+                if !args.is_empty() { return Err("game_runtime_start expects no arguments".into()); }
+                self.session.start()?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_pause" => {
+                if !args.is_empty() { Err("game_runtime_pause expects no arguments".into()) }
+                else { self.session.pause(); Ok(Value::Bool(true)) }
+            },
+            "native_game_runtime_resume" => {
+                if !args.is_empty() { Err("game_runtime_resume expects no arguments".into()) }
+                else { self.session.resume(); Ok(Value::Bool(true)) }
+            },
+            "native_game_runtime_stop" => {
+                if !args.is_empty() { Err("game_runtime_stop expects no arguments".into()) }
+                else { self.session.stop(); Ok(Value::Bool(true)) }
+            },
+            "native_game_runtime_step" => (|| {
+                let delta = Self::number(&args, 0)?;
+                let input = Self::input_frame(&args)?;
+                self.session.advance(delta, &input).map(Value::Bool)
+            })(),
+            "native_game_runtime_frame" => {
+                if !args.is_empty() { Err("game_runtime_frame expects no arguments".into()) }
+                else { Ok(Value::Number(self.session.frame() as f64)) }
+            },
+            "native_game_runtime_time" => {
+                if !args.is_empty() { Err("game_runtime_time expects no arguments".into()) }
+                else { Ok(Value::Number(self.session.elapsed_seconds())) }
+            },
+            "native_game_runtime_entity" => (|| {
+                if args.len() != 1 { return Err("game_runtime_entity expects 1 argument".into()); }
+                let name = Self::text(&args, 0)?;
+                let world = self.session.scenes.active_world_mut()
+                    .ok_or_else(|| "Create a game scene before creating entities".to_string())?;
+                let id = world.spawn(Entity::new(EntityId(0), name))?;
+                Ok(Value::Number(id.0 as f64))
+            })(),
+            "native_game_runtime_entity_remove" => (|| {
+                if args.len() != 1 { return Err("game_runtime_entity_remove expects 1 argument".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world_mut()
+                    .ok_or_else(|| "Game session has no active scene".to_string())?;
+                world.despawn(id)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_set_position" => (|| {
+                if args.len() != 4 { return Err("game_runtime_entity_set_position expects 4 arguments".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let position = [Self::number(&args, 1)?, Self::number(&args, 2)?, Self::number(&args, 3)?];
+                let world = self.session.scenes.active_world_mut()
+                    .ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.transform.position = position;
+                entity.transform.validate()?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_set_transform" => (|| {
+                if args.len() != 11 { return Err("entity_set_transform expects ID, position XYZ, rotation XYZW, and scale XYZ".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let transform = Transform3D {
+                    position: [Self::number(&args, 1)?, Self::number(&args, 2)?, Self::number(&args, 3)?],
+                    rotation: [Self::number(&args, 4)?, Self::number(&args, 5)?, Self::number(&args, 6)?, Self::number(&args, 7)?],
+                    scale: [Self::number(&args, 8)?, Self::number(&args, 9)?, Self::number(&args, 10)?],
+                };
+                transform.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.transform = transform;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_transform" => (|| {
+                if args.len() != 1 { return Err("entity_transform expects an entity ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                let t = entity.transform;
+                Ok(Value::List(vec![
+                    Value::Number(t.position[0]), Value::Number(t.position[1]), Value::Number(t.position[2]),
+                    Value::Number(t.rotation[0]), Value::Number(t.rotation[1]), Value::Number(t.rotation[2]), Value::Number(t.rotation[3]),
+                    Value::Number(t.scale[0]), Value::Number(t.scale[1]), Value::Number(t.scale[2]),
+                ]))
+            })(),
+            "native_game_runtime_entity_position" => (|| {
+                if args.len() != 1 { return Err("game_runtime_entity_position expects 1 argument".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world()
+                    .ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(Value::List(entity.transform.position.into_iter().map(Value::Number).collect()))
+            })(),
+
+            "native_game_runtime_entity_set_active" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_set_active expects entity ID and Boolean".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let active = match args[1] { Value::Bool(value) => value, _ => return Err("Entity active state must be Boolean".into()) };
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.active = active;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_tag_add" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_tag_add expects entity ID and tag".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let tag = Self::text(&args, 1)?;
+                if tag.trim().is_empty() || tag.len() > 1024 { return Err("Entity tag must contain 1 to 1024 bytes".into()); }
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                if !entity.tags.iter().any(|value| value == &tag) { entity.tags.push(tag); }
+                entity.validate()?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_has_tag" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_has_tag expects entity ID and tag".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let tag = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(Value::Bool(entity.has_tag(&tag)))
+            })(),
+            "native_game_runtime_entity_draw_rect" => (|| {
+                if args.len() != 5 { return Err("game_runtime_entity_draw_rect expects ID, width, height, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let width = Self::number(&args, 1)?;
+                let height = Self::number(&args, 2)?;
+                let color = Self::text(&args, 3)?;
+                let layer = Self::number(&args, 4)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Rect { width, height, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_circle" => (|| {
+                if args.len() != 4 { return Err("game_runtime_entity_draw_circle expects ID, radius, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let radius = Self::number(&args, 1)?;
+                let color = Self::text(&args, 2)?;
+                let layer = Self::number(&args, 3)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Circle { radius, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_context" => (|| {
+                if args.len() != 2 { return Err("game_input_context expects name and priority".into()); }
+                let name = Self::text(&args, 0)?;
+                let priority = Self::number(&args, 1)?;
+                if priority.fract() != 0.0 || priority < i32::MIN as f64 || priority > i32::MAX as f64 {
+                    return Err("Input context priority must be a 32-bit integer".into());
+                }
+                self.session.input_map.register_context(InputContext::new(name, priority as i32)?)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_bind_button" => (|| {
+                if args.len() != 3 { return Err("game_input_bind_button expects context, source, and action".into()); }
+                let context = Self::text(&args, 0)?;
+                let source = Self::text(&args, 1)?;
+                let action = Self::text(&args, 2)?;
+                self.session.input_map.context_mut(&context)
+                    .ok_or_else(|| format!("Input context '{}' does not exist", context))?
+                    .bind_button(source, action)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_bind_axis" => (|| {
+                if args.len() != 5 { return Err("game_input_bind_axis expects context, source, action, scale, and deadzone".into()); }
+                let context = Self::text(&args, 0)?;
+                let source = Self::text(&args, 1)?;
+                let action = Self::text(&args, 2)?;
+                let scale = Self::number(&args, 3)? as f32;
+                let deadzone = Self::number(&args, 4)? as f32;
+                if !scale.is_finite() || !deadzone.is_finite() { return Err("Input mapping values must fit finite f32 numbers".into()); }
+                self.session.input_map.context_mut(&context)
+                    .ok_or_else(|| format!("Input context '{}' does not exist", context))?
+                    .bind_axis(source, action, scale, deadzone)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_context_enable" => (|| {
+                if args.len() != 2 { return Err("game_input_context_enable expects context and Boolean".into()); }
+                let context = Self::text(&args, 0)?;
+                let enabled = Self::boolean(&args, 1)?;
+                self.session.input_map.set_enabled(&context, enabled)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_down" | "native_game_input_pressed" | "native_game_input_released" => (|| {
+                if args.len() != 1 { return Err("Input action query expects one action name".into()); }
+                let action = Self::text(&args, 0)?;
+                let actions = self.session.actions();
+                let active = match name {
+                    "native_game_input_down" => actions.is_down(&action),
+                    "native_game_input_pressed" => actions.was_pressed(&action),
+                    _ => actions.was_released(&action),
+                };
+                Ok(Value::Bool(active))
+            })(),
+            "native_game_input_axis" => (|| {
+                if args.len() != 1 { return Err("game_input_axis expects one action name".into()); }
+                let action = Self::text(&args, 0)?;
+                Ok(Value::Number(self.session.actions().axis(&action) as f64))
+            })(),
+            "native_game_runtime_entity_component_set" => (|| {
+                if args.len() != 3 { return Err("entity_component_set expects entity ID, key, and value".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let value = Self::to_json(&args[2])?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
+                if value.to_string().len() > 1_048_576 { return Err("Component payload exceeds 1 MiB".into()); }
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                if !entity.components.contains_key(&key) && entity.components.len() >= 4096 {
+                    return Err("Entity component limit reached".into());
+                }
+                entity.components.insert(key, value);
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_component_get" => (|| {
+                if args.len() != 2 { return Err("entity_component_get expects entity ID and key".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(entity.components.get(&key).map(Self::from_json).unwrap_or(Value::List(Vec::new())))
+            })(),
+            "native_game_runtime_entity_component_remove" => (|| {
+                if args.len() != 2 { return Err("entity_component_remove expects entity ID and key".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(Value::Bool(entity.remove_component(&key).is_some()))
+            })(),
+            "native_game_runtime_snapshot" => (|| {
+                if !args.is_empty() { return Err("game_runtime_snapshot expects no arguments".into()); }
+                self.session.snapshot()?.encode().map(Value::Text)
+            })(),
+            "native_game_runtime_restore" => (|| {
+                if args.len() != 1 { return Err("game_runtime_restore expects encoded snapshot text".into()); }
+                let encoded = Self::text(&args, 0)?;
+                self.session.restore_snapshot(GameSnapshot::decode(&encoded)?)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_line" => (|| {
+                if args.len() != 6 { return Err("entity_draw_line expects ID, endpoint X/Y, width, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let to = [Self::number(&args, 1)?, Self::number(&args, 2)?];
+                let width = Self::number(&args, 3)?;
+                let color = Self::text(&args, 4)?;
+                let layer = Self::number(&args, 5)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Line { to, width, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_text" => (|| {
+                if args.len() != 5 { return Err("entity_draw_text expects ID, text, size, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let value = Self::text(&args, 1)?;
+                let size = Self::number(&args, 2)?;
+                let color = Self::text(&args, 3)?;
+                let layer = Self::number(&args, 4)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Text { value, size, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_render_frame" => (|| {
+                if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
+                let frame = self.session.render_frame_2d()?;
+                serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
+            })(),
+            "native_game_runtime_render_commands" => (|| {
+                if !args.is_empty() { return Err("game_runtime_render_commands expects no arguments".into()); }
+                let frame = self.session.render_frame_2d()?;
+                Self::render_commands(&frame).map(Value::Text)
+            })(),
+            "native_game_runtime_entity_count" => {
+                if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
+                else {
+                    let count = self.session.scenes.active_world().map(|world| world.len()).unwrap_or(0);
+                    Ok(Value::Number(count as f64))
+                }
+            },
+            _ => return None,
+        };
+        Some(result)
+    }
+}
 
 #[wasm_bindgen]
 pub fn run_arqon(source: &str) -> Result<String, JsValue> {
-    let result = arqon_engine::run_with_libraries(source, &browser_libraries(), |message| {
-        let window = web_sys::window()
-            .ok_or_else(|| "Browser window is unavailable".to_string())?;
-        let entered = window
-            .prompt_with_message(message)
-            .map_err(|_| "Could not open the input dialog".to_string())?;
-        Ok(entered.unwrap_or_default())
-    }, |_| {});
+    let mut game_host = BrowserGameHost::new();
+    let result = arqon_engine::run_with_libraries_and_native_functions(
+        source,
+        &browser_libraries(),
+        |message| {
+            let window = web_sys::window()
+                .ok_or_else(|| "Browser window is unavailable".to_string())?;
+            let entered = window
+                .prompt_with_message(message)
+                .map_err(|_| "Could not open the input dialog".to_string())?;
+            Ok(entered.unwrap_or_default())
+        },
+        |_| {},
+        |name, args| game_host.call(name, args),
+    );
 
     result.map_err(|error| JsValue::from_str(&error.to_string()))
 }
 
 /// Executes until the next inp() call or program completion.
-/// The browser calls this again with the accumulated input values to resume.
+/// Native Game state is replayed from the beginning when the browser resumes.
 #[wasm_bindgen]
 pub fn run_arqon_step(
     source: &str,
     inputs: Vec<String>,
     seed: u32,
 ) -> Result<JsValue, JsValue> {
-    let outcome = arqon_engine::run_with_replay_and_libraries(source, &browser_libraries(), &inputs, seed as u64)
-        .map_err(|error| JsValue::from_str(&error.to_string()))?;
+    let mut game_host = BrowserGameHost::new();
+    let outcome = arqon_engine::run_with_replay_and_libraries_and_native_functions(
+        source,
+        &browser_libraries(),
+        &inputs,
+        seed as u64,
+        |name, args| game_host.call(name, args),
+    ).map_err(|error| JsValue::from_str(&error.to_string()))?;
 
     let done = outcome.prompt.is_none();
     let prompt = outcome.prompt
@@ -44,148 +550,11 @@ pub fn run_arqon_step(
         .unwrap_or(JsValue::NULL);
 
     let result = Object::new();
-    js_sys::Reflect::set(
-        &result,
-        &JsValue::from_str("output"),
-        &JsValue::from_str(&outcome.output),
-    )?;
-    js_sys::Reflect::set(
-        &result,
-        &JsValue::from_str("prompt"),
-        &prompt,
-    )?;
-    js_sys::Reflect::set(
-        &result,
-        &JsValue::from_str("done"),
-        &JsValue::from_bool(done),
-    )?;
+    js_sys::Reflect::set(&result, &JsValue::from_str("output"), &JsValue::from_str(&outcome.output))?;
+    js_sys::Reflect::set(&result, &JsValue::from_str("prompt"), &prompt)?;
+    js_sys::Reflect::set(&result, &JsValue::from_str("done"), &JsValue::from_bool(done))?;
 
     Ok(result.into())
-}
-
-
-/// Advances a serializable game world in the Rust runtime and returns its updated state.
-#[wasm_bindgen]
-pub fn step_game_world(
-    world_json: &str,
-    input_x: f32,
-    input_y: f32,
-    dash: bool,
-    delta_seconds: f32,
-) -> Result<String, JsValue> {
-    let mut world: arqon_game::GameWorld = serde_json::from_str(world_json)
-        .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
-    world.validate()
-        .map_err(|error| JsValue::from_str(&format!("Invalid game world: {error}")))?;
-    let events = world.step(
-        arqon_game::GameInput { x: input_x, y: input_y, dash },
-        delta_seconds,
-    );
-    let result = serde_json::json!({ "world": world, "events": events });
-    serde_json::to_string(&result)
-        .map_err(|error| JsValue::from_str(&format!("Could not encode game step: {error}")))
-}
-
-
-/// Executes an Arqon program with the game library's native platformer
-/// function connected to the Rust Game Runtime. No text protocol is involved.
-#[wasm_bindgen]
-pub fn run_platformer_program(
-    source: &str,
-    viewport_width: f32,
-    viewport_height: f32,
-) -> Result<String, JsValue> {
-    use arqon_engine::Value;
-
-    let mut launch: Option<(String, u32)> = None;
-    let output = arqon_engine::run_with_libraries_and_native_functions(
-        source,
-        &browser_libraries(),
-        |_| Err("inp() is not available during platformer startup".to_string()),
-        |_| {},
-        |name, args| {
-            if name != "g_platformer_start_native" {
-                return None;
-            }
-            if launch.is_some() {
-                return Some(Err("g_platformer_start() may only be called once".to_string()));
-            }
-            if args.len() != 2 {
-                return Some(Err("g_platformer_start() expects title and seed".to_string()));
-            }
-            let title = match &args[0] {
-                Value::Text(value) if !value.trim().is_empty() && value.len() <= 128 => value.clone(),
-                Value::Text(_) => return Some(Err("Game title must contain 1 to 128 bytes".to_string())),
-                _ => return Some(Err("Game title must be text".to_string())),
-            };
-            let seed_value = match &args[1] {
-                Value::Number(value) | Value::FixedNumber(value, _) => *value,
-                _ => return Some(Err("Game seed must be a non-negative 32-bit integer".to_string())),
-            };
-            if !seed_value.is_finite() || seed_value < 0.0 || seed_value > u32::MAX as f64 || seed_value.fract() != 0.0 {
-                return Some(Err("Game seed must be a non-negative 32-bit integer".to_string()));
-            }
-            launch = Some((title, seed_value as u32));
-            Some(Ok(Value::Bool(true)))
-        },
-    ).map_err(|error| JsValue::from_str(&error.to_string()))?;
-
-    let (title, seed) = launch.ok_or_else(|| JsValue::from_str(
-        "The Arqon program did not call g_platformer_start()"
-    ))?;
-    let session = arqon_game::platformer::PlatformerSession::new(
-        seed as u64,
-        viewport_width,
-        viewport_height,
-    ).map_err(|error| JsValue::from_str(&error))?;
-    let result = serde_json::json!({
-        "title": title,
-        "seed": seed,
-        "output": output,
-        "session": session,
-    });
-    serde_json::to_string(&result)
-        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer launch: {error}")))
-}
-
-/// Creates a serializable chunked platformer session for the browser host.
-#[wasm_bindgen]
-pub fn create_platformer_session(seed: u32, viewport_width: f32, viewport_height: f32) -> Result<String, JsValue> {
-    let session = arqon_game::platformer::PlatformerSession::new(seed as u64, viewport_width, viewport_height)
-        .map_err(|error| JsValue::from_str(&error))?;
-    serde_json::to_string(&session)
-        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer session: {error}")))
-}
-
-/// Advances the authoritative Rust platformer state and returns visible tiles.
-#[wasm_bindgen]
-pub fn step_platformer_session(
-    session_json: &str,
-    move_x: f32,
-    jump: bool,
-    delta_seconds: f32,
-    viewport_width: f32,
-    viewport_height: f32,
-) -> Result<String, JsValue> {
-    let mut session: arqon_game::platformer::PlatformerSession = serde_json::from_str(session_json)
-        .map_err(|error| JsValue::from_str(&format!("Invalid platformer session: {error}")))?;
-    session.validate().map_err(|error| JsValue::from_str(&error))?;
-    let tiles = session.step(
-        arqon_game::world::PlatformerInput { move_x, jump },
-        delta_seconds,
-        viewport_width,
-        viewport_height,
-    ).map_err(|error| JsValue::from_str(&error))?;
-    let camera = session.camera;
-    let player = session.player;
-    let frame = serde_json::json!({
-        "session": session,
-        "tiles": tiles,
-        "camera": camera,
-        "player": player,
-    });
-    serde_json::to_string(&frame)
-        .map_err(|error| JsValue::from_str(&format!("Could not encode platformer frame: {error}")))
 }
 
 /// Returns the metadata catalogue embedded into this browser build.
@@ -204,4 +573,222 @@ pub fn list_arqon_libraries() -> Result<String, JsValue> {
         }
     }
     Ok(LIBRARY_MANIFEST.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn arqon_game_library_controls_the_generic_runtime() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+call game_runtime_start()
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 10, 20, 0)
+let position = call game_runtime_entity_position(player)
+say(position)
+call game_runtime_step(0.016, [], [], [], [])
+let frame = call game_runtime_frame()
+say(frame)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source,
+            &browser_libraries(),
+            |_| Err("Unexpected input request".into()),
+            |_| {},
+            |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "[10, 20, 0]\n1\n");
+    }
+
+
+    #[test]
+    fn arqon_game_input_reaches_the_runtime_and_render_frame() {
+        let source = r##"
+lib game
+call game_runtime_scene("main")
+call game_runtime_start()
+let player = call game_runtime_entity("player")
+call game_runtime_entity_tag_add(player, "player")
+call game_runtime_entity_set_active(player, True)
+call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
+call game_runtime_step(0.016, ["right"], ["right"], [], [["horizontal", 1]])
+let has_tag = call game_runtime_entity_has_tag(player, "player")
+say(has_tag)
+let frame_number = call game_runtime_frame()
+say(frame_number)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source,
+            &browser_libraries(),
+            |_| Err("Unexpected input request".into()),
+            |_| {},
+            |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "True\n1\n");
+        let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
+        match frame {
+            Value::Text(json) => {
+                assert!(json.contains("player"));
+                assert!(json.contains("rect"));
+            }
+            _ => panic!("Render frame must be returned as JSON text"),
+        }
+    }
+
+    #[test]
+    fn game_host_manages_scene_entities_and_session_clock() {
+        let mut host = BrowserGameHost::new();
+        assert_eq!(host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Number(1.0));
+        assert_eq!(host.call("native_game_runtime_start", vec![]).unwrap().unwrap(), Value::Bool(true));
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        assert_eq!(id, Value::Number(1.0));
+        host.call("native_game_runtime_entity_set_position", vec![
+            id.clone(), Value::Number(12.0), Value::Number(24.0), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        assert_eq!(
+            host.call("native_game_runtime_entity_position", vec![id]).unwrap().unwrap(),
+            Value::List(vec![Value::Number(12.0), Value::Number(24.0), Value::Number(0.0)])
+        );
+        host.call("native_game_runtime_step", vec![Value::Number(0.016), Value::List(vec![]), Value::List(vec![]), Value::List(vec![]), Value::List(vec![])]).unwrap().unwrap();
+        assert_eq!(host.call("native_game_runtime_frame", vec![]).unwrap().unwrap(), Value::Number(1.0));
+        assert_eq!(host.call("native_game_runtime_entity_count", vec![]).unwrap().unwrap(), Value::Number(1.0));
+    }
+
+    #[test]
+    fn game_host_rejects_invalid_entity_positions_and_missing_scenes() {
+        let mut host = BrowserGameHost::new();
+        assert!(host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().is_err());
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_entity_set_position", vec![
+            Value::Number(1.0), Value::Number(f64::NAN), Value::Number(0.0), Value::Number(0.0),
+        ]).unwrap().is_err());
+    }
+
+    #[test]
+    fn arqon_game_input_contexts_resolve_actions_for_gameplay_code() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+call game_input_context("gameplay", 10)
+call game_input_bind_button("gameplay", "Space", "jump")
+call game_input_bind_axis("gameplay", "move_x", "move", 1, 0)
+call game_input_context_enable("gameplay", True)
+call game_runtime_start()
+call game_runtime_step(0.016, ["Space"], ["Space"], [], [["move_x", 0.75]])
+let down = call game_input_down("jump")
+let pressed = call game_input_pressed("jump")
+let movement = call game_input_axis("move")
+say(down)
+say(pressed)
+say(movement)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "True\nTrue\n0.75\n");
+    }
+
+    #[test]
+    fn arqon_game_components_and_snapshots_round_trip_through_the_host() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+let entity = call game_runtime_entity("player")
+call game_runtime_entity_component_set(entity, "custom.stats", [4, "ready", True])
+let before = call game_runtime_entity_component_get(entity, "custom.stats")
+let saved = call game_runtime_snapshot()
+call game_runtime_entity_component_set(entity, "custom.stats", [99])
+call game_runtime_restore(saved)
+let after = call game_runtime_entity_component_get(entity, "custom.stats")
+let removed = call game_runtime_entity_component_remove(entity, "custom.stats")
+say(before)
+say(after)
+say(removed)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "4, ready, True\n4, ready, True\nTrue\n");
+    }
+
+    #[test]
+    fn game_render_bridge_supports_line_and_text_primitives() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let line_id = host.call("native_game_runtime_entity", vec![Value::Text("line".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_line", vec![
+            line_id, Value::Number(30.0), Value::Number(40.0), Value::Number(2.0),
+            Value::Text("#ffffff".into()), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        let text_id = host.call("native_game_runtime_entity", vec![Value::Text("label".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_text", vec![
+            text_id, Value::Text("Hello".into()), Value::Number(24.0),
+            Value::Text("#ffffff".into()), Value::Number(2.0),
+        ]).unwrap().unwrap();
+        let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
+        let json = match frame { Value::Text(value) => value, _ => panic!("Expected render JSON") };
+                assert!(json.contains("line"));
+                assert!(json.contains("text"));
+    }
+
+    #[test]
+    fn game_render_commands_translate_scene_entities_into_graphics_output() {
+        let source = r##"
+lib game
+call game_runtime_scene("main")
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 12, 24, 0)
+call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
+let label = call game_runtime_entity("label")
+call game_runtime_entity_set_position(label, 20, 90, 0)
+call game_runtime_entity_draw_text(label, "Hello", 18, "#ffeeaa", 3)
+call game_runtime_render()
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|rect|12|24|32|48|#ffffff"));
+        assert!(output.contains("@ARQON_GFX|text|20|90|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn scene_switching_and_full_entity_transforms_are_exposed_to_arqon() {
+        let source = r#"
+lib game
+let first = call game_runtime_scene("menu")
+let second = call game_runtime_scene("level")
+call game_runtime_scene_activate(second)
+let entity = call game_runtime_entity("avatar")
+call game_runtime_entity_set_transform(entity, 10, 20, 3, 0, 0, 0, 1, 2, 3, 1)
+let transform = call game_runtime_entity_transform(entity)
+let active = call game_runtime_scene_active()
+let count = call game_runtime_scene_count()
+say(active)
+say(count)
+say(transform)
+call game_runtime_scene_activate(first)
+call game_runtime_scene_remove(second)
+let remaining = call game_runtime_scene_count()\nsay(remaining)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "2\n2\n10, 20, 3, 0, 0, 0, 1, 2, 3, 1\n1\n");
+    }
+
 }

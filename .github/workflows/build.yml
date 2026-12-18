@@ -69,6 +69,9 @@ jobs:
       - name: Run the Game runtime unit tests
         run: cargo test --manifest-path "arqon_game/Cargo.toml" --all-targets
 
+      - name: Run browser Game host integration tests
+        run: cargo test --manifest-path "arqon_web/Cargo.toml" --all-targets
+
       - name: Test full user program against Rust Engine
         run: |
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
@@ -520,7 +523,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v29";
+          worker = '''const CACHE = "arqon-studio-v30";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
