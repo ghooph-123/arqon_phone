@@ -171,7 +171,10 @@ impl RenderFrame2D {
         }
         // Entity IDs are stable and unique within a world, providing a
         // deterministic tie-breaker for entities sharing the same layer.
-        items.sort_by_key(|item| (item.layer, item.entity_id));
+        // Within a layer, lower depth is drawn first; entity ID is the stable tie-breaker.
+        items.sort_by(|left, right| left.layer.cmp(&right.layer)
+            .then_with(|| left.transform.depth.total_cmp(&right.transform.depth))
+            .then(left.entity_id.cmp(&right.entity_id)));
         Ok(Self {
             scene_id: scene.id,
             scene_name: scene.name().to_string(),
