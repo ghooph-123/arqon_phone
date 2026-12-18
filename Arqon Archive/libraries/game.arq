@@ -442,14 +442,41 @@ fn game_collider_world_shape(shape, offset, transform): {
 
 // Generic Arqon-authored item and inventory API.
 // Item definition: [id, name, stackable, max_stack]. Inventory: [[id,count],...].
+fn game_item_property_value_valid(value): {
+    if type(value) == "Number" or type(value) == "Text" or type(value) == "Boolean": { ret True }
+    ret False
+}
+fn game_item_property_pairs_valid(pairs, maximum): {
+    if type(pairs) != "List" or type(maximum) != "Number": { ret False }
+    if maximum < 0 or flr(maximum) != maximum or len(pairs) > maximum: { ret False }
+    lp pairs as pair: {
+        if type(pair) != "List" or len(pair) != 2: { ret False }
+        if type(pair nm 0) != "Text" or len(pair nm 0) < 1 or len(pair nm 0) > 128: { ret False }
+        if call game_item_property_value_valid(pair nm 1) == False: { ret False }
+    }
+    ret True
+}
+fn game_item_action_valid(action): {
+    if type(action) != "List" or len(action) != 2: { ret False }
+    if type(action nm 0) != "Text" or len(action nm 0) < 1 or len(action nm 0) > 128: { ret False }
+    if call game_item_property_pairs_valid(action nm 1, 256) == False: { ret False }
+    ret True
+}
 fn game_item_definition_new(id, name, stackable, max_stack): {
     let value = [id, name, stackable, max_stack]
     if call game_item_definition_valid(value) == False: { ret [] }
     ret value
 }
+// Full definition: [id, name, stackable, max_stack, tags, properties, actions].
+// Properties and action parameters are [key, scalar_value] pairs.
+fn game_item_definition_new_full(id, name, stackable, max_stack, tags, properties, actions): {
+    let value = [id, name, stackable, max_stack, tags, properties, actions]
+    if call game_item_definition_valid(value) == False: { ret [] }
+    ret value
+}
 fn game_item_definition_valid(value): {
     if type(value) != "List": { ret False }
-    if len(value) != 4: { ret False }
+    if len(value) != 4 and len(value) != 7: { ret False }
     if type(value nm 0) != "Number": { ret False }
     if type(value nm 1) != "Text": { ret False }
     if type(value nm 2) != "Boolean": { ret False }
@@ -461,7 +488,45 @@ fn game_item_definition_valid(value): {
     if (value nm 3) < 1: { ret False }
     if flr(value nm 3) != (value nm 3): { ret False }
     if (value nm 2) == False and (value nm 3) != 1: { ret False }
+    if len(value) == 7: {
+        if type(value nm 4) != "List" or type(value nm 5) != "List" or type(value nm 6) != "List": { ret False }
+        let tags = value nm 4
+        let properties = value nm 5
+        let actions = value nm 6
+        if len(tags) > 128 or len(properties) > 256 or len(actions) > 64: { ret False }
+        lp tags as tag: {
+            if type(tag) != "Text" or len(tag) < 1 or len(tag) > 128: { ret False }
+        }
+        if call game_item_property_pairs_valid(properties, 256) == False: { ret False }
+        lp actions as action: {
+            if call game_item_action_valid(action) == False: { ret False }
+        }
+    }
     ret True
+}
+fn game_item_definition_has_tag(definition, tag): {
+    if call game_item_definition_valid(definition) == False or type(tag) != "Text": { ret False }
+    if len(definition) == 4: { ret False }
+    lp (definition nm 4) as entry: {
+        if low(entry) == low(tag): { ret True }
+    }
+    ret False
+}
+fn game_item_definition_find_property(definition, key): {
+    if call game_item_definition_valid(definition) == False or type(key) != "Text": { ret [False, []] }
+    if len(definition) == 4: { ret [False, []] }
+    lp (definition nm 5) as property: {
+        if (property nm 0) == key: { ret [True, property nm 1] }
+    }
+    ret [False, []]
+}
+fn game_item_definition_find_action(definition, name): {
+    if call game_item_definition_valid(definition) == False or type(name) != "Text": { ret [False, []] }
+    if len(definition) == 4: { ret [False, []] }
+    lp (definition nm 6) as action: {
+        if (action nm 0) == name: { ret [True, action] }
+    }
+    ret [False, []]
 }
 fn game_item_definition_find(registry, item_id): {
     if type(registry) != "List": { ret [] }
@@ -500,7 +565,7 @@ fn game_inventory_valid(inventory, registry): {
             if (slot nm 0) < 1 or (slot nm 1) < 1: { ret False }
             if flr(slot nm 1) != (slot nm 1): { ret False }
             ch definition = call game_item_definition_find(registry, slot nm 0)
-            if len(definition) != 4: { ret False }
+            if call game_item_definition_valid(definition) == False: { ret False }
             if (slot nm 1) > (definition nm 3): { ret False }
         }
     }
@@ -532,7 +597,7 @@ fn game_inventory_insert_result(inventory, target_item_id, amount, registry): {
     }
     if type(target_target_item_id) != "Number": { ret [False, inventory, "Item ID must be a single number"] }
     let definition = call game_item_definition_find(registry, target_target_item_id)
-    if len(definition) != 4: { ret [False, inventory, "Item is not registered"] }
+    if call game_item_definition_valid(definition) == False: { ret [False, inventory, "Item is not registered"] }
     let limit = definition nm 3
     let remaining = amount
     let merged = []
@@ -570,7 +635,8 @@ fn game_inventory_remove_result(inventory, item_id, amount, registry): {
         ch target_item_id = target_item_id nm 0
     }
     if type(target_item_id) == "List": { ret [False, inventory, "Item ID must be a single value"] }
-    if len(call game_item_definition_find(registry, target_item_id)) != 4: { ret [False, inventory, "Item is not registered"] }
+    let definition = call game_item_definition_find(registry, target_item_id)
+    if call game_item_definition_valid(definition) == False: { ret [False, inventory, "Item is not registered"] }
     if call game_inventory_count(inventory, target_item_id) < amount: { ret [False, inventory, "Not enough items in inventory"] }
     let remaining = amount
     let result = []
