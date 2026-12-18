@@ -100,6 +100,13 @@ mod tests {
     }
 
     #[test]
+    fn camera_rejects_negative_delta_time() {
+        let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
+        assert!(camera.follow(10.0, 10.0, -0.01).is_err());
+        assert_eq!((camera.x, camera.y), (0.0, 0.0));
+    }
+
+    #[test]
     fn camera_coordinate_conversions_are_inverse() {
         let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
         camera.follow(-640.0, -320.0, 1.0).unwrap();
