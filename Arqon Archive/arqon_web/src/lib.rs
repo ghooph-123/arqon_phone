@@ -859,8 +859,8 @@ impl BrowserGameHost {
                         if tile == 0 { continue; }
                         let column = index as u64 % *columns as u64;
                         let row = index as u64 / *columns as u64;
-                        let x = column as f64 * *tile_size;
-                        let y = row as f64 * *tile_size;
+                        let tile_x = column as f64 * *tile_size;
+                        let tile_y = row as f64 * *tile_size;
 
                         if let Some(camera) = camera {
                             let camera_x = camera.x as f64;
@@ -886,7 +886,7 @@ impl BrowserGameHost {
                         let source_x = (atlas_index % *atlas_columns as u64) * *atlas_tile_size as u64;
                         let source_y = (atlas_index / *atlas_columns as u64) * *atlas_tile_size as u64;
                         commands.push_str(&format!(
-                            "@ARQON_GFX|sprite|{source_x}|{source_y}|{atlas_tile_size}|{atlas_tile_size}|{x}|{y}|{tile_size}|{tile_size}|{url}\n"
+                            "@ARQON_GFX|sprite|{source_x}|{source_y}|{atlas_tile_size}|{atlas_tile_size}|{tile_x}|{tile_y}|{tile_size}|{tile_size}|{url}\n"
                         ));
                         if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
                             return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
