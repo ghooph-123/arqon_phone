@@ -896,7 +896,7 @@ call game_runtime_render()
             first, Value::Number(10.0), Value::Bool(false),
         ]).unwrap().unwrap();
         host.call("native_game_runtime_entity_collider_circle", vec![
-            second, Value::Number(10.0), Value::Bool(true),
+            second.clone(), Value::Number(10.0), Value::Bool(true),
         ]).unwrap().unwrap();
         host.call("native_game_runtime_entity_set_position", vec![
             second, Value::Number(15.0), Value::Number(0.0), Value::Number(0.0),
