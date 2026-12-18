@@ -106,9 +106,14 @@ pub struct InputActionMap {
 }
 
 impl InputActionMap {
+    pub const MAX_CONTEXTS: usize = 4096;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn register_context(&mut self, context: InputContext) -> Result<(), String> {
+        if self.contexts.len() >= Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 4096 contexts".into());
+        }
         context.validate()?;
         if self.contexts.contains_key(&context.name) {
             return Err(format!("Input context '{}' is already registered", context.name));
@@ -192,6 +197,9 @@ impl InputActionMap {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.contexts.len() > Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 4096 contexts".into());
+        }
         for (name, context) in &self.contexts {
             if name != &context.name { return Err("Input context map key does not match its name".into()); }
             context.validate()?;
