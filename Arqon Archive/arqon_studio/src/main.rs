@@ -103,7 +103,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "text_align" => 2,
                 "camera" => 4,
                 "clip_rect" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "rect_outline" | "round_rect" | "round_rect_outline" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
@@ -113,7 +113,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "circle_outline" => 6,
                 "font" => 3,
                 "shadow" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "clip_round_rect" => 6,
