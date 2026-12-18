@@ -189,6 +189,7 @@ impl RuntimeScheduler {
             let system_name = self.systems[index].system.name().to_string();
             self.systems[index].system.update(world, &frame, events)
                 .map_err(|error| format!("System '{}': {}", system_name, error))?;
+            world.validate().map_err(|error| format!("System '{}': invalid world state: {}", system_name, error))?;
         }
         self.tick = frame_number;
         Ok(frame_number)
@@ -269,6 +270,25 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events.drain_all()[0].kind, "game.pause");
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn scheduler_rejects_invalid_world_mutations_before_advancing_tick() {
+        struct InvalidSystem;
+        impl GameSystem for InvalidSystem {
+            fn name(&self) -> &str { "invalid-world" }
+            fn update(&mut self, world: &mut RuntimeWorld, _frame: &FrameContext<'_>, _events: &mut EventQueue) -> Result<(), String> {
+                let id = world.spawn(crate::runtime::Entity::new(crate::runtime::EntityId(0), "invalid"))?;
+                world.entity_mut(id).unwrap().transform.position[0] = f64::NAN;
+                Ok(())
+            }
+        }
+        let mut scheduler = RuntimeScheduler::new();
+        scheduler.register(InvalidSystem).unwrap();
+        let mut world = RuntimeWorld::new("test").unwrap();
+        let result = scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &ActionFrame::default(), &mut EventQueue::default());
+        assert!(result.is_err());
+        assert_eq!(scheduler.tick(), 0);
     }
 
     #[test]
