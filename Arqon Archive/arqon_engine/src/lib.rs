@@ -4041,3 +4041,29 @@ mod replay_input_budget_tests {
         assert!(run_with_replay("say(\"ok\")", &inputs, 1).is_err());
     }
 }
+
+
+#[cfg(test)]
+mod parser_panic_resistance_tests {
+    use super::*;
+
+    #[test]
+    fn arbitrary_short_utf8_programs_never_panic() {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        for _ in 0..2_048 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            let length = (state as usize) % 256;
+            let mut bytes = Vec::with_capacity(length);
+            for _ in 0..length {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                bytes.push((state & 0xff) as u8);
+            }
+            let source = String::from_utf8_lossy(&bytes).into_owned();
+            assert!(std::panic::catch_unwind(|| run(&source)).is_ok(), "parser panicked for generated input");
+        }
+    }
+}
