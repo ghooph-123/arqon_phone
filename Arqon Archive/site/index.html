@@ -902,6 +902,12 @@
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
       if (platformerMode) {
+        throw new Error("Legacy @arqon:platformer mode has been retired. Use the generic `lib game` API instead.");
+      }
+      if (touchMode) {
+        throw new Error("Legacy @arqon:touchgame mode has been retired. Use `lib game` with `lib graphics` for rendering.");
+      }
+      if (platformerMode) {
         const canvas = $("game-canvas");
         canvas.width = 960;
         canvas.height = 540;
