@@ -415,7 +415,7 @@ jobs:
           }
 
           const gameCapabilitySource = await readFile("./game_capability_test.arq", "utf8");
-          const gameCapabilityOutput = run_arq(gameCapabilitySource);
+          const gameCapabilityOutput = run_arqon(gameCapabilitySource);
           for (const expected of [
             "=== ARQON GAME CAPABILITY TEST ===",
             "Scenes created: 2",
