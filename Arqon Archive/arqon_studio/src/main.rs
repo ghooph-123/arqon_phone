@@ -8,6 +8,8 @@ static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 const MAX_GRAPHICS_RUNS: usize = 4;
 const MAX_GRAPHICS_COMMANDS: usize = 65_536;
 const MAX_GRAPHICS_COMMAND_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PENDING_INPUTS: usize = 16;
+const MAX_INPUT_BYTES: usize = 1 * 1024 * 1024;
 
 #[derive(Default)]
 struct StudioState {
@@ -406,34 +408,36 @@ async fn run_arqon(
 ) -> Result<String, String> {
     let libraries = load_libraries(&app, &source)?;
     let pending_inputs = Arc::clone(&state.pending_inputs);
+    let cleanup_inputs = Arc::clone(&pending_inputs);
+    let cleanup_run_id = run_id.clone();
     let graphics_state = app.state::<GraphicsState>().inner().clone();
     let output_app = app.clone();
     let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         arqon_engine::run_with_libraries(
             &source,
             &libraries,
             |prompt| {
             let (reply_tx, reply_rx) = mpsc::channel::<String>();
 
-            pending_inputs
-                .lock()
-                .map_err(|_| "Input state is unavailable".to_string())?
-                .insert(run_id.clone(), reply_tx);
+            {
+                let mut pending = pending_inputs.lock().map_err(|_| "Input state is unavailable".to_string())?;
+                if pending.len() >= MAX_PENDING_INPUTS {
+                    return Err(format!("Too many pending input requests (limit: {})", MAX_PENDING_INPUTS));
+                }
+                pending.insert(run_id.clone(), reply_tx);
+            }
 
-            app.emit(
+            if let Err(error) = app.emit(
                 "arqon-input-request",
-                InputRequest {
-                    run_id: run_id.clone(),
-                    prompt: prompt.to_string(),
-                },
-            )
-            .map_err(|error| error.to_string())?;
+                InputRequest { run_id: run_id.clone(), prompt: prompt.to_string() },
+            ) {
+                if let Ok(mut pending) = pending_inputs.lock() { pending.remove(&run_id); }
+                return Err(error.to_string());
+            }
 
-            reply_rx
-                .recv()
-                .map_err(|_| "Input request was interrupted".to_string())
+            reply_rx.recv().map_err(|_| "Input request was interrupted".to_string())
             },
             |text| {
                 if route_graphics_output(&output_app, &graphics_state, &run_id, text) {
@@ -451,7 +455,9 @@ async fn run_arqon(
         .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    if let Ok(mut pending) = cleanup_inputs.lock() { pending.remove(&cleanup_run_id); }
+    result
 }
 
 #[tauri::command]
@@ -460,6 +466,9 @@ fn submit_input(
     run_id: String,
     value: String,
 ) -> Result<(), String> {
+    if value.len() > MAX_INPUT_BYTES {
+        return Err("Input exceeds the 1 MiB limit".into());
+    }
     let sender = state
         .pending_inputs
         .lock()
