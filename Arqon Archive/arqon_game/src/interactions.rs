@@ -103,6 +103,9 @@ impl GameSystem for InteractionSystem {
         frame: &FrameContext<'_>,
         events: &mut EventQueue,
     ) -> Result<(), String> {
+        if !events.iter().any(|event| event.kind == INTERACTION_REQUEST_EVENT) {
+            return Ok(());
+        }
         let mut pending_events = events.clone();
         let requests = pending_events.drain_kind(INTERACTION_REQUEST_EVENT);
         for event in requests {
@@ -140,12 +143,11 @@ impl GameSystem for InteractionSystem {
 fn validate_request(world: &RuntimeWorld, request: &InteractionRequest) -> Option<String> {
     if let Err(error) = request.validate() { return Some(error); }
 
-    let source = match world.entity(request.source) {
-        Some(entity) if entity.active => entity,
+    match world.entity(request.source) {
+        Some(entity) if entity.active => {},
         Some(_) => return Some("Interaction source entity is inactive".into()),
         None => return Some("Interaction source entity does not exist".into()),
-    };
-    let _ = source;
+    }
 
     let target = match world.entity(request.target) {
         Some(entity) if entity.active => entity,
