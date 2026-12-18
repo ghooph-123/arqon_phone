@@ -93,6 +93,21 @@ pub struct ActionFrame {
 }
 
 impl ActionFrame {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.down.len() > 65_536 || self.pressed.len() > 65_536
+            || self.released.len() > 65_536 || self.axes.len() > 65_536 {
+            return Err("Resolved action frame exceeds 65,536 entries per collection".into());
+        }
+        if self.down.iter().chain(self.pressed.iter()).chain(self.released.iter())
+            .chain(self.axes.keys()).any(|name| name.trim().is_empty() || name.len() > 128) {
+            return Err("Resolved action names must contain 1 to 128 bytes".into());
+        }
+        if self.axes.values().any(|value| !value.is_finite() || value.abs() > 1.0) {
+            return Err("Resolved action axes must be finite and between -1 and 1".into());
+        }
+        Ok(())
+    }
+
     pub fn is_down(&self, action: &str) -> bool { self.down.contains(action) }
     pub fn was_pressed(&self, action: &str) -> bool { self.pressed.contains(action) }
     pub fn was_released(&self, action: &str) -> bool { self.released.contains(action) }
