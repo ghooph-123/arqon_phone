@@ -313,6 +313,17 @@ mod tests {
     }
 
     #[test]
+    fn action_frame_rejects_non_finite_and_out_of_range_axes() {
+        let mut actions = ActionFrame::default();
+        actions.axes.insert("move".into(), f32::NAN);
+        assert!(actions.validate().is_err());
+        actions.axes.insert("move".into(), 1.5);
+        assert!(actions.validate().is_err());
+        actions.axes.insert("move".into(), 1.0);
+        assert!(actions.validate().is_ok());
+    }
+
+    #[test]
     fn evaluation_rejects_contexts_corrupted_through_mutable_access() {
         let mut context = InputContext::new("gameplay", 0).unwrap();
         context.bind_axis("move", "move", 1.0, 0.1).unwrap();
