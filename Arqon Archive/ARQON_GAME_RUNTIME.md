@@ -14,8 +14,8 @@
 
 ## Current generic runtime modules
 
-- `runtime.rs`: entity identifiers, generic worlds, transforms, component data, and runtime lifecycle.
-- `scenes.rs`: multiple independently managed scenes and active-scene selection.
+- `runtime.rs`: entity identifiers, generic worlds, validated 3D position/quaternion/scale transforms, component data, and runtime lifecycle.
+- `scenes.rs`: multiple independently managed scenes, stable scene IDs, activation, removal, and active-scene selection.
 - `systems.rs`: deterministic system scheduling, update phases, and event queue.
 - `input.rs`: host-independent named action and axis mapping.
 - `session.rs`: integrated game loop, lifecycle controls, systems, scenes, and events.
@@ -36,6 +36,8 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 
 - The Rust runtime is still bootstrap code; the final developer-facing implementation must be authored in `.arq`.
 - Game session execution is currently driven by explicit `game_runtime_step(...)` calls; Studio does not yet own an autonomous fixed-step loop or device-input mapping UI.
+- Scene creation returns a stable scene ID; `game_runtime_scene_activate`, `game_runtime_scene_remove`, `game_runtime_scene_count`, and `game_runtime_scene_active` manage multiple scenes.
+- `game_runtime_entity_set_transform` and `game_runtime_entity_transform` expose validated 3D position, quaternion rotation, and scale.
 - `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
 - Scene rendering currently projects position and scale into 2D. Rotation-aware drawing, camera application, and a full automatic Studio game loop remain future integration work.
 - Collision detection is discrete overlap detection, not a complete physics solver.
