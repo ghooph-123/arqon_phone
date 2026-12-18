@@ -252,7 +252,11 @@ impl GameObjectStore {
         transform.validate()?;
         let definition_data = registry.get(definition)
             .ok_or_else(|| "Cannot spawn an unregistered game object definition".to_string())?;
+        definition_data.validate()?;
         let id = GameObjectInstanceId(self.next_id);
+        if id.0 == 0 || self.instances.keys().next_back().is_some_and(|last| id.0 <= last.0) {
+            return Err("Game object store next ID is not ahead of existing instances".into());
+        }
         let next_id = self.next_id.checked_add(1)
             .ok_or_else(|| "Game object instance ID space is exhausted".to_string())?;
         let instance = GameObjectInstance {
@@ -264,6 +268,7 @@ impl GameObjectStore {
             active: true,
             components: definition_data.components.clone(),
         };
+        instance.validate(registry)?;
         self.instances.insert(id, instance);
         self.next_id = next_id;
         Ok(id)
@@ -442,5 +447,24 @@ mod tests {
         let mut invalid = GameObjectDefinition::new(GameObjectId(3), "Invalid");
         invalid.properties.insert("custom.number".into(), PropertyValue::Number(f64::NAN));
         assert!(invalid.validate().is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod audit_integrity_tests {
+    use super::*;
+
+    #[test]
+    fn object_store_rejects_reused_ids_after_deserialization() {
+        let mut registry = GameObjectRegistry::new();
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Entity")).unwrap();
+        let mut store = GameObjectStore::new();
+        store.spawn(&registry, GameObjectId(1), Transform2D::default()).unwrap();
+        let mut encoded = serde_json::to_value(store).unwrap();
+        encoded["next_id"] = serde_json::json!(1);
+        let mut decoded: GameObjectStore = serde_json::from_value(encoded).unwrap();
+        assert!(decoded.validate(&registry).is_err());
+        assert!(decoded.spawn(&registry, GameObjectId(1), Transform2D::default()).is_err());
     }
 }
