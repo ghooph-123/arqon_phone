@@ -128,8 +128,8 @@ impl Renderable2D {
             } => {
                 validate_asset_url(url)?;
                 if *columns == 0 || *rows == 0 || *columns > 256 || *rows > 256
-                    || columns.saturating_mul(*rows) > 65_536 {
-                    return Err("Tilemap dimensions must be 1..256 per axis and at most 65,536 cells".into());
+                    || columns.saturating_mul(*rows) > 10_000 {
+                    return Err("Tilemap dimensions must be 1..256 per axis and at most 10,000 cells".into());
                 }
                 if tiles.len() != (*columns as usize) * (*rows as usize) {
                     return Err("Tilemap data length must equal columns multiplied by rows".into());
