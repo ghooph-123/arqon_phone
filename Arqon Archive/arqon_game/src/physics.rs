@@ -113,6 +113,11 @@ pub struct CollisionDetectionSystem {
     pub max_pairs_per_frame: usize,
 }
 
+impl CollisionDetectionSystem {
+    /// Maximum candidate pairs examined in one frame, including non-overlapping pairs.
+    pub const MAX_PAIR_CHECKS_PER_FRAME: usize = 1_000_000;
+}
+
 impl Default for CollisionDetectionSystem {
     fn default() -> Self {
         Self { component_key: COLLIDER_COMPONENT.into(), max_pairs_per_frame: 65_536 }
@@ -135,6 +140,14 @@ impl GameSystem for CollisionDetectionSystem {
             let collider: Collider = entity.component(&self.component_key)?
                 .ok_or_else(|| "Collider component disappeared during query".to_string())?;
             colliders.push((entity.id, collider, collider.world_shape(&entity.transform)?));
+        }
+
+        let candidate_pairs = colliders.len().saturating_mul(colliders.len().saturating_sub(1)) / 2;
+        if candidate_pairs > Self::MAX_PAIR_CHECKS_PER_FRAME {
+            return Err(format!(
+                "Collision broad-phase requires {} pair checks; per-frame limit is {}",
+                candidate_pairs, Self::MAX_PAIR_CHECKS_PER_FRAME
+            ));
         }
 
         let mut emitted = 0usize;
