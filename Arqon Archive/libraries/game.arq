@@ -1056,3 +1056,41 @@ fn game_runtime_entity_draw_line(entity_id, to_x, to_y, width, color, layer): {
 fn game_runtime_entity_draw_text(entity_id, value, size, color, layer): {
     ret call native_game_runtime_entity_draw_text(entity_id, value, size, color, layer)
 }
+
+
+// Runtime inventory and interaction bridge.
+fn game_item_register(item_id, name, stackable, max_stack): {
+    ret call native_game_item_register(item_id, name, stackable, max_stack)
+}
+
+fn game_runtime_entity_inventory_create(entity_id, capacity): {
+    ret call native_game_runtime_entity_inventory_create(entity_id, capacity)
+}
+
+fn game_runtime_entity_inventory_insert(entity_id, item_id, amount): {
+    ret call native_game_runtime_entity_inventory_insert(entity_id, item_id, amount)
+}
+
+fn game_runtime_entity_inventory_remove(entity_id, item_id, amount): {
+    ret call native_game_runtime_entity_inventory_remove(entity_id, item_id, amount)
+}
+
+fn game_runtime_entity_inventory_count(entity_id, item_id): {
+    ret call native_game_runtime_entity_inventory_count(entity_id, item_id)
+}
+
+fn game_runtime_entity_inventory_slots(entity_id): {
+    ret call native_game_runtime_entity_inventory_slots(entity_id)
+}
+
+fn game_runtime_entity_interactable(entity_id, actions): {
+    ret call native_game_runtime_entity_interactable(entity_id, actions)
+}
+
+fn game_interactions_enable(): {
+    ret call native_game_interactions_enable()
+}
+
+fn game_runtime_interact(request_id, source_id, target_id, action, payload_json): {
+    ret call native_game_runtime_interact(request_id, source_id, target_id, action, payload_json)
+}
