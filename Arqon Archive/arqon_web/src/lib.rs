@@ -135,6 +135,8 @@ impl BrowserGameHost {
         }
     }
 
+    const MAX_RENDER_COMMAND_BYTES: usize = 16 * 1024 * 1024;
+
     fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
         let mut commands = String::new();
         for item in &frame.items {
@@ -145,11 +147,15 @@ impl BrowserGameHost {
             match &item.primitive {
                 RenderPrimitive2D::Rect { width, height, color } => {
                     if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    commands.push_str(&format!("@ARQON_GFX|rect|{x}|{y}|{}|{}|{color}\n", width * sx, height * sy));
+                    let scaled_width = width * sx.abs();
+                    let scaled_height = height * sy.abs();
+                    if !scaled_width.is_finite() || !scaled_height.is_finite() { return Err("Rendered rectangle dimensions overflowed".into()); }
+                    commands.push_str(&format!("@ARQON_GFX|rect|{x}|{y}|{scaled_width}|{scaled_height}|{color}\n"));
                 }
                 RenderPrimitive2D::Circle { radius, color } => {
                     if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
                     let scaled_radius = radius * sx.abs().max(sy.abs());
+                    if !scaled_radius.is_finite() { return Err("Rendered circle radius overflowed".into()); }
                     commands.push_str(&format!("@ARQON_GFX|circle|{x}|{y}|{scaled_radius}|{color}\n"));
                 }
                 RenderPrimitive2D::Line { to, width, color } => {
@@ -157,13 +163,19 @@ impl BrowserGameHost {
                     let end_x = x + to[0] * sx;
                     let end_y = y + to[1] * sy;
                     let scaled_width = width * sx.abs().max(sy.abs());
+                    if !end_x.is_finite() || !end_y.is_finite() || !scaled_width.is_finite() { return Err("Rendered line geometry overflowed".into()); }
                     commands.push_str(&format!("@ARQON_GFX|line|{x}|{y}|{end_x}|{end_y}|{scaled_width}|{color}\n"));
                 }
                 RenderPrimitive2D::Text { value, size, color } => {
                     if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
                     let safe_text = value.replace('\n', " ").replace('\r', " ");
-                    commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{}|{color}|{safe_text}\n", size * sy.abs()));
+                    let scaled_size = size * sy.abs();
+                    if !scaled_size.is_finite() { return Err("Rendered text size overflowed".into()); }
+                    commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{scaled_size}|{color}|{safe_text}\n"));
                 }
+            }
+            if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
+                return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
             }
         }
         commands.push_str("@ARQON_GFX|present\n");
@@ -315,8 +327,13 @@ impl BrowserGameHost {
                 if tag.trim().is_empty() || tag.len() > 1024 { return Err("Entity tag must contain 1 to 1024 bytes".into()); }
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.tags.iter().any(|value| value == &tag) { entity.tags.push(tag); }
                 entity.validate()?;
+                if !entity.tags.iter().any(|value| value == &tag) {
+                    if entity.tags.len() >= 4096 || entity.tags.iter().map(String::len).sum::<usize>().saturating_add(tag.len()) > Entity::MAX_TAG_BYTES {
+                        return Err("Entity tag storage limit reached".into());
+                    }
+                    entity.tags.push(tag);
+                }
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_has_tag" => (|| {
@@ -418,13 +435,8 @@ impl BrowserGameHost {
                 let key = Self::text(&args, 1)?;
                 let value = Self::to_json(&args[2])?;
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
-                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
-                if value.to_string().len() > 1_048_576 { return Err("Component payload exceeds 1 MiB".into()); }
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.components.contains_key(&key) && entity.components.len() >= 4096 {
-                    return Err("Entity component limit reached".into());
-                }
-                entity.components.insert(key, value);
+                entity.set_component(key, &value)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_component_get" => (|| {
