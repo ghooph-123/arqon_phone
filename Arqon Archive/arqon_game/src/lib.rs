@@ -38,6 +38,20 @@ pub struct ItemAction {
     pub parameters: BTreeMap<String, PropertyValue>,
 }
 
+fn property_value_size(value: &PropertyValue) -> usize {
+    match value {
+        PropertyValue::Text(text) => text.len(),
+        PropertyValue::Bool(_) => 1,
+        PropertyValue::Integer(_) | PropertyValue::Number(_) => 8,
+    }
+}
+
+fn property_map_size(properties: &BTreeMap<String, PropertyValue>) -> usize {
+    properties.iter().fold(0usize, |total, (key, value)| {
+        total.saturating_add(key.len()).saturating_add(property_value_size(value))
+    })
+}
+
 impl ItemAction {
     pub fn new(name: impl Into<String>, parameters: BTreeMap<String, PropertyValue>) -> Self {
         Self { name: name.into(), parameters }
@@ -58,6 +72,10 @@ impl ItemAction {
                     return Err("Item action text parameter is too long".into()),
                 _ => {}
             }
+        }
+        let bytes = self.name.len().saturating_add(property_map_size(&self.parameters));
+        if bytes > 65_536 {
+            return Err("Item action metadata exceeds 64 KiB".into());
         }
         Ok(())
     }
@@ -127,6 +145,16 @@ impl ItemDefinition {
         }
         for action in &self.actions {
             action.validate()?;
+        }
+        let metadata_bytes = self.name.len()
+            .saturating_add(self.tags.iter().map(String::len).sum::<usize>())
+            .saturating_add(property_map_size(&self.properties))
+            .saturating_add(self.actions.iter().fold(0usize, |total, action| {
+                total.saturating_add(action.name.len()).saturating_add(property_map_size(&action.parameters))
+            }))
+            .saturating_add(self.texture.as_ref().map_or(0, String::len));
+        if metadata_bytes > 1_048_576 {
+            return Err("Item definition metadata exceeds 1 MiB".into());
         }
         Ok(())
     }
