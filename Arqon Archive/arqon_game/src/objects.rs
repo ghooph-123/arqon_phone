@@ -400,6 +400,20 @@ mod tests {
     }
 
     #[test]
+    fn object_store_rejects_corrupted_id_allocator_without_overwriting_instances() {
+        let mut registry = GameObjectRegistry::new();
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Entity")).unwrap();
+        let mut store = GameObjectStore::new();
+        let first = store.spawn(&registry, GameObjectId(1), Transform2D::default()).unwrap();
+        let mut encoded = serde_json::to_value(&store).unwrap();
+        encoded["next_id"] = serde_json::json!(1);
+        let mut corrupted: GameObjectStore = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate(&registry).is_err());
+        assert!(corrupted.spawn(&registry, GameObjectId(1), Transform2D::default()).is_err());
+        assert!(corrupted.get(first).is_some());
+    }
+
+    #[test]
     fn object_store_rejects_invalid_transforms_and_missing_definitions() {
         let registry = GameObjectRegistry::new();
         let mut store = GameObjectStore::new();
