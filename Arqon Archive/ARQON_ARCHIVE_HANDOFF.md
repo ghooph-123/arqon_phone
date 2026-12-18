@@ -2,7 +2,7 @@
 
 This handoff now contains historical project context. The repository is active; see [README.md](README.md) for the current source layout and authoritative root-level CI workflows.
 
-The repository-wide reliability audit is recorded in [ENGINE_COMPLETION_PLAN.md](ENGINE_COMPLETION_PLAN.md), section 11, and [ARQON_GAME_ARCHITECTURE_AUDIT.md](ARQON_GAME_ARCHITECTURE_AUDIT.md). Audit branch `audit/runtime-integrity` passed Linux/WASM and Windows CI on commit `89406d2a7c069f83ef4020ad123b683331756da4`. PR #6 is the integration path into `main`.
+The repository-wide reliability audit is recorded in [ENGINE_COMPLETION_PLAN.md](ENGINE_COMPLETION_PLAN.md), section 11, and [ARQON_GAME_ARCHITECTURE_AUDIT.md](ARQON_GAME_ARCHITECTURE_AUDIT.md). Audit branch `audit/runtime-integrity` passed Linux/WASM and Windows CI on commit `89406d2a7c069f83ef4020ad123b683331756da4`. PR #6 was squash-merged into `main` at `88c855f56ab8d5794dc252816ef4540725055ed7`; main Linux/WASM and Windows CI passed, and GitHub Pages deployment succeeded at https://ghooph-123.github.io/arqon_project/.
 
 The historical notes below describe earlier project states and decisions; they are not current build or deployment instructions.
 
