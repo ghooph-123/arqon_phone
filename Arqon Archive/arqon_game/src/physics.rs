@@ -66,11 +66,13 @@ impl Collider {
     pub fn world_shape(&self, transform: &crate::runtime::Transform3D) -> Result<CollisionShape, String> {
         self.validate()?;
         transform.validate()?;
+        let rotation_norm = transform.rotation.iter().fold(0.0_f64, |length, value| length.hypot(*value));
+        let rotation = transform.rotation.map(|value| value / rotation_norm);
         let rotated_box = matches!(self.geometry, ColliderGeometry::Aabb2 { .. } | ColliderGeometry::Aabb3 { .. })
-            && !(transform.rotation[0].abs() <= 1e-9
-                && transform.rotation[1].abs() <= 1e-9
-                && transform.rotation[2].abs() <= 1e-9
-                && (transform.rotation[3].abs() - 1.0).abs() <= 1e-9);
+            && !(rotation[0].abs() <= 1e-9
+                && rotation[1].abs() <= 1e-9
+                && rotation[2].abs() <= 1e-9
+                && (rotation[3].abs() - 1.0).abs() <= 1e-9);
         if rotated_box {
             return Err("Rotated box colliders are not supported; use an unrotated AABB".into());
         }
