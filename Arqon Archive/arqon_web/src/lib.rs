@@ -1142,6 +1142,20 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_game_tilemap_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_tilemap_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output.matches("@ARQON_GFX|sprite|").count(), 25);
+        assert!(output.contains("@ARQON_GFX|sprite|0|0|16|16|0|64|32|32|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|sprite|16|0|16|16|32|96|32|32|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
     fn documented_game_animated_sprite_example_executes_through_browser_host() {
         let source = include_str!("../../libraries/game_animated_sprite_example.arq");
         let mut host = BrowserGameHost::new();
