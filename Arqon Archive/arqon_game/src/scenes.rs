@@ -120,6 +120,9 @@ impl SceneManager {
         if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
             return Err("Active scene reference is invalid".into());
         }
+        if self.scenes.iter().any(|(id, scene)| *id != scene.id) {
+            return Err("Scene map key does not match scene ID".into());
+        }
         Ok(())
     }
 
