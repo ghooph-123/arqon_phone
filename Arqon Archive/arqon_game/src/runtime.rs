@@ -54,6 +54,9 @@ pub struct Entity {
 }
 
 impl Entity {
+    pub const MAX_COMPONENT_BYTES: usize = 4 * 1024 * 1024;
+    pub const MAX_TAG_BYTES: usize = 1024 * 1024;
+
     pub fn new(id: EntityId, name: impl Into<String>) -> Self {
         Self {
             id,
@@ -70,15 +73,22 @@ impl Entity {
             return Err("Entity metadata exceeds safety limits".into());
         }
         self.transform.validate()?;
-        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 1024) {
-            return Err("Entity tag exceeds the maximum length".into());
+        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 1024)
+            || self.tags.iter().map(String::len).sum::<usize>() > Self::MAX_TAG_BYTES {
+            return Err("Entity tags exceed their size limits".into());
         }
+        let mut component_bytes = 0usize;
         for (name, value) in &self.components {
             if name.trim().is_empty() || name.len() > 1024 {
                 return Err("Component names must contain 1 to 1024 bytes".into());
             }
-            if value.to_string().len() > 1_048_576 {
+            let value_bytes = value.to_string().len();
+            if value_bytes > 1_048_576 {
                 return Err("A component payload exceeds 1 MiB".into());
+            }
+            component_bytes = component_bytes.saturating_add(value_bytes);
+            if component_bytes > Self::MAX_COMPONENT_BYTES {
+                return Err("Entity component data exceeds 4 MiB in total".into());
             }
         }
         Ok(())
@@ -94,8 +104,16 @@ impl Entity {
         }
         let value = serde_json::to_value(component)
             .map_err(|error| format!("Could not serialize component '{}': {error}", key))?;
-        if value.to_string().len() > 1_048_576 {
+        let value_bytes = value.to_string().len();
+        if value_bytes > 1_048_576 {
             return Err("A component payload exceeds 1 MiB".into());
+        }
+        let existing_bytes = self.components.iter()
+            .filter(|(name, _)| *name != &key)
+            .map(|(_, value)| value.to_string().len())
+            .sum::<usize>();
+        if existing_bytes.saturating_add(value_bytes) > Self::MAX_COMPONENT_BYTES {
+            return Err("Entity component data exceeds 4 MiB in total".into());
         }
         self.components.insert(key, value);
         Ok(())
