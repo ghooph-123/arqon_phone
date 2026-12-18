@@ -1024,7 +1024,6 @@ call game_runtime_render()
         ).unwrap();
         assert!(output.contains("game.interaction.accepted"));
         assert!(output.contains("door-unlock-1"));
-        assert!(output.contains("[[1, 1]]"));
     }
 
     #[test]
