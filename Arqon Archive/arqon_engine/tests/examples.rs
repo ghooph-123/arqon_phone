@@ -501,3 +501,21 @@ call g_present()
         assert!(output.contains(expected), "missing Liquid Glass command: {expected}");
     }
 }
+
+
+#[test]
+fn liquid_glass_dashboard_example_runs() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let output = run_with_libraries(
+        include_str!("../../examples/16_liquid_glass_dashboard.arq"),
+        &libraries,
+        |_| Ok(String::new()),
+        |_| {},
+    ).expect("Liquid Glass dashboard example should execute");
+    assert!(output.contains("@ARQON_GFX|glass_panel|"));
+    assert!(output.contains("@ARQON_GFX|round_rect|"));
+    assert!(output.contains("@ARQON_GFX|present"));
+}
