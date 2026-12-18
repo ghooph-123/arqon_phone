@@ -31,3 +31,4 @@
 
 | 15_graphics_advanced.arq | кривые, градиенты и расширенные 2D-примитивы |
 | 16_liquid_glass_dashboard.arq | полупрозрачные панели, backdrop blur, скругления и тени |
+| 17_liquid_glass_command_center.arq | полноценный монохромный Liquid Glass command center с панелями, метриками, задачами и графиком |
