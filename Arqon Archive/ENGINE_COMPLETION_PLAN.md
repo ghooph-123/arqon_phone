@@ -222,3 +222,36 @@ Workflow runs: audit Linux/WASM `50278128168`; audit Windows `50278128192`; main
 Game remains experimental. Custom `GameSystem` implementations must avoid partial world mutations when returning errors; the scheduler atomically commits events but does not clone the entire world for automatic rollback. The Game host remains frame-stepped, 2D, and Web-targeted; full rigid-body physics, native Desktop game windows, autonomous Studio game loops, 3D rendering, async scene streaming, and Network transport are not implemented.
 
 These are explicit product-scope limitations. Passing CI is evidence for the tested revision and scenarios, not a mathematical proof that no undiscovered defect exists.
+
+
+## 12. Game Runtime expansion — 18 December 2026
+
+The Game Runtime was extended in three reviewed batches after the repository-wide reliability audit. These are Game/library changes; the frozen language Core v1.0 syntax and semantics were not changed.
+
+### Merged work
+
+- **PR #7 — camera-aware rendering:** added game_runtime_render_camera(camera) and connected camera projection to the browser Graphics bridge. Added regression coverage for viewport projection while preserving entity transform data and render ordering.
+- **PR #8 — 2D rigid-body physics:** added AABB/AABB, circle/circle, and AABB/circle contact manifolds; optional rigid bodies with velocity, acceleration, gravity, mass, restitution, friction, sensors, and positional correction; Arqon wrappers for colliders and body properties; and an executable falling-body example.
+- **PR #9 — collision events and fixed-step physics:** added game_collision_enable() and game_runtime_events(); added FixedStepPhysicsSystem2D with a 1/60-second browser default, up to 8 substeps per host frame, retained accumulated time, a 2-second backlog bound, and reset/restore handling. Multi-substep updates stage the world and event queue before commit.
+
+Game library manifest version: **0.10.0**.
+
+### Current supported Game scope
+
+- Generic scenes, entities, components, systems, input actions, snapshots, render extraction, and 2D Graphics integration.
+- Camera-aware 2D rendering through the browser host.
+- Optional fixed-step 2D physics for axis-aligned boxes and circles.
+- Collision overlap events available to Arqon as [kind, payload_json, frame] tuples.
+- Executable example: libraries/game_physics_example.arq.
+
+### Explicit limitations
+
+This does not make Game a complete general-purpose engine. Continuous collision detection, constraint solving, angular rigid-body dynamics, rotated box colliders, 3D rendering/physics, native Desktop game windows, an autonomous Studio game loop, asynchronous scene streaming, and network transport remain unimplemented. The browser host remains explicitly frame-stepped.
+
+### Verification
+
+For PR #9 branch revision 3e8c5e250d4f582afe7d2a978c142e0ddfa9f74b, Linux CI passed Engine tests, canonical examples, Game Runtime tests, browser-host integration tests, the full Engine user-program regression, WASM build/runtime tests, website preparation, and JavaScript syntax checks. Windows CI passed Engine tests, Game Runtime tests, the Game foundation example, and Desktop Studio integration. Browser WASM cache keys were bumped to v40.
+
+PR #9 was squash-merged into main at 4011bbd6094f5242e45721d346247f2857817db7. Main-branch CI was queued after the merge; do not describe the main deployment as complete until those main-branch jobs finish successfully.
+
+Passing CI verifies the tested scenarios and revision; it is not proof that no undiscovered defects remain.
