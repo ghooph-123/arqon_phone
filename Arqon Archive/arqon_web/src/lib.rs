@@ -134,6 +134,41 @@ impl BrowserGameHost {
         }
     }
 
+    fn render_commands(frame: &crate::render::RenderFrame2D) -> Result<String, String> {
+        let mut commands = String::new();
+        for item in &frame.items {
+            let x = item.transform.position[0];
+            let y = item.transform.position[1];
+            let sx = item.transform.scale[0];
+            let sy = item.transform.scale[1];
+            match &item.primitive {
+                RenderPrimitive2D::Rect { width, height, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    commands.push_str(&format!("@ARQON_GFX|rect|{x}|{y}|{}|{}|{color}\n", width * sx, height * sy));
+                }
+                RenderPrimitive2D::Circle { radius, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let scaled_radius = radius * sx.abs().max(sy.abs());
+                    commands.push_str(&format!("@ARQON_GFX|circle|{x}|{y}|{scaled_radius}|{color}\n"));
+                }
+                RenderPrimitive2D::Line { to, width, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let end_x = x + to[0] * sx;
+                    let end_y = y + to[1] * sy;
+                    let scaled_width = width * sx.abs().max(sy.abs());
+                    commands.push_str(&format!("@ARQON_GFX|line|{x}|{y}|{end_x}|{end_y}|{scaled_width}|{color}\n"));
+                }
+                RenderPrimitive2D::Text { value, size, color } => {
+                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
+                    let safe_text = value.replace(['\\n', '\\r'], " ");
+                    commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{}|{color}|{safe_text}\n", size * sy.abs()));
+                }
+            }
+        }
+        commands.push_str("@ARQON_GFX|present\n");
+        Ok(commands)
+    }
+
     fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
         let value = serde_json::to_value(Renderable2D::new(primitive))
             .map_err(|error| format!("Could not encode render component: {error}"))?;
@@ -401,6 +436,11 @@ impl BrowserGameHost {
                 if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
                 serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
+            })(),
+            "native_game_runtime_render_commands" => (|| {
+                if !args.is_empty() { return Err("game_runtime_render_commands expects no arguments".into()); }
+                let frame = self.session.render_frame_2d()?;
+                Self::render_commands(&frame).map(Value::Text)
             })(),
             "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
