@@ -25,6 +25,7 @@ Graphics is a 2D drawing library for Arqon. Its API is exposed through `lib grap
 | `g_rect(x, y, width, height, color)` | x, y, width, height, color | Filled rectangle. |
 | `g_rect_outline(x, y, width, height, line_width, color)` | x, y, width, height, line width, color | Rectangle outline. |
 | `g_round_rect(x, y, width, height, radius, color)` | x, y, width, height, radius, color | Filled rounded rectangle. |
+| `g_round_rect_outline(x, y, width, height, radius, line_width, color)` | rounded rectangle, radius, line width, color | Rounded rectangle outline. |
 | `g_circle(x, y, radius, color)` | center x/y, radius, color | Filled circle. |
 | `g_circle_outline(x, y, radius, line_width, color)` | center x/y, radius, line width, color | Circle outline. |
 | `g_ellipse(x, y, radius_x, radius_y, color)` | center x/y, radii, color | Filled ellipse. |
@@ -60,12 +61,15 @@ Images load asynchronously and are cached by URL. A failed image load is reporte
 |---|---|---|
 | `g_alpha(opacity)` | opacity from 0 to 1 | Sets global drawing opacity. |
 | `g_shadow(color, blur, offset_x, offset_y)` | color, blur, X/Y offset | Sets the drawing shadow. |
+| `g_backdrop_blur(x, y, width, height, radius, blur)` | region, corner radius, blur strength | Blurs the already-drawn scene inside a rounded region. |
+| `g_glass_panel(x, y, width, height, radius, blur, tint, opacity, border_color, border_width)` | geometry, blur, tint, opacity, border | Draws a rounded translucent panel with backdrop blur and a subtle outline. |
 | `g_translate(x, y)` | X/Y offset | Moves the drawing origin. |
 | `g_rotate(degrees)` | angle in degrees | Rotates subsequent drawing. |
 | `g_scale(x, y)` | X/Y scale | Scales subsequent drawing. |
 | `g_reset_transform()` | none | Resets the transform to the logical canvas coordinate system. |
 | `g_camera(x, y, zoom)` | camera center, zoom | Centers the view on a world coordinate and applies zoom. |
 | `g_clip_rect(x, y, width, height)` | clipping rectangle | Clips subsequent drawing to a rectangle. |
+| `g_clip_round_rect(x, y, width, height, radius)` | rounded clipping rectangle | Clips subsequent drawing to a rounded rectangle; use inside `g_push_state()` / `g_pop_state()`. |
 | `g_push_state()` | none | Saves the current drawing state. |
 | `g_pop_state()` | none | Restores the most recently saved drawing state. |
 
@@ -83,9 +87,14 @@ call g_text(400, 90, 32, "#ffffff", "Hello, Arqon")
 
 call g_gradient_rect(150, 150, 500, 220, "#315a8a", "#111827")
 call g_round_rect(250, 220, 300, 90, 18, "#ffffff")
+call g_glass_panel(220, 340, 360, 120, 22, 14, "#ffffff", 0.12, "rgba(255,255,255,0.35)", 1)
 call g_text(400, 275, 22, "#111111", "Graphics is running")
 
 call g_present()
 ```
 
 The browser and Desktop renderers share the same drawing API and command protocol. Their renderer-specific checks are run in GitHub Actions.
+
+## Liquid Glass surfaces
+
+Draw the scene behind a glass surface first. Then call `g_glass_panel` so the renderer can sample and blur the already-rendered pixels beneath the panel. The tint opacity is clamped to 0–1, and backdrop blur is clamped to a safe maximum by the renderer. Use `g_shadow` before the panel for depth and `g_round_rect_outline` for additional edge highlights. Backdrop blur is a screen-space effect and is intended for interface panels rather than world-space objects.
