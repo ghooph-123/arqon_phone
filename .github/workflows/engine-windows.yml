@@ -1,5 +1,9 @@
 name: Arqon Engine Windows Tests
 
+concurrency:
+  group: arqon-windows-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
