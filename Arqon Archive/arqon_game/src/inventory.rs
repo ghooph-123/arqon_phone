@@ -42,6 +42,7 @@ impl Inventory {
     /// Inserts the entire amount or leaves the inventory unchanged.
     pub fn insert(&mut self, item: ItemId, amount: u32, registry: &ItemRegistry) -> Result<(), String> {
         if amount == 0 { return Err("Item amount must be greater than zero".into()); }
+        self.validate(registry)?;
         let definition = registry.get(item).ok_or_else(|| "Item is not registered".to_string())?;
         definition.validate()?;
         let mut next = self.slots.clone();
