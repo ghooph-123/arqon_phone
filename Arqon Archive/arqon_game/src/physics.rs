@@ -9,6 +9,8 @@ use serde_json::json;
 
 /// Stable component key used by the built-in collision detection system.
 pub const COLLIDER_COMPONENT: &str = "arqon.collider";
+pub const MAX_COLLISION_PAIR_TESTS_PER_FRAME: usize = 1_000_000;
+pub const MAX_COLLIDERS_PER_FRAME: usize = 1_414;
 
 /// Local-space collider geometry. Box colliders are axis-aligned; rotation
 /// support and oriented boxes are intentionally left to a future physics step.
@@ -132,11 +134,15 @@ impl GameSystem for CollisionDetectionSystem {
 
         let mut colliders = Vec::new();
         for entity in world.entities().filter(|entity| entity.active && entity.has_component(&self.component_key)) {
+            if colliders.len() >= MAX_COLLIDERS_PER_FRAME {
+                return Err(format!("Collision system exceeds its {MAX_COLLIDERS_PER_FRAME} collider budget"));
+            }
             let collider: Collider = entity.component(&self.component_key)?
                 .ok_or_else(|| "Collider component disappeared during query".to_string())?;
             colliders.push((entity.id, collider, collider.world_shape(&entity.transform)?));
         }
 
+        validate_pair_budget(colliders.len())?;
         let mut emitted = 0usize;
         for left in 0..colliders.len() {
             for right in (left + 1)..colliders.len() {
@@ -227,5 +233,31 @@ mod tests {
         let mut events = EventQueue::default();
         system.update(&mut world, &frame, &mut events).unwrap();
         assert!(events.is_empty());
+    }
+}
+
+
+fn validate_pair_budget(collider_count: usize) -> Result<(), String> {
+    let pair_tests = collider_count
+        .checked_mul(collider_count.saturating_sub(1))
+        .map(|count| count / 2)
+        .unwrap_or(usize::MAX);
+    if pair_tests > MAX_COLLISION_PAIR_TESTS_PER_FRAME {
+        return Err(format!(
+            "Collision system would test {pair_tests} pairs; the per-frame budget is {MAX_COLLISION_PAIR_TESTS_PER_FRAME}"
+        ));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn collision_system_has_a_hard_pair_work_budget() {
+        assert!(validate_pair_budget(MAX_COLLIDERS_PER_FRAME).is_ok());
+        assert!(validate_pair_budget(MAX_COLLIDERS_PER_FRAME + 1).is_err());
+        assert!(validate_pair_budget(usize::MAX).is_err());
     }
 }
