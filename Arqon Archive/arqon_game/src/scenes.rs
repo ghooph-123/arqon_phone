@@ -43,6 +43,7 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
+        self.validate_limits()?;
         if self.scenes.len() >= Self::MAX_SCENES {
             return Err("Scene manager exceeds 4096 scenes".into());
         }
@@ -124,16 +125,6 @@ impl SceneManager {
 
     pub fn validate(&self) -> Result<(), String> {
         self.validate_limits()?;
-        if self.scenes.len() > Self::MAX_SCENES {
-            return Err("Scene manager exceeds 4096 scenes".into());
-        }
-        let max_id = self.scenes.keys().map(|id| id.0).max().unwrap_or(0);
-        if self.next_scene_id == 0 || self.next_scene_id <= max_id {
-            return Err("Scene ID allocator is not ahead of existing scenes".into());
-        }
-        if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
-            return Err("Active scene reference is invalid".into());
-        }
         for (id, scene) in &self.scenes {
             if *id != scene.id {
                 return Err("Scene map key does not match scene ID".into());
