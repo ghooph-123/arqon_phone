@@ -218,9 +218,11 @@ call game_runtime_scene("main")
 call game_runtime_start()
 let player = call game_runtime_entity("player")
 call game_runtime_entity_set_position(player, 10, 20, 0)
-say(call game_runtime_entity_position(player))
+let position = call game_runtime_entity_position(player)
+say(position)
 call game_runtime_step(0.016)
-say(call game_runtime_frame())
+let frame = call game_runtime_frame()
+say(frame)
 "#;
         let mut host = BrowserGameHost::new();
         let output = arqon_engine::run_with_libraries_and_native_functions(
