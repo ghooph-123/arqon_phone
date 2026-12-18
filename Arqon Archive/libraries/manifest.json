@@ -20,10 +20,10 @@
     },
     {
       "name": "game",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral game session lifecycle, scenes, entities, simulation clock, 2D/3D collision queries, camera utilities, and Graphics integration.",
+      "description": "Genre-neutral game sessions, scenes, entities, components, input actions, snapshots, collision queries, and scene-to-Graphics rendering.",
       "dependencies": [
         "graphics"
       ],
@@ -45,7 +45,8 @@
         "entity-components",
         "snapshot-save-restore",
         "2d-render-primitives",
-        "wasm-host-bridge"
+        "wasm-host-bridge",
+        "scene-render-to-graphics"
       ]
     }
   ]
