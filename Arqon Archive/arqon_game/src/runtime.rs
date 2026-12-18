@@ -208,9 +208,22 @@ pub struct InputFrame {
 }
 
 impl InputFrame {
+    pub const MAX_AXES: usize = 1_024;
+    pub const MAX_BUTTONS_PER_STATE: usize = 4_096;
+
     pub fn validate(&self) -> Result<(), String> {
-        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || !value.is_finite()) {
-            return Err("Input axes must have names and finite values".into());
+        if self.axes.len() > Self::MAX_AXES
+            || self.buttons_down.len() > Self::MAX_BUTTONS_PER_STATE
+            || self.buttons_pressed.len() > Self::MAX_BUTTONS_PER_STATE
+            || self.buttons_released.len() > Self::MAX_BUTTONS_PER_STATE {
+            return Err("Input frame exceeds its axis or button count limit".into());
+        }
+        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || name.len() > 128 || !value.is_finite()) {
+            return Err("Input axes must have names of at most 128 bytes and finite values".into());
+        }
+        if self.buttons_down.iter().chain(&self.buttons_pressed).chain(&self.buttons_released)
+            .any(|name| name.trim().is_empty() || name.len() > 128) {
+            return Err("Input button names must contain 1 to 128 bytes".into());
         }
         if self.pointer_position.is_some_and(|p| !p.iter().all(|v| v.is_finite()))
             || self.pointer_delta.is_some_and(|p| !p.iter().all(|v| v.is_finite())) {
