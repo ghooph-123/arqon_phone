@@ -61,10 +61,20 @@ impl GameObjectDefinition {
             validate_properties(fields)?;
             metadata_bytes = metadata_bytes.saturating_add(component_name.len()).saturating_add(property_map_size(fields));
         }
-        if metadata_bytes > 1_048_576 {
+        if self.metadata_size() > 1_048_576 {
             return Err("Game object definition metadata exceeds 1 MiB".into());
         }
         Ok(())
+    }
+
+    fn metadata_size(&self) -> usize {
+        let mut total = self.name.len()
+            .saturating_add(self.tags.iter().map(String::len).sum::<usize>())
+            .saturating_add(property_map_size(&self.properties));
+        for (component_name, fields) in &self.components {
+            total = total.saturating_add(component_name.len()).saturating_add(property_map_size(fields));
+        }
+        total
     }
 }
 
@@ -126,6 +136,10 @@ impl GameObjectRegistry {
     pub fn register(&mut self, definition: GameObjectDefinition) -> Result<(), String> {
         self.validate()?;
         definition.validate()?;
+        let current_bytes = self.definitions.values().fold(0usize, |total, item| total.saturating_add(item.metadata_size()));
+        if current_bytes.saturating_add(definition.metadata_size()) > 64 * 1024 * 1024 {
+            return Err("Game object registry metadata exceeds 64 MiB".into());
+        }
         if self.definitions.len() >= Self::MAX_DEFINITIONS {
             return Err("Game object registry exceeds 65,536 definitions".into());
         }
@@ -166,8 +180,13 @@ impl GameObjectRegistry {
             return Err("Game object registry size or name index is inconsistent".into());
         }
         let mut unique_names = HashSet::new();
+        let mut total_metadata_bytes = 0usize;
         for (id, definition) in &self.definitions {
             definition.validate()?;
+            total_metadata_bytes = total_metadata_bytes.saturating_add(definition.metadata_size());
+            if total_metadata_bytes > 64 * 1024 * 1024 {
+                return Err("Game object registry metadata exceeds 64 MiB".into());
+            }
             if *id != definition.id || !unique_names.insert(definition.name.to_lowercase()) {
                 return Err("Game object registry contains inconsistent IDs or duplicate names".into());
             }
@@ -241,10 +260,16 @@ impl GameObjectInstance {
             validate_properties(fields)?;
             metadata_bytes = metadata_bytes.saturating_add(name.len()).saturating_add(property_map_size(fields));
         }
-        if metadata_bytes > 1_048_576 {
+        if self.metadata_size() > 1_048_576 {
             return Err("Game object instance metadata exceeds 1 MiB".into());
         }
         Ok(())
+    }
+
+    fn metadata_size(&self) -> usize {
+        self.components.iter().fold(0usize, |total, (name, fields)| {
+            total.saturating_add(name.len()).saturating_add(property_map_size(fields))
+        })
     }
 }
 
@@ -296,6 +321,10 @@ impl GameObjectStore {
             components: definition_data.components.clone(),
         };
         instance.validate(registry)?;
+        let current_bytes = self.instances.values().fold(0usize, |total, value| total.saturating_add(value.metadata_size()));
+        if current_bytes.saturating_add(instance.metadata_size()) > 64 * 1024 * 1024 {
+            return Err("Game object store metadata exceeds 64 MiB".into());
+        }
         self.instances.insert(id, instance);
         self.next_id = next_id;
         Ok(id)
@@ -366,12 +395,17 @@ impl GameObjectStore {
             return Err("Game object store exceeds its instance limit".into());
         }
         let mut max_id = 0;
+        let mut total_metadata_bytes = 0usize;
         for (id, instance) in &self.instances {
             if *id != instance.id || id.0 == 0 {
                 return Err("Game object store contains an inconsistent instance ID".into());
             }
             max_id = max_id.max(id.0);
             instance.validate(registry)?;
+            total_metadata_bytes = total_metadata_bytes.saturating_add(instance.metadata_size());
+            if total_metadata_bytes > 64 * 1024 * 1024 {
+                return Err("Game object store metadata exceeds 64 MiB".into());
+            }
         }
         if self.next_id == 0 || self.next_id <= max_id {
             return Err("Game object store next ID is not ahead of existing instances".into());
