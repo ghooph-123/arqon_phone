@@ -321,8 +321,64 @@ Merge commit: `7c991fc6ac64f85f61295b61b0a79cd5e90f0419`.
 
 The PR #12 main deployment published `https://ghooph-123.github.io/arqon_project/`. Main revision: `7c991fc6ac64f85f61295b61b0a79cd5e90f0419`.
 
-### Remaining scope
+### Status at the end of PR #12
 
-Game now has generic entity rendering for shapes, text, images, static atlas sprites, and looping animated atlas sprites. It is still an experimental, frame-stepped, Web-targeted 2D runtime. Remaining larger capabilities include a first-class tilemap/chunk renderer, sound/audio, asset lifecycle/preloading, continuous collision detection and constraints/angular rigid-body physics, autonomous Studio/native Desktop game loops, and 3D rendering/physics. These should be implemented as separate tested batches; do not describe them as present until merged and verified.
+At this point the runtime had image, static sprite, and animated sprite rendering. Tilemap rendering, camera culling, and asset lifecycle controls were not yet present at the PR #12 revision. Those were delivered in the subsequent PRs documented below.
 
 Passing CI verifies the tested scenarios and revision, not the absence of all possible defects.
+
+
+## 15. Tilemaps, camera culling, and Graphics asset lifecycle — 18 December 2026
+
+### PR #13 — bounded tilemap rendering
+
+Merge commit: `1335c523bcc1fa28528a823e6985395304a44600`.
+
+- Added a generic row-major Tilemap render primitive with bounded grid dimensions and cell count.
+- Tile ID 0 is transparent; positive one-based IDs select cells from a sprite atlas.
+- Added Arqon API `game_runtime_entity_draw_tilemap(...)`, example `libraries/game_tilemap_example.arq`, and browser-host integration coverage.
+- Updated Game manifest to 0.14.0 and browser WASM cache keys to v44.
+
+### PR #14 — camera-aware tilemap culling
+
+Merge commit: `d49e356a5c6d1433e2b7c3c698b8afcf98611941`.
+
+- Camera rendering now culls tilemap cells outside the viewport.
+- Culling accounts for the tilemap entity's translation, rotation, and scale.
+- The full tilemap remains resident and is traversed during camera rendering; chunk streaming and incremental dirty-region updates are not implemented.
+- Updated Game manifest to 0.15.0 and browser WASM cache keys to v45.
+
+### PR #15 — Graphics asset lifecycle
+
+Merge commit: `b0847f6846aa55a34ba2d769ab7d55d0375bca49`.
+
+- Added `g_preload_image(url)`, `g_retry_image(url)`, and `g_clear_image_cache()`.
+- Image load failures and images exceeding the decoded-pixel budget are reported in the visible output panel and developer console.
+- Cached image objects are released safely; the cache remains bounded to 16 unique URLs and 4 million decoded pixels per image.
+- Added `libraries/graphics_asset_lifecycle_example.arq` and an Engine integration test for command ordering.
+- Synchronized `arqon_graphics/graphics.arq` with the public Graphics library.
+- Updated Graphics manifest to 1.2.0 and browser WASM cache keys to v46.
+
+### Current supported Game scope
+
+- Generic scenes/entities/components/systems, input actions, lifecycle, snapshots, inventory, and generic interaction requests.
+- Renderer-neutral 2D shapes, text, images, static/animated atlas sprites, and bounded row-major tilemaps.
+- Camera-aware tilemap cell culling.
+- Optional fixed-step 2D physics with discrete AABB/circle contacts, restitution, friction, sensors, and collision events.
+- Browser host remains explicit frame-stepped; Game package remains experimental and Web-targeted.
+
+### Remaining limitations
+
+- Sound/audio library and Game audio lifecycle.
+- Continuous collision detection, constraint solving, angular rigid-body dynamics, and rotated box colliders.
+- Tilemap chunk streaming and dirty-region updates.
+- Autonomous Studio game loop and native Desktop game host.
+- 3D rendering and 3D physics.
+
+### Verification for PR #15 feature head
+
+- Linux browser workflow 50299610719: success, including Engine tests, canonical examples, 103 Game Runtime tests, browser-host integration (including the new Graphics asset lifecycle test), full user-program regression, WASM build/runtime, website preparation, and JavaScript syntax check.
+- Windows workflow 50299610769: success, including native Engine tests/build, canonical Engine tests, Game Runtime tests, foundation example, and Desktop Studio integration.
+- PR #15 merged to main at `b0847f6846aa55a34ba2d769ab7d55d0375bca49`.
+
+The main-branch workflows for this merge are running separately. Passing CI verifies tested scenarios, not the absence of all possible defects.
