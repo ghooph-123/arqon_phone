@@ -253,6 +253,7 @@ jobs:
         run: |
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
           cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
+          cp examples/game_capability_test.arq "$WEB_DIR/game_capability_test.arq"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -411,6 +412,25 @@ jobs:
           const gameRuntimeOutput = run_arqon(gameRuntimeProgram);
           if (gameRuntimeOutput !== "10, 20, 0\n1\n") {
             throw new Error("Arqon Game runtime WASM regression: " + JSON.stringify(gameRuntimeOutput));
+          }
+
+          const gameCapabilitySource = await readFile("./game_capability_test.arq", "utf8");
+          const gameCapabilityOutput = run_arq(gameCapabilitySource);
+          for (const expected of [
+            "=== ARQON GAME CAPABILITY TEST ===",
+            "Scenes created: 2",
+            "Player component health: 100",
+            "Simulation step: True",
+            "2D collision query valid: True",
+            "Inventory count after insert: 13",
+            "Snapshot restore: True",
+            "Session pause/resume/stop: completed",
+            "=== TEST PROGRAM FINISHED ===",
+            "@ARQON_GFX|present"
+          ]) {
+            if (!gameCapabilityOutput.includes(expected)) {
+              throw new Error("Game capability smoke test missing output: " + expected + "\n" + gameCapabilityOutput);
+            }
           }
 
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
