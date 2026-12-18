@@ -581,7 +581,7 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 - Отдельно указывать, что прошло автоматически и что не проверено вручную.
 
 
-# 15. Актуальное состояние — Game Runtime 0.11.0
+# 15. Исторический срез — Game Runtime 0.11.0
 
 - Main code merge: PR #10, commit 8ab141bd7f0a7dea0a66f6d9d750db3df38c3f7f.
 - Последний docs update в этом блоке: будет записан следующим коммитом.
@@ -625,3 +625,43 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 4. Для каждой публичной функции добавлять Rust tests и исполняемый Arqon integration test.
 5. При изменении WASM обновлять обе cache keys в site/index.html.
 6. Перед merge требовать зелёные Linux/WASM и Windows checks.
+
+
+# 16. Актуальное состояние — Game Runtime 0.13.0
+
+- Main revision: `7c991fc6ac64f85f61295b61b0a79cd5e90f0419`.
+- PR #11 merged image and static sprite-atlas rendering.
+- PR #12 merged looping animated sprite rendering.
+- Game manifest version: 0.13.0.
+- Browser WASM cache keys: v43.
+- Main browser/WASM workflow 50296053648: success; deployment step 155138683424: success.
+- Main Windows workflow 50296053643: success, including Desktop Studio integration.
+- Published site: https://ghooph-123.github.io/arqon_project/.
+
+## Newly available Game rendering APIs
+
+- `game_runtime_entity_draw_image(id, width, height, url, layer)`.
+- `game_runtime_entity_draw_sprite(id, source_x, source_y, source_width, source_height, width, height, url, layer)`.
+- `game_runtime_entity_draw_animated_sprite(id, frame_width, frame_height, frame_count, fps, width, height, url, layer)`.
+
+The image/static sprite examples are in `libraries/game_sprite_example.arq`; animated sprite example is `libraries/game_animated_sprite_example.arq`. Their atlas assets are under `site/assets/`. The animated sprite uses the Graphics frame clock, not the deterministic Game simulation clock.
+
+## Verified CI
+
+- PR #11 browser/WASM feature run 50291972465 and Windows feature run 50291972476: success.
+- PR #12 browser/WASM feature run 50295670942 and Windows feature run 50295659152: success.
+- Main browser/WASM + deploy run 50296053648: success.
+- Main Windows Engine/Game/Studio run 50296053643: success.
+
+## Remaining work — do not claim implemented
+
+1. First-class tilemap/chunk rendering and camera-aware culling.
+2. Sound/audio API and lifecycle.
+3. Asset preloading, lifecycle, and failure reporting.
+4. Physics expansion: continuous collision detection, constraints, angular dynamics, rotated box colliders.
+5. Autonomous Game loop in Studio and native Desktop game host.
+6. 3D rendering/physics.
+
+Keep Core v1.0 frozen. Continue in small, reviewed batches. Each new public API requires Rust tests and a runnable Arqon integration example. Bump both browser WASM cache keys when the WASM wrapper changes. Require green Linux/WASM and Windows/Studio checks before merging.
+
+The runtime remains experimental and Web-targeted. Automated CI is evidence for covered scenarios, not a guarantee of defect-free behavior.
