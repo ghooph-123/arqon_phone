@@ -3003,7 +3003,7 @@ mod tests {
     #[test]
     fn replay_execution_supports_native_host_functions() {
         let outcome = run_with_replay_and_libraries_and_native_functions(
-            "say(native_echo(\"Arqon\"))",
+            "let echoed = call native_echo(\"Arqon\")\\nsay(echoed)",
             &HashMap::new(),
             &[],
             17,
