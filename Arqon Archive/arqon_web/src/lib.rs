@@ -1170,6 +1170,28 @@ call game_runtime_render()
     }
 
     #[test]
+    fn camera_rendering_culls_tilemap_cells_outside_viewport() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("camera-culling".into())]).unwrap().unwrap();
+        let entity = host.call("native_game_runtime_entity", vec![Value::Text("map".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_tilemap", vec![
+            entity,
+            Value::Number(8.0), Value::Number(1.0), Value::Number(16.0),
+            Value::Number(16.0), Value::Number(4.0),
+            Value::List(vec![Value::Number(1.0); 8]),
+            Value::Text("./assets/tiles.png".into()), Value::Number(0.0),
+        ]).unwrap().unwrap();
+
+        let commands = host.call("native_game_runtime_render_commands_camera", vec![
+            Value::Number(0.0), Value::Number(0.0), Value::Number(47.99),
+            Value::Number(16.0), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        let Value::Text(commands) = commands else { panic!("Expected Graphics command text"); };
+        assert_eq!(commands.matches("@ARQON_GFX|sprite|").count(), 3);
+        assert!(commands.contains("|0|0|32|32|./assets/tiles.png"));
+    }
+
+    #[test]
     fn documented_game_tilemap_example_executes_through_browser_host() {
         let source = include_str!("../../libraries/game_tilemap_example.arq");
         let mut host = BrowserGameHost::new();
