@@ -173,12 +173,6 @@ impl BrowserGameHost {
         Ok(commands)
     }
 
-    fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
-        let value = serde_json::to_value(Renderable2D::new(primitive))
-            .map_err(|error| format!("Could not encode render component: {error}"))?;
-        Ok(Value::Text(value.to_string()))
-    }
-
     fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
         let result = match name {
             "native_game_runtime_scene" => (|| {
