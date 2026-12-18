@@ -1,4 +1,5 @@
 use js_sys::Object;
+use wasm_bindgen::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
