@@ -211,6 +211,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn arqon_game_library_controls_the_generic_runtime() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+call game_runtime_start()
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 10, 20, 0)
+say(call game_runtime_entity_position(player))
+call game_runtime_step(0.016)
+say(call game_runtime_frame())
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source,
+            &browser_libraries(),
+            |_| Err("Unexpected input request".into()),
+            |_| {},
+            |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "[10, 20, 0]\\n1\\n");
+    }
+
+    #[test]
     fn game_host_manages_scene_entities_and_session_clock() {
         let mut host = BrowserGameHost::new();
         assert_eq!(host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Bool(true));
