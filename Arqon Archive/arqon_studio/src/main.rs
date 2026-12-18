@@ -232,7 +232,7 @@ fn route_graphics_output(
             Err(error) => {
                 let _ = app.emit("arqon-output", OutputChunk {
                     run_id: run_id.to_string(),
-                    text: format!("{error}\\n"),
+                    text: format!("{error}\n"),
                 });
                 return true;
             }
