@@ -147,11 +147,15 @@ impl RuntimeWorld {
             return Err("World entity safety limit reached".into());
         }
         let id = EntityId(self.next_entity_id);
-        self.next_entity_id = self.next_entity_id.checked_add(1)
+        let next_entity_id = self.next_entity_id.checked_add(1)
             .ok_or_else(|| "Entity ID space exhausted".to_string())?;
+        if id.0 == 0 || self.entities.keys().next_back().is_some_and(|last| id.0 <= last.0) {
+            return Err("World next entity ID is not ahead of existing entities".into());
+        }
         entity.id = id;
         entity.validate()?;
         self.entities.insert(id, entity);
+        self.next_entity_id = next_entity_id;
         Ok(id)
     }
 
@@ -179,8 +183,12 @@ impl RuntimeWorld {
         if self.name.trim().is_empty() || self.name.len() > 1024 || self.entities.len() > Self::MAX_ENTITIES {
             return Err("World metadata or entity count is invalid".into());
         }
+        let highest_id = self.entities.keys().next_back().map(|id| id.0).unwrap_or(0);
+        if self.next_entity_id == 0 || self.next_entity_id <= highest_id {
+            return Err("World next entity ID is not ahead of existing entities".into());
+        }
         for (id, entity) in &self.entities {
-            if *id != entity.id { return Err("Entity map key does not match entity ID".into()); }
+            if id.0 == 0 || *id != entity.id { return Err("Entity map key does not match a valid entity ID".into()); }
             entity.validate()?;
         }
         Ok(())
@@ -253,8 +261,13 @@ impl GameRuntime {
             return Err("Frame delta must be finite and between 0 and 1 second".into());
         }
         if self.state != RuntimeState::Running { return Ok(false); }
-        self.elapsed_seconds += delta_seconds;
-        self.frame = self.frame.checked_add(1).ok_or_else(|| "Frame counter exhausted".to_string())?;
+        let next_elapsed = self.elapsed_seconds + delta_seconds;
+        if !next_elapsed.is_finite() {
+            return Err("Runtime elapsed time overflowed".into());
+        }
+        let next_frame = self.frame.checked_add(1).ok_or_else(|| "Frame counter exhausted".to_string())?;
+        self.elapsed_seconds = next_elapsed;
+        self.frame = next_frame;
         Ok(true)
     }
 }
@@ -325,5 +338,43 @@ mod tests {
         assert!(entity.validate().is_err());
         let input = InputFrame { axes: BTreeMap::from([("move".into(), f32::NAN)]), ..InputFrame::default() };
         assert!(input.validate().is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_deserialized_world_with_reused_next_entity_id() {
+        let mut world = RuntimeWorld::new("integrity").unwrap();
+        world.spawn(Entity::new(EntityId(0), "existing")).unwrap();
+        let mut encoded = serde_json::to_value(world).unwrap();
+        encoded["next_entity_id"] = serde_json::json!(1);
+        let mut decoded: RuntimeWorld = serde_json::from_value(encoded).unwrap();
+        assert!(decoded.validate().is_err());
+        assert!(decoded.spawn(Entity::new(EntityId(0), "replacement")).is_err());
+    }
+
+    #[test]
+    fn failed_spawn_does_not_consume_an_entity_id() {
+        let mut world = RuntimeWorld::new("integrity").unwrap();
+        let mut invalid = Entity::new(EntityId(0), "invalid");
+        invalid.transform.position[0] = f64::NAN;
+        assert!(world.spawn(invalid).is_err());
+        assert_eq!(world.next_entity_id, 1);
+        let id = world.spawn(Entity::new(EntityId(0), "valid")).unwrap();
+        assert_eq!(id, EntityId(1));
+    }
+
+    #[test]
+    fn runtime_clock_rejects_elapsed_time_overflow_without_partial_update() {
+        let mut runtime = GameRuntime::new(RuntimeWorld::new("clock").unwrap());
+        runtime.state = RuntimeState::Running;
+        runtime.elapsed_seconds = f64::MAX;
+        assert!(runtime.advance(1.0, &InputFrame::default()).is_err());
+        assert_eq!(runtime.elapsed_seconds, f64::MAX);
+        assert_eq!(runtime.frame, 0);
     }
 }
