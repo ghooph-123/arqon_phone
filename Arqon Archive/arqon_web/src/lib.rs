@@ -442,6 +442,29 @@ call game_runtime_render()
     }
 
     #[test]
+    fn render_bridge_preserves_entity_position_rotation_and_scale() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("rotated".into())]).unwrap().unwrap();
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        host.call("native_game_runtime_entity_set_transform", vec![
+            id.clone(), Value::Number(100.0), Value::Number(50.0), Value::Number(0.0),
+            Value::Number(0.0), Value::Number(0.0), Value::Number(half), Value::Number(half),
+            Value::Number(2.0), Value::Number(3.0), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_rect", vec![
+            id, Value::Number(10.0), Value::Number(20.0), Value::Text("#ffffff".into()), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        let commands = host.call("native_game_runtime_render_commands", vec![]).unwrap().unwrap();
+        let Value::Text(commands) = commands else { panic!("expected render command text") };
+        assert!(commands.contains("@ARQON_GFX|translate|100|50"));
+        assert!(commands.contains("@ARQON_GFX|rotate|90"));
+        assert!(commands.contains("@ARQON_GFX|scale|2|3"));
+        assert!(commands.contains("@ARQON_GFX|rect|0|0|10|20|#ffffff"));
+        assert!(commands.contains("@ARQON_GFX|pop_state"));
+    }
+
+    #[test]
     fn render_bridge_rejects_non_finite_scaled_geometry() {
         let mut host = BrowserGameHost::new();
         host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
