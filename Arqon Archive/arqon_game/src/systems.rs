@@ -278,10 +278,11 @@ mod tests {
         for index in 0..18 {
             let event = RuntimeEvent::new(format!("event.{index}"), payload.clone(), index).unwrap();
             let result = events.publish(event);
-            if index < 18 { assert!(result.is_ok()); }
+            if index < 17 { assert!(result.is_ok()); }
+            else { assert!(result.is_err()); }
         }
-        assert!(events.len() < 18);
-        assert!(events.drain_all().len() > 0);
+        assert_eq!(events.len(), 17);
+        assert_eq!(events.drain_all().len(), 17);
         assert!(events.publish(RuntimeEvent::new("after-drain", serde_json::json!({}), 1).unwrap()).is_ok());
     }
 
