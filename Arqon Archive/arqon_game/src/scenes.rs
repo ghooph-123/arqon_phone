@@ -32,7 +32,8 @@ impl Default for SceneManager {
 }
 
 impl SceneManager {
-    pub const MAX_SCENES: usize = 65_536;
+    pub const MAX_SCENES: usize = 4_096;
+    pub const MAX_TOTAL_WORLD_METADATA_BYTES: usize = 128 * 1024 * 1024;
 
     pub fn new() -> Self { Self::default() }
 
@@ -42,8 +43,11 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
-        self.validate_structure()?;
-        world.validate()?;
+        let current_metadata_bytes = self.validate_and_measure()?;
+        let new_metadata_bytes = world.validate_and_measure()?;
+        if current_metadata_bytes.saturating_add(new_metadata_bytes) > Self::MAX_TOTAL_WORLD_METADATA_BYTES {
+            return Err("Scene manager total world metadata exceeds 128 MiB".into());
+        }
         if self.scenes.len() >= Self::MAX_SCENES {
             return Err("Scene manager exceeds its 65,536 scene limit".into());
         }
@@ -119,12 +123,20 @@ impl SceneManager {
         Ok(())
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    fn validate_and_measure(&self) -> Result<usize, String> {
         self.validate_structure()?;
+        let mut total_metadata_bytes = 0usize;
         for scene in self.scenes.values() {
-            scene.world.validate()?;
+            total_metadata_bytes = total_metadata_bytes.saturating_add(scene.world.validate_and_measure()?);
+            if total_metadata_bytes > Self::MAX_TOTAL_WORLD_METADATA_BYTES {
+                return Err("Scene manager total world metadata exceeds 128 MiB".into());
+            }
         }
-        Ok(())
+        Ok(total_metadata_bytes)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_and_measure().map(|_| ())
     }
 }
 
