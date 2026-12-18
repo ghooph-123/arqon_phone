@@ -135,12 +135,6 @@ impl BrowserGameHost {
         }
     }
 
-    fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
-        let value = serde_json::to_value(Renderable2D::new(primitive))
-            .map_err(|error| format!("Could not encode render component: {error}"))?;
-        Ok(Value::Text(value.to_string()))
-    }
-
     fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
         let result = match name {
             "native_game_runtime_scene" => (|| {
@@ -771,8 +765,12 @@ call game_runtime_render()
             source, &browser_libraries(), |_| Err("Unexpected input request".into()),
             |_| {}, |name, args| host.call(name, args),
         ).unwrap();
-        assert!(output.contains("@ARQON_GFX|rect|12|24|32|48|#ffffff"));
-        assert!(output.contains("@ARQON_GFX|text|20|90|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|translate|12|24"));
+        assert!(output.contains("@ARQON_GFX|rect|0|0|32|48|#ffffff"));
+        assert!(output.contains("@ARQON_GFX|translate|20|90"));
+        assert!(output.contains("@ARQON_GFX|text|0|0|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|push_state"));
+        assert!(output.contains("@ARQON_GFX|pop_state"));
         assert!(output.contains("@ARQON_GFX|present"));
     }
 
