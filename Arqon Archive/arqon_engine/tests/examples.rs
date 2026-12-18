@@ -553,7 +553,7 @@ let first = call game_event_new("door.opened", 1, 2, "north", 1)
 let second = call game_event_new("switch.used", 2, 1, True, 2)
 let pushed = call game_event_queue_push(queue, first)
 let pushed_second = call game_event_queue_push(pushed nm 1, second)
-let queue = pushed_second nm 1
+ch queue = pushed_second nm 1
 say(call game_event_queue_count(queue))
 say(call game_event_queue_has(queue, "switch.used"))
 say(call game_event_queue_has(queue, "missing"))
@@ -564,7 +564,7 @@ say(call game_event_queue_count(queue))
 let request = call game_interaction_request_new(7, 1, 2, "open", [])
 let cancelled = call game_interaction_request_cancel(request)
 say(cancelled nm 0)
-say(cancelled nm 1 nm 5)
+let cancelled_request = cancelled nm 1\nsay(cancelled_request nm 5)
 let rejected_again = call game_interaction_request_reject(cancelled nm 1)
 say(rejected_again nm 0)
 "#;
