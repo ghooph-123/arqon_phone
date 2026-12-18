@@ -1712,7 +1712,11 @@ impl<'a> Runtime<'a> {
                             "text" => "Text",
                             "boolean" => "Boolean",
                             "list" => "List",
-                            _ => unreachable!(),
+                            other => return Err(error(
+                                "Type Error",
+                                format!("Unknown runtime value type '{other}'"),
+                                *line,
+                            )),
                         };
                         Ok(Value::Text(type_name.to_string()))
                     }
