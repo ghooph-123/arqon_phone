@@ -252,6 +252,6 @@ This does not make Game a complete general-purpose engine. Continuous collision 
 
 For PR #9 branch revision 3e8c5e250d4f582afe7d2a978c142e0ddfa9f74b, Linux CI passed Engine tests, canonical examples, Game Runtime tests, browser-host integration tests, the full Engine user-program regression, WASM build/runtime tests, website preparation, and JavaScript syntax checks. Windows CI passed Engine tests, Game Runtime tests, the Game foundation example, and Desktop Studio integration. Browser WASM cache keys were bumped to v40.
 
-PR #9 was squash-merged into main at 4011bbd6094f5242e45721d346247f2857817db7. Main-branch CI was queued after the merge; do not describe the main deployment as complete until those main-branch jobs finish successfully.
+PR #9 was squash-merged into main at 4011bbd6094f5242e45721d346247f2857817db7. Main-branch verification then passed: browser build, Engine/Game/browser integration, WASM build/runtime, website preparation and deployment in run 50289243264; Windows Engine/Game/Studio checks in run 50289243265. The main deploy job completed successfully and published https://ghooph-123.github.io/arqon_project/. The latest documentation-only main commit is 01ab5f2881533b423e43f0e6cabc662dc4f7c27a.
 
 Passing CI verifies the tested scenarios and revision; it is not proof that no undiscovered defects remain.
