@@ -414,6 +414,57 @@ say(first_updated nm 2)
 }
 
 
+
+#[test]
+fn game_events_and_interaction_requests_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let queue = call game_event_queue_new()
+let opened = call game_event_new("door.opened", 4, 9, ["north", 2], 1.5)
+say(call game_event_valid(opened))
+let pushed = call game_event_queue_push(queue, opened)
+say(pushed nm 0)
+let second_event = call game_event_new("switch.used", 9, 4, True, 2)
+let pushed_second = call game_event_queue_push(pushed nm 1, second_event)
+say(call game_event_queue_valid(pushed_second nm 1))
+let taken = call game_event_queue_take(pushed_second nm 1, "door.opened")
+say(taken nm 0)
+let taken_event = taken nm 1
+say(taken_event nm 0)
+say(len(taken nm 2))
+let missing = call game_event_queue_take(taken nm 2, "missing")
+say(missing nm 0)
+let request = call game_interaction_request_new(12, 4, 9, "open_door", ["key", 3])
+say(call game_interaction_request_valid(request))
+let event_before = call game_interaction_request_event(request, 3)
+say(len(event_before))
+let accepted = call game_interaction_request_transition(request, "accepted")
+say(accepted nm 0)
+let accepted_request = accepted nm 1
+say(call game_interaction_request_valid(accepted_request))
+let interaction_event = call game_interaction_request_event(accepted_request, 3)
+say(interaction_event nm 0)
+say(interaction_event nm 1)
+say(interaction_event nm 2)
+let repeated = call game_interaction_request_transition(accepted_request, "rejected")
+say(repeated nm 0)
+let invalid = call game_interaction_request_new(0, 4, 9, "open_door", [])
+say(len(invalid))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("event queue and interaction lifecycle should execute through the Arqon Game library");
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        vec!["True", "True", "True", "True", "door.opened", "1", "False", "True", "0", "True", "True", "True", "interaction:open_door", "4", "9", "False", "0"]
+    );
+    assert!(output.ends_with(char::from(10)));
+}
+
 #[test]
 fn game_inventory_normalizes_single_item_id_lists_for_insert_count_and_remove() {
     use std::collections::HashMap;
