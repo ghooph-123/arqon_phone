@@ -253,6 +253,10 @@ impl GameObjectStore {
         let definition_data = registry.get(definition)
             .ok_or_else(|| "Cannot spawn an unregistered game object definition".to_string())?;
         let id = GameObjectInstanceId(self.next_id);
+        if id.0 == 0 || self.instances.contains_key(&id)
+            || self.instances.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Game object instance ID allocator would reuse an existing or reserved ID".into());
+        }
         let next_id = self.next_id.checked_add(1)
             .ok_or_else(|| "Game object instance ID space is exhausted".to_string())?;
         let instance = GameObjectInstance {
