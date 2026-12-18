@@ -52,6 +52,24 @@ struct GraphicsRun {
     command_bytes: usize,
 }
 
+impl GraphicsRun {
+    fn push_command(&mut self, kind: String, args: Vec<String>) -> Result<GraphicsCommand, String> {
+        if kind == "window" || kind == "clear" {
+            self.commands.clear();
+            self.command_bytes = 0;
+        }
+        let command_bytes = kind.len().saturating_add(args.iter().map(String::len).sum::<usize>()).saturating_add(16);
+        if self.commands.len() >= MAX_GRAPHICS_COMMANDS
+            || self.command_bytes.saturating_add(command_bytes) > MAX_GRAPHICS_COMMAND_BYTES {
+            return Err("Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().".into());
+        }
+        let command = GraphicsCommand { sequence: self.commands.len(), kind, args };
+        self.command_bytes += command_bytes;
+        self.commands.push(command.clone());
+        Ok(command)
+    }
+}
+
 fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
     let line = text.trim_end_matches(|character| character == '\r' || character == '\n');
     let payload = line.strip_prefix("@ARQON_GFX|")?;
@@ -209,30 +227,17 @@ fn route_graphics_output(
             run.title = title.clone();
             run.width = width;
         }
-        if kind == "window" || kind == "clear" {
-            run.commands.clear();
-            run.command_bytes = 0;
-        }
-        let command_bytes = kind.len().saturating_add(args.iter().map(String::len).sum::<usize>()).saturating_add(16);
-        if run.commands.len() >= MAX_GRAPHICS_COMMANDS
-            || run.command_bytes.saturating_add(command_bytes) > MAX_GRAPHICS_COMMAND_BYTES {
-            let _ = app.emit("arqon-output", OutputChunk {
-                run_id: run_id.to_string(),
-                text: "Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().\n".to_string(),
-            });
-            return true;
-        }
-        let command = GraphicsCommand {
-            sequence: run.commands.len(),
-            kind,
-            args,
+        let command = match run.push_command(kind, args) {
+            Ok(command) => command,
+            Err(error) => {
+                let _ = app.emit("arqon-output", OutputChunk {
+                    run_id: run_id.to_string(),
+                    text: format!("{error}\\n"),
+                });
+                return true;
+            }
         };
-        run.command_bytes += command_bytes;
-        run.commands.push(command.clone());
-        GraphicsEvent {
-            run_id: run_id.to_string(),
-            command,
-        }
+        GraphicsEvent { run_id: run_id.to_string(), command }
     };
 
     let _ = app.emit_to(label.as_str(), "arqon-graphics-command", event);
@@ -531,6 +536,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod graphics_protocol_tests {
     use super::*;
+
+    #[test]
+    fn graphics_run_resets_commands_at_frame_boundaries_and_enforces_byte_budget() {
+        let mut run = GraphicsRun::default();
+        assert_eq!(run.push_command("window".into(), vec![]).unwrap().sequence, 0);
+        assert_eq!(run.push_command("rect".into(), vec!["1".into()]).unwrap().sequence, 1);
+        assert_eq!(run.push_command("clear".into(), vec![]).unwrap().sequence, 0);
+        assert_eq!(run.commands.len(), 1);
+        assert!(run.push_command("text".into(), vec!["x".repeat(MAX_GRAPHICS_COMMAND_BYTES)]).is_err());
+        assert_eq!(run.commands.len(), 1);
+    }
 
     #[test]
     fn graphics_parser_preserves_delimiters_in_window_titles_and_text() {
