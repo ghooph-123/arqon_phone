@@ -40,8 +40,10 @@ impl Aabb2 {
     pub fn validate(&self) -> Result<(), String> {
         validate_vector(&self.center, "2D box center")?;
         validate_vector(&self.half_extents, "2D box half-extents")?;
-        if self.half_extents.iter().any(|v| *v < 0.0) {
-            return Err("2D box half-extents cannot be negative".into());
+        if self.half_extents.iter().any(|v| *v < 0.0)
+            || (0..2).any(|axis| !(self.center[axis] - self.half_extents[axis]).is_finite()
+                || !(self.center[axis] + self.half_extents[axis]).is_finite()) {
+            return Err("2D box bounds must be finite and half-extents non-negative".into());
         }
         Ok(())
     }
@@ -58,8 +60,10 @@ impl Aabb3 {
     pub fn validate(&self) -> Result<(), String> {
         validate_vector(&self.center, "3D box center")?;
         validate_vector(&self.half_extents, "3D box half-extents")?;
-        if self.half_extents.iter().any(|v| *v < 0.0) {
-            return Err("3D box half-extents cannot be negative".into());
+        if self.half_extents.iter().any(|v| *v < 0.0)
+            || (0..3).any(|axis| !(self.center[axis] - self.half_extents[axis]).is_finite()
+                || !(self.center[axis] + self.half_extents[axis]).is_finite()) {
+            return Err("3D box bounds must be finite and half-extents non-negative".into());
         }
         Ok(())
     }
@@ -88,14 +92,14 @@ impl CollisionShape {
         self.validate()?;
         other.validate()?;
         match (self, other) {
-            (Self::Aabb2(a), Self::Aabb2(b)) => Ok(aabb2_aabb2(a, b)),
-            (Self::Circle2(a), Self::Circle2(b)) => Ok(circle2_circle2(a, b)),
-            (Self::Aabb2(a), Self::Circle2(b)) => Ok(aabb2_circle2(a, b)),
-            (Self::Circle2(a), Self::Aabb2(b)) => Ok(aabb2_circle2(b, a)),
-            (Self::Aabb3(a), Self::Aabb3(b)) => Ok(aabb3_aabb3(a, b)),
-            (Self::Sphere3(a), Self::Sphere3(b)) => Ok(sphere3_sphere3(a, b)),
-            (Self::Aabb3(a), Self::Sphere3(b)) => Ok(aabb3_sphere3(a, b)),
-            (Self::Sphere3(a), Self::Aabb3(b)) => Ok(aabb3_sphere3(b, a)),
+            (Self::Aabb2(a), Self::Aabb2(b)) => aabb2_aabb2(a, b),
+            (Self::Circle2(a), Self::Circle2(b)) => circle2_circle2(a, b),
+            (Self::Aabb2(a), Self::Circle2(b)) => aabb2_circle2(a, b),
+            (Self::Circle2(a), Self::Aabb2(b)) => aabb2_circle2(b, a),
+            (Self::Aabb3(a), Self::Aabb3(b)) => aabb3_aabb3(a, b),
+            (Self::Sphere3(a), Self::Sphere3(b)) => sphere3_sphere3(a, b),
+            (Self::Aabb3(a), Self::Sphere3(b)) => aabb3_sphere3(a, b),
+            (Self::Sphere3(a), Self::Aabb3(b)) => aabb3_sphere3(b, a),
             _ => Err("Cannot compare collision shapes from different dimensions".into()),
         }
     }
@@ -117,18 +121,25 @@ fn validate_radius(radius: f64) -> Result<(), String> {
     }
 }
 
-fn aabb2_aabb2(a: &Aabb2, b: &Aabb2) -> bool {
-    (a.center[0] - b.center[0]).abs() <= a.half_extents[0] + b.half_extents[0]
-        && (a.center[1] - b.center[1]).abs() <= a.half_extents[1] + b.half_extents[1]
+fn aabb2_aabb2(a: &Aabb2, b: &Aabb2) -> Result<bool, String> {
+    Ok((0..2).all(|axis| {
+        let a_min = a.center[axis] - a.half_extents[axis];
+        let a_max = a.center[axis] + a.half_extents[axis];
+        let b_min = b.center[axis] - b.half_extents[axis];
+        let b_max = b.center[axis] + b.half_extents[axis];
+        a_min <= b_max && b_min <= a_max
+    }))
 }
 
-fn circle2_circle2(a: &Circle2, b: &Circle2) -> bool {
+fn circle2_circle2(a: &Circle2, b: &Circle2) -> Result<bool, String> {
+    let radius_sum = a.radius + b.radius;
+    if !radius_sum.is_finite() { return Err("Combined circle radius exceeds the supported numeric range".into()); }
     let dx = a.center[0] - b.center[0];
     let dy = a.center[1] - b.center[1];
-    dx * dx + dy * dy <= (a.radius + b.radius) * (a.radius + b.radius)
+    Ok(dx.hypot(dy) <= radius_sum)
 }
 
-fn aabb2_circle2(box_shape: &Aabb2, circle: &Circle2) -> bool {
+fn aabb2_circle2(box_shape: &Aabb2, circle: &Circle2) -> Result<bool, String> {
     let closest_x = circle.center[0].clamp(
         box_shape.center[0] - box_shape.half_extents[0],
         box_shape.center[0] + box_shape.half_extents[0],
@@ -139,38 +150,38 @@ fn aabb2_circle2(box_shape: &Aabb2, circle: &Circle2) -> bool {
     );
     let dx = circle.center[0] - closest_x;
     let dy = circle.center[1] - closest_y;
-    dx * dx + dy * dy <= circle.radius * circle.radius
+    Ok(dx.hypot(dy) <= circle.radius)
 }
 
-fn aabb3_aabb3(a: &Aabb3, b: &Aabb3) -> bool {
-    (0..3).all(|axis| {
-        (a.center[axis] - b.center[axis]).abs()
-            <= a.half_extents[axis] + b.half_extents[axis]
-    })
+fn aabb3_aabb3(a: &Aabb3, b: &Aabb3) -> Result<bool, String> {
+    Ok((0..3).all(|axis| {
+        let a_min = a.center[axis] - a.half_extents[axis];
+        let a_max = a.center[axis] + a.half_extents[axis];
+        let b_min = b.center[axis] - b.half_extents[axis];
+        let b_max = b.center[axis] + b.half_extents[axis];
+        a_min <= b_max && b_min <= a_max
+    }))
 }
 
-fn sphere3_sphere3(a: &Sphere3, b: &Sphere3) -> bool {
-    let distance_squared = (0..3)
-        .map(|axis| {
-            let delta = a.center[axis] - b.center[axis];
-            delta * delta
-        })
-        .sum::<f64>();
-    distance_squared <= (a.radius + b.radius) * (a.radius + b.radius)
+fn sphere3_sphere3(a: &Sphere3, b: &Sphere3) -> Result<bool, String> {
+    let radius_sum = a.radius + b.radius;
+    if !radius_sum.is_finite() { return Err("Combined sphere radius exceeds the supported numeric range".into()); }
+    let distance = (a.center[0] - b.center[0])
+        .hypot(a.center[1] - b.center[1])
+        .hypot(a.center[2] - b.center[2]);
+    Ok(distance <= radius_sum)
 }
 
-fn aabb3_sphere3(box_shape: &Aabb3, sphere: &Sphere3) -> bool {
-    let distance_squared = (0..3)
-        .map(|axis| {
-            let closest = sphere.center[axis].clamp(
-                box_shape.center[axis] - box_shape.half_extents[axis],
-                box_shape.center[axis] + box_shape.half_extents[axis],
-            );
-            let delta = sphere.center[axis] - closest;
-            delta * delta
-        })
-        .sum::<f64>();
-    distance_squared <= sphere.radius * sphere.radius
+fn aabb3_sphere3(box_shape: &Aabb3, sphere: &Sphere3) -> Result<bool, String> {
+    let mut distance = 0.0_f64;
+    for axis in 0..3 {
+        let closest = sphere.center[axis].clamp(
+            box_shape.center[axis] - box_shape.half_extents[axis],
+            box_shape.center[axis] + box_shape.half_extents[axis],
+        );
+        distance = distance.hypot(sphere.center[axis] - closest);
+    }
+    Ok(distance <= sphere.radius)
 }
 
 #[cfg(test)]
@@ -233,5 +244,34 @@ mod tests {
         let a = CollisionShape::Aabb2(Aabb2 { center: [0.0, 0.0], half_extents: [1.0, 1.0] });
         let b = CollisionShape::Circle2(Circle2 { center: [1.0, 0.0], radius: 0.5 });
         assert_eq!(a.overlaps(&b), b.overlaps(&a));
+    }
+}
+
+
+#[cfg(test)]
+mod numeric_boundary_tests {
+    use super::*;
+
+    #[test]
+    fn collision_queries_do_not_turn_overflow_into_false_overlaps() {
+        let huge_circle = CollisionShape::Circle2(Circle2 { center: [0.0, 0.0], radius: f64::MAX });
+        assert!(huge_circle.overlaps(&huge_circle).is_err());
+
+        let huge_box = CollisionShape::Aabb2(Aabb2 {
+            center: [f64::MAX, 0.0],
+            half_extents: [f64::MAX, 1.0],
+        });
+        assert!(huge_box.validate().is_err());
+
+        let far_spheres = CollisionShape::Sphere3(Sphere3 { center: [f64::MAX, 0.0, 0.0], radius: 1.0 });
+        let other = CollisionShape::Sphere3(Sphere3 { center: [-f64::MAX, 0.0, 0.0], radius: 1.0 });
+        assert!(!far_spheres.overlaps(&other).unwrap());
+    }
+
+    #[test]
+    fn collision_math_remains_correct_for_large_but_finite_coordinates() {
+        let a = CollisionShape::Circle2(Circle2 { center: [1.0e150, 0.0], radius: 1.0e140 });
+        let b = CollisionShape::Circle2(Circle2 { center: [1.0e150 + 1.0e140, 0.0], radius: 1.0e140 });
+        assert!(a.overlaps(&b).unwrap());
     }
 }
