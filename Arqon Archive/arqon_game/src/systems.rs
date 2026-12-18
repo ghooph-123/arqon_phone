@@ -253,6 +253,14 @@ mod tests {
     }
 
     #[test]
+    fn event_queue_revalidates_events_created_without_constructor() {
+        let mut events = EventQueue::default();
+        let invalid = RuntimeEvent { kind: String::new(), payload: json!({}), frame: 1 };
+        assert!(events.publish(invalid).is_err());
+        assert!(events.is_empty());
+    }
+
+    #[test]
     fn events_can_be_consumed_by_kind_without_losing_other_events() {
         let mut events = EventQueue::default();
         events.publish(RuntimeEvent::new("game.score", json!({"value": 10}), 1).unwrap()).unwrap();
