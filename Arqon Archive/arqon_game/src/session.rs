@@ -62,6 +62,7 @@ impl GameSession {
             return Err("Game session needs an active scene before starting".into());
         }
         self.scenes.validate()?;
+        self.input_map.validate()?;
         self.state = RuntimeState::Running;
         Ok(())
     }
