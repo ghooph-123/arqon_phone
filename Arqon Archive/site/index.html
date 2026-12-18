@@ -14,6 +14,7 @@
     .subtitle { color:#929292; font-size:16px; margin-top:5px; }
     .toolbar { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
     .toolbar button,.toolbar .file-label { flex:1 1 0; min-width:0; }
+    #audio-enable[hidden] { display:none !important; }
     .toolbar .view-button[aria-pressed="true"] { border-color:#aaa; background:#363636; }
     button,.file-label { border:1px solid #444; border-radius:10px; padding:14px 22px; background:#242424; color:#eee; font-size:18px; font-weight:650; cursor:pointer; min-height:56px; display:inline-flex; align-items:center; justify-content:center; }
     button.primary { background:#eee; color:#111; border-color:#eee; }
@@ -311,6 +312,7 @@
   </header>
   <div class="toolbar">
     <button class="primary" id="run" disabled>Запустить</button>
+    <button id="audio-enable" type="button" hidden>Включить звук</button>
     <label class="file-label" for="open-file">Открыть</label><input id="open-file" type="file" accept=".arq,.txt,text/plain">
     <button id="save">Сохранить</button>
     <button id="library-open" type="button">Библиотеки</button>
@@ -367,6 +369,7 @@
     const $ = id => document.getElementById(id);
     const source = $("source"), highlight = $("highlight"), gutter = $("gutter");
     const button = $("run"), output = $("output");
+    const audioEnableButton = $("audio-enable");
     const desktop = Boolean(window.__TAURI__);
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
@@ -391,6 +394,186 @@
     let graphicsPixelRatio = 1;
     const graphicsImages = new Map();
     const graphicsBlurCanvas = document.createElement("canvas");
+
+    const MAX_AUDIO_VOICES = 16;
+    const MAX_AUDIO_PRELOADS = 16;
+    const audioVoices = new Map();
+    const audioPreloads = new Map();
+    const pendingAudio = new Set();
+    let audioMusic = null;
+    let audioUnlockNoticeShown = false;
+
+    function audioReport(message) {
+      const target = $("output-panel").classList.contains("graphics-active") ? $("game-log") : output;
+      target.append(document.createTextNode("Audio: " + message + "\n"));
+      target.scrollTop = target.scrollHeight;
+    }
+
+    function requestAudioUnlock() {
+      audioEnableButton.hidden = false;
+      if (!audioUnlockNoticeShown) {
+        audioReport("Нажми «Включить звук», чтобы разрешить воспроизведение.");
+        audioUnlockNoticeShown = true;
+      }
+    }
+
+    function validAudioUrl(url) {
+      if (typeof url !== "string" || !url.trim() || url.length > 32768 || /[|\r\n]/.test(url)) return false;
+      if (url.startsWith("data:audio/wav;base64,") && url.length <= 8192) return true;
+      try {
+        const parsed = new URL(url, document.baseURI);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+      } catch (_) {
+        return false;
+      }
+    }
+
+    function stopAudioElement(audio) {
+      if (!audio) return;
+      pendingAudio.delete(audio);
+      try { audio.pause(); audio.currentTime = 0; } catch (_) {}
+      audio.removeAttribute("src");
+      try { audio.load(); } catch (_) {}
+    }
+
+    function tryPlayAudio(audio) {
+      let result;
+      try { result = audio.play(); }
+      catch (error) {
+        if (error?.name === "NotAllowedError") {
+          pendingAudio.add(audio);
+          requestAudioUnlock();
+        } else audioReport("Не удалось запустить аудиофайл.");
+        return;
+      }
+      if (result && typeof result.then === "function") {
+        result.then(() => {
+          if (!pendingAudio.size) {
+            audioEnableButton.hidden = true;
+            audioUnlockNoticeShown = false;
+          }
+        }).catch(error => {
+          if (error?.name === "NotAllowedError") {
+            if (!audio.ended && audio.src) {
+              pendingAudio.add(audio);
+              requestAudioUnlock();
+            }
+          } else if (!audio.ended) {
+            audioReport("Не удалось воспроизвести аудиофайл.");
+          }
+        });
+      }
+    }
+
+    function enablePendingAudioFromGesture() {
+      const pending = [...pendingAudio];
+      pendingAudio.clear();
+      audioEnableButton.hidden = true;
+      audioUnlockNoticeShown = false;
+      for (const audio of pending) {
+        const result = audio.play();
+        if (result && typeof result.catch === "function") {
+          result.catch(error => {
+            if (error?.name === "NotAllowedError") {
+              pendingAudio.add(audio);
+              audioEnableButton.hidden = false;
+            } else if (!audio.ended) audioReport("Не удалось воспроизвести аудиофайл.");
+          });
+        }
+      }
+    }
+
+    function audioPreload(url) {
+      if (!validAudioUrl(url)) { audioReport("Недопустимый URL аудиофайла."); return; }
+      if (audioPreloads.has(url)) return;
+      if (audioPreloads.size >= MAX_AUDIO_PRELOADS) {
+        audioReport("Достигнут лимит предварительно загруженных аудиофайлов (16).");
+        return;
+      }
+      const audio = new Audio();
+      audio.preload = "auto";
+      audio.src = url;
+      audio.addEventListener("error", () => audioReport("Не удалось загрузить аудиофайл."));
+      audioPreloads.set(url, audio);
+      audio.load();
+    }
+
+    function audioPlay(id, url, volume, loop) {
+      if (!id || id.length > 64 || /[|\r\n]/.test(id)) { audioReport("Недопустимый ID аудиоканала."); return; }
+      if (!validAudioUrl(url)) { audioReport("Недопустимый URL аудиофайла."); return; }
+      if (audioVoices.has(id)) stopAudioElement(audioVoices.get(id));
+      if (audioVoices.size >= MAX_AUDIO_VOICES) {
+        audioReport("Достигнут лимит одновременно активных звуков (16).");
+        return;
+      }
+      const audio = audioPreloads.has(url) ? audioPreloads.get(url).cloneNode() : new Audio(url);
+      audio.preload = "auto";
+      audio.volume = Math.max(0, Math.min(1, Number(volume) || 0));
+      audio.loop = loop === "True" || loop === "true" || loop === "1";
+      audio.addEventListener("error", () => audioReport("Ошибка воспроизведения аудиофайла."));
+      audio.addEventListener("ended", () => {
+        pendingAudio.delete(audio);
+        if (audioVoices.get(id) === audio) audioVoices.delete(id);
+      });
+      audioVoices.set(id, audio);
+      tryPlayAudio(audio);
+    }
+
+    function audioPlayMusic(url, volume) {
+      if (!validAudioUrl(url)) { audioReport("Недопустимый URL музыкального файла."); return; }
+      stopAudioElement(audioMusic);
+      const audio = audioPreloads.has(url) ? audioPreloads.get(url).cloneNode() : new Audio(url);
+      audio.preload = "auto";
+      audio.volume = Math.max(0, Math.min(1, Number(volume) || 0));
+      audio.loop = true;
+      audio.addEventListener("error", () => audioReport("Ошибка воспроизведения музыки."));
+      audioMusic = audio;
+      tryPlayAudio(audio);
+    }
+
+    function stopAllAudio() {
+      for (const audio of audioVoices.values()) stopAudioElement(audio);
+      audioVoices.clear();
+      stopAudioElement(audioMusic);
+      audioMusic = null;
+      pendingAudio.clear();
+      audioEnableButton.hidden = true;
+      audioUnlockNoticeShown = false;
+    }
+
+    function audioCommand(line) {
+      const parts = line.split("|");
+      switch (parts[1]) {
+        case "unlock": requestAudioUnlock(); break;
+        case "preload": if (parts.length === 3) audioPreload(parts[2]); break;
+        case "play": if (parts.length === 6) audioPlay(parts[2], parts[3], parts[4], parts[5]); break;
+        case "music": if (parts.length === 4) audioPlayMusic(parts[2], parts[3]); break;
+        case "stop":
+          if (parts.length === 3 && audioVoices.has(parts[2])) {
+            stopAudioElement(audioVoices.get(parts[2]));
+            audioVoices.delete(parts[2]);
+          }
+          break;
+        case "stop_music": stopAudioElement(audioMusic); audioMusic = null; break;
+        case "volume":
+          if (parts.length === 4 && audioVoices.has(parts[2])) {
+            audioVoices.get(parts[2]).volume = Math.max(0, Math.min(1, Number(parts[3]) || 0));
+          }
+          break;
+        case "music_volume":
+          if (parts.length === 3 && audioMusic) {
+            audioMusic.volume = Math.max(0, Math.min(1, Number(parts[2]) || 0));
+          }
+          break;
+        case "stop_all": stopAllAudio(); break;
+        case "clear_cache":
+          stopAllAudio();
+          for (const audio of audioPreloads.values()) stopAudioElement(audio);
+          audioPreloads.clear();
+          break;
+      }
+    }
+
 
     function paint() {
       const code = source.value;
@@ -656,6 +839,7 @@
     function consumeOutput(chunk, gameMode) {
       for (const line of chunk.split("\n")) {
         if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line, gameMode);
+        else if (line.startsWith("@ARQON_AUDIO|")) audioCommand(line);
         else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\n"));
       }
       const target = gameMode ? $("game-log") : output;
@@ -678,6 +862,7 @@
 
     function clearRenderedOutput() {
       stopTouchGame();
+      stopAllAudio();
       if (browserInputResolve) {
         const resume = browserInputResolve;
         browserInputResolve = null;
@@ -1051,10 +1236,12 @@
     });
 
     $("clear-output").addEventListener("click", clearRenderedOutput);
+    audioEnableButton.addEventListener("click", enablePendingAudioFromGesture);
 
     button.addEventListener("click", async () => {
       button.disabled = true;
       stopTouchGame();
+      stopAllAudio();
       graphicsCommands = [];
       graphicsImages.clear();
       $("output-panel").classList.remove("graphics-active");
@@ -1093,8 +1280,8 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=46");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=46", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=47");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=47", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
