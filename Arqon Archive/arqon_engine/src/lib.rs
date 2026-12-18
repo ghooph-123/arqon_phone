@@ -9,6 +9,8 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 static RANDOM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 const MAX_SOURCE_BYTES: usize = 1_000_000;
+const MAX_CONNECTED_LIBRARIES: usize = 256;
+const MAX_LIBRARY_DEPENDENCY_DEPTH: usize = 64;
 const MAX_TOKEN_COUNT: usize = 200_000;
 const MAX_DELIMITER_DEPTH: usize = 128;
 const MAX_UNARY_DEPTH: usize = 128;
@@ -2584,6 +2586,9 @@ fn split_library_directives(source: &str) -> Result<(Vec<(String, usize)>, usize
             {
                 return Err(error("Syntax Error", "Expected a valid library name after 'lib'", index + 1));
             }
+            if directives.len() >= MAX_CONNECTED_LIBRARIES {
+                return Err(error("Resource Limit Error", "Program connects more than 256 libraries", index + 1));
+            }
             directives.push((name.to_string(), index + 1));
             body_start = index + 1;
             continue;
@@ -2610,11 +2615,18 @@ fn append_library_source(
     libraries: &HashMap<String, String>,
     visiting: &mut Vec<String>,
     loaded: &mut HashSet<String>,
+    library_source_bytes: &mut usize,
     output: &mut String,
     origins: &mut Vec<SourceLineOrigin>,
 ) -> Result<(), ArqonError> {
     if loaded.contains(name) {
         return Ok(());
+    }
+    if loaded.len().saturating_add(visiting.len()) >= MAX_CONNECTED_LIBRARIES {
+        return Err(error("Resource Limit Error", "Connected libraries exceed the 256 library limit", 1));
+    }
+    if visiting.len() >= MAX_LIBRARY_DEPENDENCY_DEPTH {
+        return Err(error("Resource Limit Error", "Library dependency depth exceeds 64", 1));
     }
     if visiting.iter().any(|entry| entry == name) {
         let mut cycle = visiting.clone();
@@ -2629,6 +2641,10 @@ fn append_library_source(
     let source = libraries.get(name).ok_or_else(|| {
         error("Library Error", format!("Library '{name}' was not found"), 1)
     })?;
+    *library_source_bytes = library_source_bytes.saturating_add(source.len());
+    if *library_source_bytes > MAX_SOURCE_BYTES {
+        return Err(error("Resource Limit Error", "Connected library source exceeds the 1 MiB source limit", 1));
+    }
     let (dependencies, body_start) = split_library_directives(source).map_err(|mut issue| {
         issue.message = format!("In library '{name}': {}", issue.message);
         issue
@@ -2644,7 +2660,7 @@ fn append_library_source(
             ));
         }
         visiting.push(name.to_string());
-        let result = append_library_source(&dependency, libraries, visiting, loaded, output, origins);
+        let result = append_library_source(&dependency, libraries, visiting, loaded, library_source_bytes, output, origins);
         visiting.pop();
         result.map_err(|mut issue| {
             issue.message = format!("Dependency of library '{name}': {}", issue.message);
@@ -2696,6 +2712,7 @@ fn resolve_library_source(
     let mut selected = HashSet::new();
     let mut loaded = HashSet::new();
     let mut visiting = Vec::new();
+    let mut library_source_bytes = 0usize;
 
     for (name, line) in directives {
         if !selected.insert(name.clone()) {
@@ -2708,7 +2725,15 @@ fn resolve_library_source(
         if !libraries.contains_key(&name) {
             return Err(error("Library Error", format!("Library '{name}' was not found"), line));
         }
-        append_library_source(&name, libraries, &mut visiting, &mut loaded, &mut resolved, &mut origins)?;
+        append_library_source(
+            &name,
+            libraries,
+            &mut visiting,
+            &mut loaded,
+            &mut library_source_bytes,
+            &mut resolved,
+            &mut origins,
+        )?;
     }
 
     for (line_index, line) in source.lines().enumerate().skip(body_start) {
