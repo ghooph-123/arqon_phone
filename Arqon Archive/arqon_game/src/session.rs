@@ -13,6 +13,7 @@ pub struct GameSession {
     state: RuntimeState,
     elapsed_seconds: f64,
     frame: u64,
+    last_actions: ActionFrame,
 }
 
 impl Default for GameSession {
@@ -31,6 +32,7 @@ impl GameSession {
             state: RuntimeState::Ready,
             elapsed_seconds: 0.0,
             frame: 0,
+            last_actions: ActionFrame::default(),
         }
     }
 
@@ -50,6 +52,7 @@ impl GameSession {
     pub fn frame(&self) -> u64 { self.frame }
     pub fn elapsed_seconds(&self) -> f64 { self.elapsed_seconds }
     pub fn scheduler(&self) -> &RuntimeScheduler { &self.scheduler }
+    pub fn actions(&self) -> &ActionFrame { &self.last_actions }
 
     pub fn start(&mut self) -> Result<(), String> {
         if self.state == RuntimeState::Stopped {
@@ -81,6 +84,7 @@ impl GameSession {
         self.state = RuntimeState::Ready;
         self.elapsed_seconds = 0.0;
         self.frame = 0;
+        self.last_actions = ActionFrame::default();
         self.scheduler.reset();
         self.events.drain_all();
     }
@@ -110,6 +114,7 @@ impl GameSession {
         )?;
         self.elapsed_seconds = next_elapsed;
         self.frame = next_frame;
+        self.last_actions = actions;
         Ok(true)
     }
 
@@ -133,6 +138,7 @@ impl GameSession {
         self.scenes = snapshot.scenes;
         self.elapsed_seconds = snapshot.elapsed_seconds;
         self.frame = snapshot.frame;
+        self.last_actions = ActionFrame::default();
         self.scheduler.restore_tick(snapshot.frame);
         self.state = RuntimeState::Ready;
         self.events.drain_all();
