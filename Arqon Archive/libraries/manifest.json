@@ -79,6 +79,26 @@
         "tilemap-rendering",
         "camera-tilemap-culling"
       ]
+    },
+    {
+      "name": "audio",
+      "version": "0.1.0",
+      "api_version": "1",
+      "entry": "audio.arq",
+      "description": "Browser sound effects and looping music with volume control, preloading, bounded playback, and an explicit autoplay-unlock button.",
+      "dependencies": [],
+      "targets": [
+        "web"
+      ],
+      "status": "experimental",
+      "capabilities": [
+        "audio-playback",
+        "music-looping",
+        "voice-volume",
+        "audio-preloading",
+        "autoplay-unlock",
+        "bounded-audio-cache"
+      ]
     }
   ]
 }
