@@ -22,6 +22,8 @@ const MAX_TEXT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_LIST_ITEMS: usize = 10_000;
 const MAX_LIST_BYTES: usize = 16 * 1024 * 1024;
 
+type NativeFunction<'a> = dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>> + 'a;
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
     Number(f64),
@@ -526,10 +528,10 @@ impl Parser {
     fn open_block(&mut self, keyword_line: usize, keyword_column: usize) -> Result<Token, ArqonError> {
         self.skip_newlines();
         let opening = self.expect(&TokenKind::LeftBrace, "Expected '{' before block body")?;
-        if opening.line > keyword_line {
-            if opening.line != keyword_line + 1 || opening.column != keyword_column || opening.tab_prefix {
-                return Err(error("Syntax Error", "A multiline '{' must be on the next line, aligned with the block keyword, without a tab", opening.line));
-            }
+        if opening.line > keyword_line
+            && (opening.line != keyword_line + 1 || opening.column != keyword_column || opening.tab_prefix)
+        {
+            return Err(error("Syntax Error", "A multiline '{' must be on the next line, aligned with the block keyword, without a tab", opening.line));
         }
         Ok(opening)
     }
@@ -568,12 +570,11 @@ impl Parser {
                 break;
             }
 
-            if stop_at_branch {
-                if let TokenKind::Identifier(name) = &self.current().kind {
-                    if name == "elif" || name == "else" {
-                        break;
-                    }
-                }
+            if stop_at_branch
+                && let TokenKind::Identifier(name) = &self.current().kind
+                && (name == "elif" || name == "else")
+            {
+                break;
             }
 
             if self.take(&TokenKind::DoubleColon) {
@@ -1177,7 +1178,7 @@ struct Runtime<'a> {
     output: String,
     input: &'a mut dyn FnMut(&str) -> Result<String, String>,
     on_output: &'a mut dyn FnMut(&str),
-    native_function: &'a mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
+    native_function: &'a mut NativeFunction<'a>,
     call_depth: usize,
     loop_depth: usize,
     total_loop_iterations: usize,
@@ -2035,12 +2036,10 @@ impl<'a> Runtime<'a> {
                     }
                 };
 
-                if let Some(index_number) = index {
-                    if index_number > items.len() {
-                        return Err(error("Index Error", format!(
-                            "Insertion index {index_number} is out of range. List contains {} elements", items.len()
-                        ), *line));
-                    }
+                if let Some(index_number) = index && index_number > items.len() {
+                    return Err(error("Index Error", format!(
+                        "Insertion index {index_number} is out of range. List contains {} elements", items.len()
+                    ), *line));
                 }
 
                 if items.len() >= MAX_LIST_ITEMS {
@@ -2540,7 +2539,7 @@ fn interpolate(text: &str, runtime: &Runtime<'_>, line: usize) -> Result<String,
             let mut name = String::new();
             let mut closed = false;
 
-            while let Some(next) = chars.next() {
+            for next in chars.by_ref() {
                 if next == '}' {
                     closed = true;
                     break;
@@ -2858,7 +2857,7 @@ fn run_with_io_seeded_and_native<F, O>(
     mut input: F,
     mut on_output: O,
     replay_seed: Option<u64>,
-    native_function: &mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
+    native_function: &mut NativeFunction<'_>,
 ) -> Result<String, ArqonError>
 where
     F: FnMut(&str) -> Result<String, String>,
@@ -3719,8 +3718,7 @@ say(text)
 
     #[test]
     fn list_item_count_limit_is_enforced() {
-        let items = std::iter::repeat("0")
-            .take(MAX_LIST_ITEMS + 1)
+        let items = std::iter::repeat_n("0", MAX_LIST_ITEMS + 1)
             .collect::<Vec<_>>()
             .join(",");
         let source = format!("let items = [{items}]");
@@ -3731,8 +3729,7 @@ say(text)
     fn fixed_number_precision_counts_toward_list_size_limit() {
         let precision = "1".repeat(900_000);
         let literal = format!("0.{precision}");
-        let elements = std::iter::repeat("value")
-            .take(19)
+        let elements = std::iter::repeat_n("value", 19)
             .collect::<Vec<_>>()
             .join(", ");
         let source = format!("\nlet value = {literal} :: let values = [{elements}]");
