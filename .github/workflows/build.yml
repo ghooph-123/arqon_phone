@@ -242,9 +242,11 @@ jobs:
           mkdir -p "$PROJECT_DIR/libraries"
           cp libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
           cp libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
+          cp libraries/audio.arq "$PROJECT_DIR/libraries/audio.arq"
           cp libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq "$PROJECT_DIR/libraries/graphics.arq"
           cmp -s libraries/game.arq "$PROJECT_DIR/libraries/game.arq"
+          cmp -s libraries/audio.arq "$PROJECT_DIR/libraries/audio.arq"
           cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
 
@@ -507,6 +509,7 @@ jobs:
           mkdir -p site/libraries
           cp libraries/graphics.arq site/libraries/graphics.arq
           cp libraries/game.arq site/libraries/game.arq
+          cp libraries/audio.arq site/libraries/audio.arq
           cp libraries/manifest.json site/libraries/manifest.json
           mkdir -p site/pkg
           cp -a "$WEB_DIR/pkg/." site/pkg/
