@@ -52,6 +52,7 @@ impl InputContext {
     }
 
     pub fn bind_button(&mut self, source: impl Into<String>, action: impl Into<String>) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Button { source: source.into(), action: action.into() };
         binding.validate()?;
         self.bindings.push(binding);
@@ -65,6 +66,7 @@ impl InputContext {
         scale: f32,
         deadzone: f32,
     ) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Axis { source: source.into(), action: action.into(), scale, deadzone };
         binding.validate()?;
         self.bindings.push(binding);
