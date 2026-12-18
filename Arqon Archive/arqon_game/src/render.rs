@@ -127,7 +127,7 @@ pub struct RenderFrame2D {
 }
 
 impl RenderFrame2D {
-    pub const MAX_ITEMS: usize = 1_000_000;
+    pub const MAX_ITEMS: usize = 100_000;
 
     pub fn from_scene(scene: &Scene) -> Result<Self, String> {
         scene.world.validate()?;
@@ -148,7 +148,7 @@ impl RenderFrame2D {
                 format!("Invalid 2D render component on entity {}: {error}", entity.id.0)
             })?;
             if items.len() >= Self::MAX_ITEMS {
-                return Err("Render frame exceeds the 1,000,000 item safety limit".into());
+                return Err("Render frame exceeds the 100,000 item safety limit".into());
             }
             items.push(RenderItem2D {
                 entity_id: entity.id,
