@@ -49,6 +49,7 @@ say("Player component health: {health}")
 say("Player component name: {display_name}")
 
 // 4. Input action mapping and simulation step
+call game_runtime_start()
 call game_input_context("gameplay", 10)
 call game_input_bind_button("gameplay", "key_right", "move_right")
 call game_input_bind_button("gameplay", "key_jump", "jump")
@@ -131,4 +132,8 @@ call game_draw_line(32, 92, 928, 92, 2, "#34465E")
 call game_runtime_render()
 call game_frame_present()
 
+call game_runtime_pause()
+call game_runtime_resume()
+call game_runtime_stop()
+say("Session pause/resume/stop: completed")
 say("=== TEST PROGRAM FINISHED ===")
