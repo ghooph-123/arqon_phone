@@ -534,7 +534,7 @@ fn liquid_glass_command_center_example_runs() {
         |_| {},
     ).expect("Liquid Glass command center example should execute");
     assert!(output.contains("@ARQON_GFX|glass_panel|"));
-    assert!(output.contains("@ARQON_GFX|backdrop_blur|") == false);
+    assert!(output.matches("@ARQON_GFX|glass_panel|").count() >= 10);
     assert!(output.contains("@ARQON_GFX|round_rect|"));
     assert!(output.contains("@ARQON_GFX|present"));
 }
