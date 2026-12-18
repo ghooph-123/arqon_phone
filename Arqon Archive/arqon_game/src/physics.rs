@@ -1,5 +1,5 @@
-//! Transform-aware collider components and a generic overlap detection system.
-//! This module reports overlaps; it does not resolve penetration or apply forces.
+//! Transform-aware collider components, overlap events, and an optional 2D
+//! rigid-body solver. The solver is discrete and does not model angular motion.
 
 use crate::collision::{Aabb2, Aabb3, Circle2, CollisionShape, Sphere3};
 use crate::runtime::{Entity, EntityId, RuntimeWorld, Transform3D};
