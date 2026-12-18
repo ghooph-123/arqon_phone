@@ -23,7 +23,7 @@
 - `snapshot`: versioned snapshot validation, bounded encoding, decoding, and restore.
 - `input`: named contexts, priority, button/axis bindings, and resolved action frames.
 - `collision` and `physics`: validated 2D/3D shape queries, transform-aware colliders, and bounded discrete overlap detection.
-- `render`: renderer-neutral 2D primitives, image/sprite assets, bounded tilemap expansion, and deterministic scene render extraction.
+- `render`: renderer-neutral 2D primitives, image/sprite assets, bounded tilemap expansion, and deterministic scene render extraction; the browser host culls offscreen tilemap cells for explicit camera renders.
 - `inventory`, `objects`, `interactions`, and `camera`: optional reusable helpers; none is required by every game.
 
 ### Arqon-authored API: `libraries/game.arq`
