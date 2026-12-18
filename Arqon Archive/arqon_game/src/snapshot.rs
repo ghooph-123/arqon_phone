@@ -22,9 +22,9 @@ struct SnapshotWriter { bytes: Vec<u8> }
 impl Write for SnapshotWriter {
     fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
         let next_len = self.bytes.len().checked_add(buffer.len())
-            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "snapshot size overflow"))?;
+            .ok_or_else(|| io::Error::other("snapshot size overflow"))?;
         if next_len > MAX_GAME_SNAPSHOT_BYTES {
-            return Err(io::Error::new(io::ErrorKind::Other, "snapshot size limit exceeded"));
+            return Err(io::Error::other("snapshot size limit exceeded"));
         }
         self.bytes.extend_from_slice(buffer);
         Ok(buffer.len())
