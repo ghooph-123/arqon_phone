@@ -139,6 +139,7 @@ impl InputActionMap {
     pub fn context_mut(&mut self, name: &str) -> Option<&mut InputContext> { self.contexts.get_mut(name) }
 
     pub fn evaluate(&self, input: &InputFrame) -> Result<ActionFrame, String> {
+        self.validate()?;
         input.validate()?;
         let mut contexts: Vec<_> = self.contexts.values()
             .filter(|context| self.enabled.contains(&context.name))
@@ -286,6 +287,19 @@ mod tests {
 
         let input = InputFrame { buttons_down: vec!["host.space".into()], ..InputFrame::default() };
         assert!(!map.evaluate(&input).unwrap().is_down("confirm"));
+    }
+
+    #[test]
+    fn evaluation_rejects_contexts_corrupted_through_mutable_access() {
+        let mut context = InputContext::new("gameplay", 0).unwrap();
+        context.bind_axis("move", "move", 1.0, 0.1).unwrap();
+        let mut map = InputActionMap::new();
+        map.register_context(context).unwrap();
+        map.set_enabled("gameplay", true).unwrap();
+        if let Some(InputBinding::Axis { deadzone, .. }) = map.context_mut("gameplay").unwrap().bindings.first_mut() {
+            *deadzone = 1.0;
+        }
+        assert!(map.evaluate(&InputFrame::default()).is_err());
     }
 
     #[test]
