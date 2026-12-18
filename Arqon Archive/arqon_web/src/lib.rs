@@ -332,9 +332,13 @@ impl BrowserGameHost {
                 let key = Self::text(&args, 1)?;
                 let value = Self::to_json(&args[2])?;
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
+                if value.to_string().len() > 1_048_576 { return Err("Component payload exceeds 1 MiB".into()); }
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                if !entity.components.contains_key(&key) && entity.components.len() >= 4096 {
+                    return Err("Entity component limit reached".into());
+                }
                 entity.components.insert(key, value);
-                entity.validate()?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_component_get" => (|| {
@@ -361,6 +365,37 @@ impl BrowserGameHost {
                 if args.len() != 1 { return Err("game_runtime_restore expects encoded snapshot text".into()); }
                 let encoded = Self::text(&args, 0)?;
                 self.session.restore_snapshot(GameSnapshot::decode(&encoded)?)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_line" => (|| {
+                if args.len() != 6 { return Err("entity_draw_line expects ID, endpoint X/Y, width, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let to = [Self::number(&args, 1)?, Self::number(&args, 2)?];
+                let width = Self::number(&args, 3)?;
+                let color = Self::text(&args, 4)?;
+                let layer = Self::number(&args, 5)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Line { to, width, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_text" => (|| {
+                if args.len() != 6 { return Err("entity_draw_text expects ID, text, size, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let value = Self::text(&args, 1)?;
+                let size = Self::number(&args, 2)?;
+                let color = Self::text(&args, 3)?;
+                let layer = Self::number(&args, 4)?;
+                if args.len() != 5 { return Err("entity_draw_text expects 5 arguments".into()); }
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Text { value, size, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_render_frame" => (|| {
