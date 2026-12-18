@@ -3003,7 +3003,8 @@ mod tests {
     #[test]
     fn replay_execution_supports_native_host_functions() {
         let outcome = run_with_replay_and_libraries_and_native_functions(
-            "let echoed = call native_echo(\"Arqon\")\\nsay(echoed)",
+            r#"let echoed = call native_echo("Arqon")
+say(echoed)"#,
             &HashMap::new(),
             &[],
             17,
@@ -3015,7 +3016,7 @@ mod tests {
                 }
             },
         ).unwrap();
-        assert_eq!(outcome.output, "Arqon\\n");
+        assert_eq!(outcome.output, "Arqon\n");
         assert!(outcome.prompt.is_none());
     }
 
