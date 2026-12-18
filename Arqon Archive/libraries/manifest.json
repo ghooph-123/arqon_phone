@@ -32,10 +32,10 @@
     },
     {
       "name": "game",
-      "version": "0.12.0",
+      "version": "0.13.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral game sessions, multi-scene lifecycle, input actions, components, snapshots, 2D rigid-body physics, collision events, entity inventories, generic interactions, image and sprite-atlas rendering, and 2D Graphics integration.",
+      "description": "Genre-neutral game sessions, multi-scene lifecycle, input actions, components, snapshots, 2D rigid-body physics, collision events, entity inventories, generic interactions, image, sprite-atlas and animated-sprite rendering, and 2D Graphics integration.",
       "dependencies": [],
       "targets": [
         "web"
@@ -71,7 +71,8 @@
         "interaction-requests",
         "interaction-validation",
         "image-rendering",
-        "sprite-atlas-rendering"
+        "sprite-atlas-rendering",
+        "animated-sprite-rendering"
       ]
     }
   ]
