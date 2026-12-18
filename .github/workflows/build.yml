@@ -596,6 +596,32 @@ jobs:
           index.write_text(html, encoding="utf-8")
           PY
 
+      - name: Validate generated browser and desktop assets
+        run: |
+          node --check site/service-worker.js
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, re
+          html = Path("arqon_studio/ui/graphics.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script(?:\\s+[^>]*)?>(.*?)</script>', html, re.S)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one Graphics window script, found {len(scripts)}")
+          Path("/tmp/arqon-graphics-window-check.mjs").write_text(scripts[0], encoding="utf-8")
+          for path in [
+              "site/manifest.webmanifest",
+              "libraries/manifest.json",
+              "arqon_studio/tauri.conf.json",
+              "arqon_studio/capabilities/default.json",
+          ]:
+              json.loads(Path(path).read_text(encoding="utf-8"))
+          worker = Path("site/service-worker.js").read_text(encoding="utf-8")
+          if 'arqon-studio-v31' not in worker:
+              raise SystemExit("Service Worker cache version is missing or stale")
+          if 'Content-Security-Policy' not in Path("site/index.html").read_text(encoding="utf-8"):
+              raise SystemExit("Browser editor Content Security Policy is missing")
+          PY
+          node --check /tmp/arqon-graphics-window-check.mjs
+
       - name: Upload website
         uses: actions/upload-pages-artifact@v3
         with:
