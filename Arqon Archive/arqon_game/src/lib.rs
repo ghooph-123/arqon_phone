@@ -146,17 +146,20 @@ impl ItemDefinition {
         for action in &self.actions {
             action.validate()?;
         }
-        let metadata_bytes = self.name.len()
+        if self.metadata_size() > 1_048_576 {
+            return Err("Item definition metadata exceeds 1 MiB".into());
+        }
+        Ok(())
+    }
+
+    fn metadata_size(&self) -> usize {
+        self.name.len()
             .saturating_add(self.tags.iter().map(String::len).sum::<usize>())
             .saturating_add(property_map_size(&self.properties))
             .saturating_add(self.actions.iter().fold(0usize, |total, action| {
                 total.saturating_add(action.name.len()).saturating_add(property_map_size(&action.parameters))
             }))
-            .saturating_add(self.texture.as_ref().map_or(0, String::len));
-        if metadata_bytes > 1_048_576 {
-            return Err("Item definition metadata exceeds 1 MiB".into());
-        }
-        Ok(())
+            .saturating_add(self.texture.as_ref().map_or(0, String::len))
     }
 }
 
@@ -181,6 +184,10 @@ impl ItemRegistry {
     pub fn register(&mut self, definition: ItemDefinition) -> Result<(), String> {
         self.validate()?;
         definition.validate()?;
+        let current_bytes = self.definitions.values().fold(0usize, |total, item| total.saturating_add(item.metadata_size()));
+        if current_bytes.saturating_add(definition.metadata_size()) > 64 * 1024 * 1024 {
+            return Err("Item registry metadata exceeds 64 MiB".into());
+        }
         if self.definitions.len() >= Self::MAX_DEFINITIONS {
             return Err("Item registry exceeds the limit of 65,536 definitions".into());
         }
@@ -217,8 +224,13 @@ impl ItemRegistry {
             return Err("Item registry size or name index is inconsistent".into());
         }
         let mut unique_names = HashSet::new();
+        let mut total_metadata_bytes = 0usize;
         for (id, definition) in &self.definitions {
             definition.validate()?;
+            total_metadata_bytes = total_metadata_bytes.saturating_add(definition.metadata_size());
+            if total_metadata_bytes > 64 * 1024 * 1024 {
+                return Err("Item registry metadata exceeds 64 MiB".into());
+            }
             if *id != definition.id || !unique_names.insert(definition.name.to_lowercase()) {
                 return Err("Item registry contains inconsistent IDs or duplicate names".into());
             }
