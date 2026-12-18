@@ -33,6 +33,7 @@ impl Default for SceneManager {
 
 impl SceneManager {
     pub const MAX_SCENES: usize = 4096;
+    pub const MAX_TOTAL_ENTITIES: usize = 1_000_000;
 
     pub fn new() -> Self { Self::default() }
 
@@ -44,6 +45,10 @@ impl SceneManager {
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
         if self.scenes.len() >= Self::MAX_SCENES {
             return Err("Scene manager exceeds 4096 scenes".into());
+        }
+        let existing_entities = self.scenes.values().map(|scene| scene.world.len()).sum::<usize>();
+        if existing_entities.saturating_add(world.len()) > Self::MAX_TOTAL_ENTITIES {
+            return Err("Scene manager exceeds 1,000,000 total entities".into());
         }
         world.validate()?;
         let id = SceneId(self.next_scene_id);
@@ -100,7 +105,25 @@ impl SceneManager {
     pub fn len(&self) -> usize { self.scenes.len() }
     pub fn is_empty(&self) -> bool { self.scenes.is_empty() }
 
+    pub fn validate_limits(&self) -> Result<(), String> {
+        if self.scenes.len() > Self::MAX_SCENES {
+            return Err("Scene manager exceeds 4096 scenes".into());
+        }
+        let total_entities = self.scenes.values().map(|scene| scene.world.len()).sum::<usize>();
+        if total_entities > Self::MAX_TOTAL_ENTITIES {
+            return Err("Scene manager exceeds 1,000,000 total entities".into());
+        }
+        if self.next_scene_id == 0 || self.scenes.keys().next_back().is_some_and(|last| last.0 >= self.next_scene_id) {
+            return Err("Scene ID allocator is not ahead of existing scenes".into());
+        }
+        if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
+            return Err("Active scene reference is invalid".into());
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_limits()?;
         if self.scenes.len() > Self::MAX_SCENES {
             return Err("Scene manager exceeds 4096 scenes".into());
         }
