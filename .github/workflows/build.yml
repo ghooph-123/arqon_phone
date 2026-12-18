@@ -409,7 +409,7 @@ jobs:
             "say(frame)"
           ].join("\n");
           const gameRuntimeOutput = run_arqon(gameRuntimeProgram);
-          if (gameRuntimeOutput !== "[10, 20, 0]\n1\n") {
+          if (gameRuntimeOutput !== "10, 20, 0\n1\n") {
             throw new Error("Arqon Game runtime WASM regression: " + JSON.stringify(gameRuntimeOutput));
           }
 

@@ -707,7 +707,8 @@ say(call game_event_queue_count(queue))
 let request = call game_interaction_request_new(7, 1, 2, "open", [])
 let cancelled = call game_interaction_request_cancel(request)
 say(cancelled nm 0)
-let cancelled_request = cancelled nm 1\nsay(cancelled_request nm 5)
+let cancelled_request = cancelled nm 1
+say(cancelled_request nm 5)
 let rejected_again = call game_interaction_request_reject(cancelled nm 1)
 say(rejected_again nm 0)
 "#;
@@ -715,6 +716,6 @@ say(rejected_again nm 0)
         .expect("Game event query and interaction shortcut APIs should execute");
     assert_eq!(
         output,
-        "2\\nTrue\\nFalse\\nTrue\\n1\\n2\\nTrue\\ncancelled\\nFalse\\n"
+        "2\nTrue\nFalse\nTrue\n1\n2\nTrue\ncancelled\nFalse\n"
     );
 }

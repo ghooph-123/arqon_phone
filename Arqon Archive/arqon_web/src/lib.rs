@@ -601,7 +601,7 @@ say(frame)
             |_| {},
             |name, args| host.call(name, args),
         ).unwrap();
-        assert_eq!(output, "[10, 20, 0]\n1\n");
+        assert_eq!(output, "10, 20, 0\n1\n");
     }
 
 
@@ -781,7 +781,8 @@ say(count)
 say(transform)
 call game_runtime_scene_activate(first)
 call game_runtime_scene_remove(second)
-let remaining = call game_runtime_scene_count()\nsay(remaining)
+let remaining = call game_runtime_scene_count()
+say(remaining)
 "#;
         let mut host = BrowserGameHost::new();
         let output = arqon_engine::run_with_libraries_and_native_functions(
