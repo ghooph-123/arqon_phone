@@ -189,8 +189,8 @@ impl RuntimeScheduler {
             let system_name = self.systems[index].system.name().to_string();
             self.systems[index].system.update(world, &frame, events)
                 .map_err(|error| format!("System '{}': {}", system_name, error))?;
-            world.validate().map_err(|error| format!("System '{}': invalid world state: {}", system_name, error))?;
         }
+        world.validate().map_err(|error| format!("Scheduler produced invalid world state: {}", error))?;
         self.tick = frame_number;
         Ok(frame_number)
     }
