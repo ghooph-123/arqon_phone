@@ -1203,7 +1203,7 @@ impl<'a> Runtime<'a> {
     fn new(
         input: &'a mut dyn FnMut(&str) -> Result<String, String>,
         on_output: &'a mut dyn FnMut(&str),
-        native_function: &'a mut dyn FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
+        native_function: &'a mut NativeFunction<'a>,
         replay_seed: Option<u64>,
     ) -> Self {
         Self {
