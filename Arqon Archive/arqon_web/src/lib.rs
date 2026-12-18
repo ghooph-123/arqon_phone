@@ -167,6 +167,9 @@ impl BrowserGameHost {
             }
         }
         commands.push_str("@ARQON_GFX|present\n");
+        if commands.len() > 16 * 1024 * 1024 {
+            return Err("Generated Graphics command stream exceeds 16 MiB".into());
+        }
         Ok(commands)
     }
 
@@ -260,8 +263,10 @@ impl BrowserGameHost {
                 let world = self.session.scenes.active_world_mut()
                     .ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                entity.transform.position = position;
-                entity.transform.validate()?;
+                let mut transform = entity.transform;
+                transform.position = position;
+                transform.validate()?;
+                entity.transform = transform;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_set_transform" => (|| {
@@ -315,8 +320,13 @@ impl BrowserGameHost {
                 if tag.trim().is_empty() || tag.len() > 1024 { return Err("Entity tag must contain 1 to 1024 bytes".into()); }
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.tags.iter().any(|value| value == &tag) { entity.tags.push(tag); }
-                entity.validate()?;
+                if !entity.tags.iter().any(|value| value == &tag) {
+                    let mut updated = entity.clone();
+                    if updated.tags.len() >= 4096 { return Err("Entity tag limit reached".into()); }
+                    updated.tags.push(tag);
+                    updated.validate()?;
+                    *entity = updated;
+                }
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_has_tag" => (|| {
@@ -421,16 +431,14 @@ impl BrowserGameHost {
                 if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
                 if value.to_string().len() > 1_048_576 { return Err("Component payload exceeds 1 MiB".into()); }
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.components.contains_key(&key) && entity.components.len() >= 4096 {
-                    return Err("Entity component limit reached".into());
-                }
-                entity.components.insert(key, value);
+                entity.set_component(key, &value)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_component_get" => (|| {
                 if args.len() != 2 { return Err("entity_component_get expects entity ID and key".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let key = Self::text(&args, 1)?;
+                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
                 let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
                 Ok(entity.components.get(&key).map(Self::from_json).unwrap_or(Value::List(Vec::new())))
@@ -439,6 +447,7 @@ impl BrowserGameHost {
                 if args.len() != 2 { return Err("entity_component_remove expects entity ID and key".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let key = Self::text(&args, 1)?;
+                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
                 Ok(Value::Bool(entity.remove_component(&key).is_some()))
@@ -486,7 +495,9 @@ impl BrowserGameHost {
             "native_game_runtime_render_frame" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
-                serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
+                let encoded = serde_json::to_string(&frame).map_err(|error| format!("Could not encode render frame: {error}"))?;
+                if encoded.len() > 16 * 1024 * 1024 { return Err("Encoded render frame exceeds 16 MiB".into()); }
+                Ok(Value::Text(encoded))
             })(),
             "native_game_runtime_render_commands" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_commands expects no arguments".into()); }
