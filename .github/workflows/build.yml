@@ -361,6 +361,7 @@ jobs:
           }
 
           const gameFacadeProgram = [
+            "lib graphics",
             "lib game",
             'call game_window("Arqon Game API", 800, 600)',
             'call game_frame_clear("#101010")',
