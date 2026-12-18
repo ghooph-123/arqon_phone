@@ -43,6 +43,7 @@ impl Inventory {
     pub fn insert(&mut self, item: ItemId, amount: u32, registry: &ItemRegistry) -> Result<(), String> {
         if amount == 0 { return Err("Item amount must be greater than zero".into()); }
         let definition = registry.get(item).ok_or_else(|| "Item is not registered".to_string())?;
+        definition.validate()?;
         let mut next = self.slots.clone();
         let stack_limit = if definition.stackable { definition.max_stack } else { 1 };
         let mut remaining = amount;
@@ -79,7 +80,8 @@ impl Inventory {
     /// Removes the entire amount or leaves the inventory unchanged.
     pub fn remove(&mut self, item: ItemId, amount: u32, registry: &ItemRegistry) -> Result<(), String> {
         if amount == 0 { return Err("Item amount must be greater than zero".into()); }
-        if registry.get(item).is_none() { return Err("Item is not registered".into()); }
+        let definition = registry.get(item).ok_or_else(|| "Item is not registered".to_string())?;
+        definition.validate()?;
         if self.count(item) < amount as u64 { return Err("Not enough items in inventory".into()); }
 
         let mut remaining = amount;
@@ -104,6 +106,7 @@ impl Inventory {
         for stack in self.slots.iter().flatten() {
             let definition = registry.get(stack.item)
                 .ok_or_else(|| "Inventory contains an unregistered item".to_string())?;
+            definition.validate()?;
             let limit = if definition.stackable { definition.max_stack } else { 1 };
             if stack.count == 0 || stack.count > limit {
                 return Err(format!(
