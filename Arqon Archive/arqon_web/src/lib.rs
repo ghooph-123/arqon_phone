@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
 use arqon_game::{
-    runtime::{Entity, EntityId, InputFrame},
+    runtime::{Entity, EntityId, InputFrame, Transform3D},
+    scenes::SceneId,
     input::InputContext,
     snapshot::GameSnapshot,
     render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
@@ -179,9 +180,33 @@ impl BrowserGameHost {
         let result = match name {
             "native_game_runtime_scene" => (|| {
                 if args.len() != 1 { return Err("game_runtime_scene expects 1 argument".into()); }
-                self.session.create_scene(Self::text(&args, 0)?)?;
+                let id = self.session.create_scene(Self::text(&args, 0)?)?;
+                Ok(Value::Number(id.0 as f64))
+            })(),
+            "native_game_runtime_scene_activate" => (|| {
+                if args.len() != 1 { return Err("game_runtime_scene_activate expects a scene ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                self.session.scenes.activate(SceneId(id.0))?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_runtime_scene_remove" => (|| {
+                if args.len() != 1 { return Err("game_runtime_scene_remove expects a scene ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                self.session.scenes.remove_scene(SceneId(id.0))?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_scene_count" => {
+                if !args.is_empty() { Err("game_runtime_scene_count expects no arguments".into()) }
+                else { Ok(Value::Number(self.session.scenes.len() as f64)) }
+            },
+            "native_game_runtime_scene_active" => {
+                if !args.is_empty() { Err("game_runtime_scene_active expects no arguments".into()) }
+                else {
+                    Ok(self.session.scenes.active_scene_id()
+                        .map(|id| Value::Number(id.0 as f64))
+                        .unwrap_or(Value::List(Vec::new())))
+                }
+            },
             "native_game_runtime_start" => (|| {
                 if !args.is_empty() { return Err("game_runtime_start expects no arguments".into()); }
                 self.session.start()?;
@@ -238,6 +263,32 @@ impl BrowserGameHost {
                 entity.transform.position = position;
                 entity.transform.validate()?;
                 Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_set_transform" => (|| {
+                if args.len() != 11 { return Err("entity_set_transform expects ID, position XYZ, rotation XYZW, and scale XYZ".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let transform = Transform3D {
+                    position: [Self::number(&args, 1)?, Self::number(&args, 2)?, Self::number(&args, 3)?],
+                    rotation: [Self::number(&args, 4)?, Self::number(&args, 5)?, Self::number(&args, 6)?, Self::number(&args, 7)?],
+                    scale: [Self::number(&args, 8)?, Self::number(&args, 9)?, Self::number(&args, 10)?],
+                };
+                transform.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.transform = transform;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_transform" => (|| {
+                if args.len() != 1 { return Err("entity_transform expects an entity ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                let t = entity.transform;
+                Ok(Value::List(vec![
+                    Value::Number(t.position[0]), Value::Number(t.position[1]), Value::Number(t.position[2]),
+                    Value::Number(t.rotation[0]), Value::Number(t.rotation[1]), Value::Number(t.rotation[2]), Value::Number(t.rotation[3]),
+                    Value::Number(t.scale[0]), Value::Number(t.scale[1]), Value::Number(t.scale[2]),
+                ]))
             })(),
             "native_game_runtime_entity_position" => (|| {
                 if args.len() != 1 { return Err("game_runtime_entity_position expects 1 argument".into()); }
@@ -711,6 +762,33 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|rect|12|24|32|48|#ffffff"));
         assert!(output.contains("@ARQON_GFX|text|20|90|18|#ffeeaa|Hello"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn scene_switching_and_full_entity_transforms_are_exposed_to_arqon() {
+        let source = r#"
+lib game
+let first = call game_runtime_scene("menu")
+let second = call game_runtime_scene("level")
+call game_runtime_scene_activate(second)
+let entity = call game_runtime_entity("avatar")
+call game_runtime_entity_set_transform(entity, 10, 20, 3, 0, 0, 0, 1, 2, 3, 1)
+let transform = call game_runtime_entity_transform(entity)
+let active = call game_runtime_scene_active()
+let count = call game_runtime_scene_count()
+say(active)
+say(count)
+say(transform)
+call game_runtime_scene_activate(first)
+call game_runtime_scene_remove(second)
+say(call game_runtime_scene_count())
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "2\n2\n10, 20, 3, 0, 0, 0, 1, 2, 3, 1\n1\n");
     }
 
 }
