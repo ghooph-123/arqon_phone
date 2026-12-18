@@ -42,7 +42,7 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
-        self.validate()?;
+        self.validate_structure()?;
         world.validate()?;
         if self.scenes.len() >= Self::MAX_SCENES {
             return Err("Scene manager exceeds its 65,536 scene limit".into());
@@ -62,9 +62,9 @@ impl SceneManager {
     }
 
     pub fn activate(&mut self, id: SceneId) -> Result<Option<SceneId>, String> {
-        if !self.scenes.contains_key(&id) {
-            return Err("Scene does not exist".into());
-        }
+        self.validate_structure()?;
+        let scene = self.scenes.get(&id).ok_or_else(|| "Scene does not exist".to_string())?;
+        scene.world.validate()?;
         let previous = self.active_scene;
         self.active_scene = Some(id);
         Ok(previous)
@@ -100,7 +100,7 @@ impl SceneManager {
     pub fn len(&self) -> usize { self.scenes.len() }
     pub fn is_empty(&self) -> bool { self.scenes.is_empty() }
 
-    pub fn validate(&self) -> Result<(), String> {
+    fn validate_structure(&self) -> Result<(), String> {
         if self.scenes.len() > Self::MAX_SCENES {
             return Err("Scene manager exceeds its 65,536 scene limit".into());
         }
@@ -115,6 +115,13 @@ impl SceneManager {
             if id.0 == 0 || *id != scene.id {
                 return Err("Scene map key does not match a valid scene ID".into());
             }
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_structure()?;
+        for scene in self.scenes.values() {
             scene.world.validate()?;
         }
         Ok(())
