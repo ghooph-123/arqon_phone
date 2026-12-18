@@ -32,6 +32,8 @@ impl Default for SceneManager {
 }
 
 impl SceneManager {
+    pub const MAX_SCENES: usize = 65_536;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn create_scene(&mut self, name: impl Into<String>) -> Result<SceneId, String> {
@@ -40,11 +42,19 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
+        self.validate()?;
         world.validate()?;
+        if self.scenes.len() >= Self::MAX_SCENES {
+            return Err("Scene manager exceeds its 65,536 scene limit".into());
+        }
         let id = SceneId(self.next_scene_id);
-        self.next_scene_id = self.next_scene_id.checked_add(1)
+        let next_scene_id = self.next_scene_id.checked_add(1)
             .ok_or_else(|| "Scene ID space exhausted".to_string())?;
+        if id.0 == 0 || self.scenes.keys().next_back().is_some_and(|last| id.0 <= last.0) {
+            return Err("Scene manager next scene ID is not ahead of existing scenes".into());
+        }
         self.scenes.insert(id, Scene { id, world });
+        self.next_scene_id = next_scene_id;
         if self.active_scene.is_none() {
             self.active_scene = Some(id);
         }
@@ -91,12 +101,19 @@ impl SceneManager {
     pub fn is_empty(&self) -> bool { self.scenes.is_empty() }
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.scenes.len() > Self::MAX_SCENES {
+            return Err("Scene manager exceeds its 65,536 scene limit".into());
+        }
+        let highest_id = self.scenes.keys().next_back().map(|id| id.0).unwrap_or(0);
+        if self.next_scene_id == 0 || self.next_scene_id <= highest_id {
+            return Err("Scene manager next scene ID is not ahead of existing scenes".into());
+        }
         if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
             return Err("Active scene reference is invalid".into());
         }
         for (id, scene) in &self.scenes {
-            if *id != scene.id {
-                return Err("Scene map key does not match scene ID".into());
+            if id.0 == 0 || *id != scene.id {
+                return Err("Scene map key does not match a valid scene ID".into());
             }
             scene.world.validate()?;
         }
@@ -144,5 +161,22 @@ mod tests {
         let mut manager = SceneManager::new();
         assert!(manager.activate(SceneId(99)).is_err());
         assert!(manager.remove_scene(SceneId(99)).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn rejects_deserialized_manager_with_reused_next_scene_id() {
+        let mut manager = SceneManager::new();
+        manager.create_scene("existing").unwrap();
+        let mut encoded = serde_json::to_value(manager).unwrap();
+        encoded["next_scene_id"] = serde_json::json!(1);
+        let mut decoded: SceneManager = serde_json::from_value(encoded).unwrap();
+        assert!(decoded.validate().is_err());
+        assert!(decoded.create_scene("replacement").is_err());
     }
 }
