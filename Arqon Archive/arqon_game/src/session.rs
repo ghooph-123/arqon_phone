@@ -96,7 +96,6 @@ impl GameSession {
             return Err("Frame delta must be finite and between 0 and 1 second".into());
         }
         if self.state != RuntimeState::Running { return Ok(false); }
-        self.scenes.validate()?;
         let next_elapsed = self.elapsed_seconds + delta_seconds;
         if !next_elapsed.is_finite() {
             return Err("Game session elapsed time overflowed".into());
