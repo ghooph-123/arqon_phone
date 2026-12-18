@@ -2,7 +2,7 @@
 
 **Status:** generic runtime foundation under development; Rust remains temporary bootstrap code.
 **Core:** no Game-specific syntax is added to Arqon Core.
-**Public library:** `libraries/game.arq` currently exposes only a small 2D drawing facade over Graphics.
+**Public library:** `libraries/game.arq` exposes the generic session, scene/entity, input-action, component, snapshot, collision, camera, and scene-rendering APIs. Graphics remains the 2D presentation backend.
 
 ## Responsibility boundaries
 
@@ -35,15 +35,15 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 ## Current limitations
 
 - The Rust runtime is still bootstrap code; the final developer-facing implementation must be authored in `.arq`.
-- The `.arq` Game facade currently provides immediate 2D drawing only.
-- Generic scene/entity authoring and continuous GameSession execution are not yet connected to the Arqon library and Studio.
-- The host bridge from generic `RenderFrame2D` to Graphics is not yet complete.
+- Game session execution is currently driven by explicit `game_runtime_step(...)` calls; Studio does not yet own an autonomous fixed-step loop or device-input mapping UI.
+- `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
+- Scene rendering currently projects position and scale into 2D. Rotation-aware drawing, camera application, and a full automatic Studio game loop remain future integration work.
 - Collision detection is discrete overlap detection, not a complete physics solver.
 - Graphics remains a 2D renderer; generic 3D rendering is not implemented.
 
 ## Verification
 
-`arqon_game` tests and `foundation_check` validate generic runtime behavior. Browser smoke tests validate the Graphics and Core interfaces. No claim of a production-ready or fully self-hosted Game implementation should be made until the Arqon-authored API, host bridge, and supported-target CI are complete.
+`arqon_game` tests and `foundation_check` validate generic runtime behavior. Browser/WASM integration tests validate the Game host bridge, input actions, entity components, snapshot round-tripping, and conversion of scene render items into Graphics commands. No claim of a production-ready or fully self-hosted Game implementation should be made until the Arqon-authored API, host bridge, and supported-target CI are complete.
 
 
 ## Arqon-authored collision layer
