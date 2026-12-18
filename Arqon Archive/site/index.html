@@ -665,6 +665,11 @@
       gameContext = null;
       graphicsBuffer = null;
       graphicsBufferContext = null;
+      graphicsCommands = [];
+      graphicsCommandBytes = 0;
+      graphicsCommandOverflow = false;
+      graphicsImages.clear();
+      graphicsImageLimitWarned = false;
       if(graphicsAnimationFrame){cancelAnimationFrame(graphicsAnimationFrame);graphicsAnimationFrame=0;}
     }
 
