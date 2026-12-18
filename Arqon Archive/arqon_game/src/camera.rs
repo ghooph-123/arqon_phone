@@ -36,9 +36,10 @@ impl Camera2D {
         if !target_x.is_finite() || !target_y.is_finite() {
             return Err("Camera target must be finite".into());
         }
-        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
-            return Ok(());
+        if !delta_seconds.is_finite() || delta_seconds < 0.0 {
+            return Err("Camera delta time must be finite and non-negative".into());
         }
+        if delta_seconds == 0.0 { return Ok(()); }
         let amount = if self.smoothing == 0.0 {
             1.0
         } else {
