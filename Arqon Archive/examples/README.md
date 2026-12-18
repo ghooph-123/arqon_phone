@@ -1,34 +1,46 @@
 # Примеры программ Arqon
 
-Примеры Graphics подключают библиотеку через `lib graphics` и не изменяют Core.
+Примеры рассчитаны на актуальный Arqon Core v1.1. Нормативные правила находятся в `ARQON_SPEC.md`.
 
-Все файлы в этой папке используют только конструкции, входящие в замороженный Arqon Core v1.0.
-
-## Список
+## Core
 
 | Файл | Что демонстрирует |
 |---|---|
 | 01_hello_world.arq | вывод и базовая структура программы |
-| 02_variables_and_lists.arq | переменные, изменение, список, размер и индексация |
-| 03_functions_and_conditions.arq | функции, параметры, ret, call и if/elif/else |
-| 04_interactive_quiz.arq | inp, сравнение строк, условия и подсчёт результата |
-| 05_inventory_loop.arq | while, список, индексация и вывод |
-| 06_random_choice.arq | оба режима random |
+| 02_variables_and_lists.arq | переменные, изменение, списки и индексация |
+| 03_functions_and_conditions.arq | функции, параметры, возврат и условия |
+| 04_interactive_quiz.arq | ввод, сравнение строк и подсчёт результата |
+| 05_inventory_loop.arq | циклы, списки и изменение состояния |
+| 06_random_choice.arq | диапазонный и выборочный режимы random |
+| 07_last_signal.arq | интерактивная программа с несколькими вводами |
 
-## Как запускать
+## Graphics
 
-Открой файл в Arqon Studio или браузерном редакторе и нажми «Запустить». В интерактивной викторине введи ответы в терминале вывода.
+| Файл | Что демонстрирует |
+|---|---|
+| 11_graphics_primitives.arq | базовые 2D-примитивы |
+| 13_runtime_showcase.arq | полный набор команд Graphics |
+| 15_graphics_advanced.arq | кривые, градиенты и расширенные примитивы |
+| 16_liquid_glass_dashboard.arq | панели, размытие фона и скругления |
+| 17_liquid_glass_command_center.arq | составной интерфейс на Liquid Glass |
 
-Для викторины правильные ответы:
-1. Arqon
-2. say
+## Game
 
-Примеры намеренно небольшие: каждая программа показывает конкретные конструкции и может служить отправной точкой для собственных экспериментов.
+- `game_capability_test.arq` — проверка возможностей универсального Game API.
+- `libraries/game_example.arq` — минимальная сцена с выводом через Graphics.
 
-## Статус проверки
+Для логики Game достаточно `lib game`. Если программа использует рисование через фасад Game, подключай `lib graphics` перед `lib game`.
 
-Эти файлы включены в интеграционные тесты канонического Rust Engine. Проверка выполняется командой cargo test для пакета arqon_engine. Интерактивный пример тестируется с подстановкой заранее заданных ответов вместо реального ввода с клавиатуры.
+## Запуск и проверки
 
-| 15_graphics_advanced.arq | кривые, градиенты и расширенные 2D-примитивы |
-| 16_liquid_glass_dashboard.arq | полупрозрачные панели, backdrop blur, скругления и тени |
-| 17_liquid_glass_command_center.arq | полноценный монохромный Liquid Glass command center с панелями, метриками, задачами и графиком |
+Открой пример в Arqon Studio или браузерном редакторе и нажми «Запустить». Для интерактивной викторины ответы вводятся в терминале.
+
+Канонические регрессионные проверки:
+
+```sh
+cargo test --manifest-path arqon_engine/Cargo.toml --test examples
+cargo test --manifest-path arqon_game/Cargo.toml --all-targets
+cargo test --manifest-path arqon_web/Cargo.toml --all-targets
+```
+
+Эти проверки запускаются в CI вместе со сборкой WebAssembly и браузерными smoke-тестами.

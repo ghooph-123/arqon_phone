@@ -106,66 +106,6 @@ fn last_signal_story_runs_through_all_three_inputs() {
 
 
 #[test]
-fn blockworld_survival_session_crafts_and_mines() {
-    let source = include_str!("../../examples/08_blockworld.arq");
-    let mut answers = vec![
-        "Alex", "1", "1", "1", "4", "1", "4", "1", "3", "0"
-    ].into_iter();
-    let mut prompts = Vec::new();
-
-    let output = run_with_input(source, |prompt| {
-        prompts.push(prompt.to_string());
-        Ok(answers.next().expect("Blockworld requested an unexpected extra answer").to_string())
-    }).expect("Blockworld survival session should run without Engine errors");
-
-    assert_eq!(prompts.first().map(String::as_str), Some("Имя игрока: "));
-    assert!(output.contains("Добро пожаловать, Alex."));
-    assert!(output.contains("Ты собрал верстак."));
-    assert!(output.contains("Создана деревянная кирка."));
-    assert!(output.contains("Кирка звенит о породу."));
-    assert!(output.contains("СЕССИЯ ЗАВЕРШЕНА"));
-    assert!(output.contains("Спасибо за игру, Alex."));
-}
-
-
-#[test]
-fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
-    use std::collections::HashMap;
-    let game = format!("lib graphics\n{}", include_str!("../../examples/09_greenfall_2d.arq"));
-    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string())]);
-    let mut answers = vec!["d", "e", "q"].into_iter();
-    let output = run_with_libraries(&game, &libraries, |_| {
-        Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
-    }, |_| {}).expect("Greenfall must execute without Core errors");
-    assert!(output.contains("@ARQON_GFX|window|GREENFALL — Долина|800|600"));
-    assert!(output.contains("@ARQON_GFX|present"));
-    assert!(output.contains("Ты срубил дерево."));
-    assert!(output.contains("Дерево: 1   Камень: 0   Кристаллы: 0"));
-}
-
-
-#[test]
-fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
-    use std::collections::HashMap;
-    let game = include_str!("../../examples/10_forest_lights_mobile.arq");
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let output = run_with_libraries(game, &libraries, |_| {
-        panic!("Forest Lights must not request sequential input");
-    }, |_| {}).expect("The exact copy-paste Forest Lights program must run without Core errors");
-
-    assert!(output.contains("@ARQON_TOUCH|world|Лесные огни|800|600|8"));
-    assert!(output.contains("@ARQON_TOUCH|player|68|300"));
-    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 8);
-    assert_eq!(output.matches("@ARQON_TOUCH|wall|").count(), 6);
-    assert!(output.contains("@ARQON_TOUCH|exit|735|535"));
-    assert!(output.contains("@ARQON_TOUCH|start"));
-}
-
-
-#[test]
 fn lib_directive_loads_functions_from_supplied_library() {
     use std::collections::HashMap;
     use arqon_engine::run_with_libraries;
@@ -286,26 +226,6 @@ fn runtime_errors_in_library_report_library_source_line() {
 
 
 #[test]
-fn lost_observatory_game_declares_nine_collectibles_and_a_finish() {
-    use std::collections::HashMap;
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let output = run_with_libraries(
-        include_str!("../../examples/12_lost_observatory.arq"),
-        &libraries,
-        |_| Ok(String::new()),
-        |_| {},
-    ).expect("Lost Observatory game should execute");
-    assert!(output.contains("@ARQON_TOUCH|world|Затерянная обсерватория|900|600|9"));
-    assert!(output.contains("@ARQON_TOUCH|player|55|300"));
-    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 9);
-    assert!(output.contains("@ARQON_TOUCH|exit|835|65"));
-    assert!(output.contains("@ARQON_TOUCH|start"));
-}
-
-#[test]
 fn graphics_primitives_example_emits_complete_frame_commands() {
     use std::collections::HashMap;
     let libraries = HashMap::from([
@@ -354,46 +274,6 @@ fn runtime_graphics_showcase_uses_every_graphics_command() {
         assert!(output.contains(expected), "missing command: {expected}");
     }
     assert!(output.contains("Все команды graphics выполнены."));
-}
-
-
-#[test]
-fn platformer_library_calls_a_real_host_native_function() {
-    use arqon_engine::{run_with_libraries_and_native_functions, Value};
-    use std::collections::HashMap;
-
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let mut launch = None;
-    let output = run_with_libraries_and_native_functions(
-        include_str!("../../examples/14_platformer_world.arq"),
-        &libraries,
-        |_| panic!("Platformer startup must not request terminal input"),
-        |_| {},
-        |name, args| {
-            if name != "g_platformer_start_native" {
-                return None;
-            }
-            if args.len() != 2 {
-                return Some(Err("g_platformer_start_native expects title and seed".into()));
-            }
-            let title = match &args[0] {
-                Value::Text(value) => value.clone(),
-                _ => return Some(Err("Platformer title must be text".into())),
-            };
-            let seed = match &args[1] {
-                Value::Number(value) if *value >= 0.0 && *value <= u32::MAX as f64 && value.fract() == 0.0 => *value as u64,
-                _ => return Some(Err("Platformer seed must be a non-negative 32-bit integer".into())),
-            };
-            launch = Some((title, seed));
-            Some(Ok(Value::Bool(true)))
-        },
-    ).expect("Platformer library must invoke the host-native function");
-
-    assert!(output.is_empty(), "Game startup must not fake a runtime call through say(); unexpected output: {output:?}; launch: {launch:?}");
-    assert_eq!(launch, Some(("Arqon: Большой мир".to_string(), 20261216)));
 }
 
 
@@ -537,4 +417,305 @@ fn liquid_glass_command_center_example_runs() {
     assert!(output.matches("@ARQON_GFX|glass_panel|").count() >= 10);
     assert!(output.contains("@ARQON_GFX|round_rect|"));
     assert!(output.contains("@ARQON_GFX|present"));
+}
+
+#[test]
+fn game_library_camera_is_authored_in_arq_and_preserves_camera_operations() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let camera = call game_camera_new(800, 600, 0)
+say(call game_camera_valid(camera))
+let followed = call game_camera_follow(camera, 1200, 900, 1)
+say(followed)
+say(call game_camera_world_to_screen(followed, 1200, 900))
+say(call game_camera_screen_to_world(followed, 400, 300))
+say(call game_camera_visible_tile_bounds(followed, 16, 1))
+let invalid = call game_camera_new(0, 600, 0)
+say(call game_camera_valid(invalid))
+let smooth_camera = call game_camera_new(800, 600, 5)
+let smooth_followed = call game_camera_follow(smooth_camera, 1200, 900, 0.016)
+say((smooth_followed nm 0) > 0)
+say((smooth_followed nm 0) < 800)
+say((smooth_followed nm 1) > 0)
+say((smooth_followed nm 1) < 600)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored Game camera API should execute");
+    assert_eq!(
+        output,
+        "True\n800, 600, 800, 600, 0\n400, 300\n1200, 900\n49, 36, 101, 76\nFalse\nTrue\nTrue\nTrue\nTrue\n"
+    );
+}
+
+
+
+#[test]
+fn game_library_collision_and_collider_math_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let box_a = call game_aabb2(0, 0, 2, 1)
+let box_b = call game_aabb2(4, 0, 2, 1)
+let circle = call game_circle2(2.5, 0, 0.5)
+let near_miss = call game_circle2(1.9, 1.9, 1)
+say(call game_collision_shape_valid(box_a))
+say(call game_collision_overlap_result(box_a, box_b))
+say(call game_collision_overlap_result(box_a, circle))
+say(call game_collision_overlap_result(call game_aabb2(0, 0, 1, 1), near_miss))
+let box3 = call game_aabb3(0, 0, 0, 1, 1, 1)
+let sphere_touch = call game_sphere3(1.5, 0, 0, 0.5)
+let sphere_far = call game_sphere3(2.01, 0, 0, 1)
+say(call game_collision_overlap_result(box3, sphere_touch))
+say(call game_collision_overlap_result(sphere_far, call game_sphere3(0, 0, 0, 1)))
+say(call game_collision_overlap_result(box_a, sphere_touch))
+say(call game_collision_overlap_result(call game_circle2(0, 0, -1), circle))
+let local_box = call game_aabb2(1, 2, 2, 3)
+let offset = [2, -1, 0]
+let transform = [10, 20, 30, 0, 0, 0, 1, 2, 3, 4]
+let world_box = call game_collider_world_shape(local_box, offset, transform)
+say(world_box nm 0)
+say(call game_collision_shape_valid(world_box nm 1))
+let local_circle = call game_circle2(0, 0, 2)
+let non_uniform = [0, 0, 0, 0, 0, 0, 1, 2, 1, 1]
+let non_uniform_result = call game_collider_world_shape(local_circle, [0, 0, 0], non_uniform)
+say(non_uniform_result nm 0)
+let rotated = [0, 0, 0, 0, 0.70710678, 0, 0.70710678, 1, 1, 1]
+let rotated_result = call game_collider_world_shape(local_box, [0, 0, 0], rotated)
+say(rotated_result nm 0)
+let zero_scale = [0, 0, 0, 0, 0, 0, 1, 0, 1, 1]
+let zero_scale_result = call game_collider_world_shape(local_box, [0, 0, 0], zero_scale)
+say(zero_scale_result nm 0)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored collision and collider APIs should execute");
+    assert_eq!(
+        output,
+        "True\nTrue, True\nTrue, True\nTrue, False\nTrue, True\nTrue, False\nFalse, Cannot compare collision shapes from different dimensions\nFalse, Invalid left collision shape\nTrue\nTrue\nFalse\nFalse\nFalse\n"
+    );
+}
+
+
+#[test]
+fn game_library_inventory_and_objects_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let stackable = call game_item_definition_new(1, "Resource", True, 10)
+let unique = call game_item_definition_new(2, "Tool", False, 1)
+let registry = [stackable, unique]
+let bag = call game_inventory_new(2)
+let inserted = call game_inventory_insert_result(bag, 1, 15, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, 1))
+say(call game_inventory_valid(inserted nm 1, registry))
+let removed = call game_inventory_remove_result(inserted nm 1, 1, 12, registry)
+say(removed nm 0)
+say(call game_inventory_count(removed nm 1, 1))
+let full = call game_inventory_insert_result(removed nm 1, 1, 99, registry)
+say(full nm 0)
+let full_inventory = full nm 1
+let removed_inventory = removed nm 1
+say(full_inventory == removed_inventory)
+let tags = ["world.interactable", "custom.type"]
+let properties = [["mass", 2.5], ["label", "crate"]]
+let components = [["custom.health", [["current", 50], ["maximum", 50]]]]
+let definition = call game_object_definition_new(77, "Crate", tags, properties, components)
+say(call game_object_definition_valid(definition))
+say(call game_object_has_tag(definition, "WORLD.INTERACTABLE"))
+let instance = call game_object_instance_new(1, definition, 10, 20)
+let moving = call game_object_instance_velocity(instance, 4, -2)
+let stepped = call game_object_instance_step(moving, 0.5)
+say(stepped nm 0)
+let stepped_instance = stepped nm 1
+say(stepped_instance nm 2)
+say(stepped_instance nm 3)
+let store_step = call game_object_store_step([moving, instance], 0.1)
+say(store_step nm 0)
+let updated_instances = store_step nm 1
+let first_updated = updated_instances nm 0
+say(first_updated nm 2)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Arqon-authored inventory and object APIs should execute");
+    assert_eq!(
+        output,
+        "True\n15\nTrue\nTrue\n3\nFalse\nTrue\nTrue\nTrue\nTrue\n11\n19.5\nTrue\n10.4\n"
+    );
+}
+
+
+
+#[test]
+fn game_events_and_interaction_requests_are_authored_in_arq() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let queue = call game_event_queue_new()
+let opened = call game_event_new("door.opened", 4, 9, ["north", 2], 1.5)
+say(call game_event_valid(opened))
+let pushed = call game_event_queue_push(queue, opened)
+say(pushed nm 0)
+let second_event = call game_event_new("switch.used", 9, 4, True, 2)
+let pushed_second = call game_event_queue_push(pushed nm 1, second_event)
+say(call game_event_queue_valid(pushed_second nm 1))
+let taken = call game_event_queue_take(pushed_second nm 1, "door.opened")
+say(taken nm 0)
+let taken_event = taken nm 1
+say(taken_event nm 0)
+say(len(taken nm 2))
+let missing = call game_event_queue_take(taken nm 2, "missing")
+say(missing nm 0)
+let request = call game_interaction_request_new(12, 4, 9, "open_door", ["key", 3])
+say(call game_interaction_request_valid(request))
+let event_before = call game_interaction_request_event(request, 3)
+say(len(event_before))
+let accepted = call game_interaction_request_transition(request, "accepted")
+say(accepted nm 0)
+let accepted_request = accepted nm 1
+say(call game_interaction_request_valid(accepted_request))
+let interaction_event = call game_interaction_request_event(accepted_request, 3)
+say(interaction_event nm 0)
+say(interaction_event nm 1)
+say(interaction_event nm 2)
+let repeated = call game_interaction_request_transition(accepted_request, "rejected")
+say(repeated nm 0)
+let invalid = call game_interaction_request_new(0, 4, 9, "open_door", [])
+say(len(invalid))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("event queue and interaction lifecycle should execute through the Arqon Game library");
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        vec!["True", "True", "True", "True", "door.opened", "1", "False", "True", "0", "True", "True", "interaction:open_door", "4", "9", "False", "0"]
+    );
+    assert!(output.ends_with(char::from(10)));
+}
+
+#[test]
+fn game_inventory_normalizes_single_item_id_lists_for_insert_count_and_remove() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let item = call game_item_definition_new(1, "Energy Cell", True, 10)
+let registry = [item]
+let inventory = call game_inventory_new(2)
+let initial = call game_inventory_insert_result(inventory, 1, 8, registry)
+let inserted = call game_inventory_insert_result(initial nm 1, [1], 5, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, [1]))
+say(call game_inventory_valid(inserted nm 1, registry))
+let removed = call game_inventory_remove_result(inserted nm 1, [1], 4, registry)
+say(removed nm 0)
+say(call game_inventory_count(removed nm 1, [1]))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("single-item list IDs should work throughout inventory operations");
+    assert_eq!(output.lines().collect::<Vec<_>>(), vec!["True", "13", "True", "True", "9"]);
+    assert!(output.ends_with(char::from(10)));
+}
+
+
+#[test]
+fn game_item_definitions_support_tags_properties_and_custom_actions() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let tags = ["item.consumable", "custom.energy"]
+let properties = [["energy", 25], ["rarity", "rare"], ["portable", True]]
+let parameters = [["amount", 25], ["target", "self"]]
+let actions = [["restore_energy", parameters]]
+let item = call game_item_definition_new_full(5, "Energy Cell", True, 20, tags, properties, actions)
+say(call game_item_definition_valid(item))
+say(call game_item_definition_has_tag(item, "ITEM.CONSUMABLE"))
+let energy = call game_item_definition_find_property(item, "energy")
+say(energy nm 0)
+say(energy nm 1)
+let missing = call game_item_definition_find_property(item, "missing")
+say(missing nm 0)
+let action = call game_item_definition_find_action(item, "restore_energy")
+say(action nm 0)
+let action_definition = action nm 1
+say(action_definition nm 0)
+let registry = [item]
+let inventory = call game_inventory_new(2)
+let inserted = call game_inventory_insert_result(inventory, 5, 21, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, 5))
+say(call game_inventory_valid(inserted nm 1, registry))
+let invalid = call game_item_definition_new_full(6, "Invalid", True, 10, [""], [], [])
+say(len(invalid))
+let invalid_property = call game_item_definition_new_full(7, "Invalid Property", True, 10, [], [["value", [1]]], [])
+say(len(invalid_property))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("full item metadata and actions should execute through the Arqon Game library");
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        vec!["True", "True", "True", "25", "False", "True", "restore_energy", "True", "21", "True", "0", "0"]
+    );
+    assert!(output.ends_with(char::from(10)));
+}
+
+
+#[test]
+fn game_event_queue_queries_and_interaction_shortcuts_work() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let queue = call game_event_queue_new()
+let first = call game_event_new("door.opened", 1, 2, "north", 1)
+let second = call game_event_new("switch.used", 2, 1, True, 2)
+let pushed = call game_event_queue_push(queue, first)
+let pushed_second = call game_event_queue_push(pushed nm 1, second)
+ch queue = pushed_second nm 1
+say(call game_event_queue_count(queue))
+say(call game_event_queue_has(queue, "switch.used"))
+say(call game_event_queue_has(queue, "missing"))
+let found = call game_event_queue_find(queue, "switch.used")
+say(found nm 0)
+say(found nm 2)
+say(call game_event_queue_count(queue))
+let request = call game_interaction_request_new(7, 1, 2, "open", [])
+let cancelled = call game_interaction_request_cancel(request)
+say(cancelled nm 0)
+let cancelled_request = cancelled nm 1
+say(cancelled_request nm 5)
+let rejected_again = call game_interaction_request_reject(cancelled nm 1)
+say(rejected_again nm 0)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Game event query and interaction shortcut APIs should execute");
+    assert_eq!(
+        output,
+        "2\nTrue\nFalse\nTrue\n1\n2\nTrue\ncancelled\nFalse\n"
+    );
 }

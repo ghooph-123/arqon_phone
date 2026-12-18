@@ -2946,9 +2946,81 @@ pub fn run_with_replay_and_libraries(
     }
 }
 
+
+/// Replays a browser program with host-provided native functions.
+/// Native state is rebuilt deterministically whenever the browser resumes after input.
+pub fn run_with_replay_and_libraries_and_native_functions<N>(
+    source: &str,
+    libraries: &HashMap<String, String>,
+    inputs: &[String],
+    seed: u64,
+    mut native_function: N,
+) -> Result<ReplayOutcome, ArqonError>
+where
+    N: FnMut(&str, Vec<Value>) -> Option<Result<Value, String>>,
+{
+    let resolved_source = resolve_library_source(source, libraries)?;
+    let source = resolved_source.text.as_str();
+    if inputs.len() > MAX_REPLAY_INPUTS {
+        return Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", 1));
+    }
+
+    let mut input_index = 0usize;
+    let mut pending_prompt = None;
+    let mut output = String::new();
+
+    let result = run_with_io_seeded_and_native(
+        source,
+        |message| {
+            if let Some(value) = inputs.get(input_index) {
+                input_index += 1;
+                Ok(value.clone())
+            } else if input_index >= MAX_REPLAY_INPUTS {
+                Err(REPLAY_INPUT_LIMIT.to_string())
+            } else {
+                pending_prompt = Some(message.to_string());
+                Err(REPLAY_INPUT_REQUIRED.to_string())
+            }
+        },
+        |chunk| output.push_str(chunk),
+        Some(seed),
+        &mut native_function,
+    );
+
+    match result {
+        Ok(_) => Ok(ReplayOutcome { output, prompt: None }),
+        Err(issue) if issue.kind == "Runtime Error" && issue.message == REPLAY_INPUT_REQUIRED =>
+            Ok(ReplayOutcome { output, prompt: pending_prompt }),
+        Err(issue) if issue.kind == "Runtime Error" && issue.message == REPLAY_INPUT_LIMIT =>
+            Err(error("Resource Limit Error", "Browser execution supports at most 64 input prompts per run", issue.line)),
+        Err(issue) => Err(map_resolved_error(issue, &resolved_source.origins)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn replay_execution_supports_native_host_functions() {
+        let outcome = run_with_replay_and_libraries_and_native_functions(
+            r#"let echoed = call native_echo("Arqon")
+say(echoed)"#,
+            &HashMap::new(),
+            &[],
+            17,
+            |name, args| {
+                if name == "native_echo" {
+                    Some(Ok(args.into_iter().next().unwrap_or(Value::Bool(false))))
+                } else {
+                    None
+                }
+            },
+        ).unwrap();
+        assert_eq!(outcome.output, "Arqon\n");
+        assert!(outcome.prompt.is_none());
+    }
+
 
     #[test]
     fn version_exists() {

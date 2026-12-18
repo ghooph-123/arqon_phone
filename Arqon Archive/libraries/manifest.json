@@ -32,21 +32,33 @@
     },
     {
       "name": "game",
-      "version": "0.1.0",
+      "version": "0.7.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Игровая сцена и сенсорные элементы управления; использует graphics для вывода.",
-      "dependencies": [
-        "graphics"
-      ],
+      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, and optional 2D Graphics integration.",
+      "dependencies": [],
       "targets": [
         "web"
       ],
       "status": "experimental",
       "capabilities": [
-        "game-world",
-        "touch-controls",
-        "virtual-joystick"
+        "2d-rendering-facade",
+        "graphics-integration",
+        "camera-2d",
+        "collision-2d-3d",
+        "collider-transform",
+        "runtime-session",
+        "scene-management",
+        "entity-management",
+        "simulation-clock",
+        "input-action-mapping",
+        "entity-components",
+        "snapshot-save-restore",
+        "2d-render-primitives",
+        "wasm-host-bridge",
+        "scene-render-to-graphics",
+        "multi-scene-lifecycle",
+        "entity-transform-3d"
       ]
     }
   ]
