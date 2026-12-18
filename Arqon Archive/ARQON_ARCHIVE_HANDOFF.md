@@ -551,9 +551,11 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 
 Для PR #9 Linux CI прошёл Engine unit tests, canonical examples, Game Runtime tests, browser-host integration, full user-program regression, WASM build/runtime, website preparation и JavaScript syntax checks. Windows CI прошёл Engine tests, Game Runtime tests, Game foundation example и Desktop Studio integration. PR #9 merged в main.
 
-После merge были запущены main-branch CI jobs. Проверить их статус перед утверждением, что main deployment завершён:
-- Browser workflow run: 50289243264.
-- Windows workflow run: 50289243265.
+После merge main-branch CI завершился успешно:
+- Browser workflow run 50289243264: Engine/Game/browser tests, WASM build/runtime, website preparation и deploy — success.
+- Windows workflow run 50289243265: Engine/Game/Studio integration — success.
+- Сайт опубликован: https://ghooph-123.github.io/arqon_project/.
+- Последний docs-only commit main: 01ab5f2881533b423e43f0e6cabc662dc4f7c27a.
 
 ## Файлы, с которых начинать следующий сеанс
 
