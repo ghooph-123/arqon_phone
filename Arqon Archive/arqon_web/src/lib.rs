@@ -160,7 +160,7 @@ impl BrowserGameHost {
                 }
                 RenderPrimitive2D::Text { value, size, color } => {
                     if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    let safe_text = value.replace(['\\n', '\\r'], " ");
+                    let safe_text = value.replace('\n', " ").replace('\r', " ");
                     commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{}|{color}|{safe_text}\n", size * sy.abs()));
                 }
             }
