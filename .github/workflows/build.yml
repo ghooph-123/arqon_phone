@@ -442,11 +442,11 @@ jobs:
             'say(interaction_event nm 2)',
             'let repeated = call game_interaction_request_transition(accepted nm 1, "rejected")',
             'say(repeated nm 0)'
-          ].join("\\n");
+          ].join("\n");
           const gameEventsOutput = run_arqon(gameEventsProgram);
           const expectedGameEventsOutput = [
             "True", "door.opened", "0", "interaction:open_door", "4", "9", "False"
-          ].join("\\n") + "\\n";
+          ].join("\n") + "\n";
           if (gameEventsOutput !== expectedGameEventsOutput) {
             throw new Error("Arqon Game events/interaction WASM regression: " + JSON.stringify(gameEventsOutput));
           }
