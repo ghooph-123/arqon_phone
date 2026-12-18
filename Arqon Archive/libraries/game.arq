@@ -1103,3 +1103,7 @@ fn game_runtime_entity_draw_image(entity_id, width, height, url, layer): {
 fn game_runtime_entity_draw_sprite(entity_id, source_x, source_y, source_width, source_height, width, height, url, layer): {
     ret call native_game_runtime_entity_draw_sprite(entity_id, source_x, source_y, source_width, source_height, width, height, url, layer)
 }
+
+fn game_runtime_entity_draw_animated_sprite(entity_id, frame_width, frame_height, frame_count, fps, width, height, url, layer): {
+    ret call native_game_runtime_entity_draw_animated_sprite(entity_id, frame_width, frame_height, frame_count, fps, width, height, url, layer)
+}
