@@ -727,6 +727,12 @@ fn game_runtime_render_frame(): {
     ret call native_game_runtime_render_frame()
 }
 
+// Emits the active scene as Graphics draw commands and presents the frame.
+fn game_runtime_render(): {
+    let commands = call native_game_runtime_render_commands()
+    say(commands)
+}
+
 
 // Input contexts translate host controls into game-defined actions.
 fn game_input_context(name, priority): {
