@@ -4,16 +4,11 @@ on:
   workflow_dispatch:
   push:
     paths:
-      - 'Arqon Archive/arqon_engine/src/lib.rs'
-      - 'Arqon Archive/arqon_engine/tests/**'
-      - 'Arqon Archive/examples/**'
-      - 'Arqon Archive/arqon_engine/Cargo.toml'
-      - 'Arqon Archive/arqon_studio/**'
-      - 'Arqon Archive/arqon_graphics/**'
-      - 'Arqon Archive/arqon_game/**'
-      - 'Arqon Archive/libraries/**'
-      - 'Arqon Archive/LIBRARY_SYSTEM.md'
-      - 'Arqon Archive/Arqon_Phone_Starter.zip'
+      - 'Arqon Archive/**'
+      - '.github/workflows/engine-windows.yml'
+  pull_request:
+    paths:
+      - 'Arqon Archive/**'
       - '.github/workflows/engine-windows.yml'
 
 permissions:
