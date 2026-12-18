@@ -1094,3 +1094,12 @@ fn game_interactions_enable(): {
 fn game_runtime_interact(request_id, source_id, target_id, action, payload_json): {
     ret call native_game_runtime_interact(request_id, source_id, target_id, action, payload_json)
 }
+
+
+fn game_runtime_entity_draw_image(entity_id, width, height, url, layer): {
+    ret call native_game_runtime_entity_draw_image(entity_id, width, height, url, layer)
+}
+
+fn game_runtime_entity_draw_sprite(entity_id, source_x, source_y, source_width, source_height, width, height, url, layer): {
+    ret call native_game_runtime_entity_draw_sprite(entity_id, source_x, source_y, source_width, source_height, width, height, url, layer)
+}
