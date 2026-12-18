@@ -660,6 +660,95 @@ fn game_inventory_remove_result(inventory, item_id, amount, registry): {
     ret [True, result, ""]
 }
 
+
+// Generic event values and a bounded FIFO event queue.
+// Event: [name, source_id, target_id, payload, timestamp].
+fn game_event_new(name, source_id, target_id, payload, timestamp): {
+    let value = [name, source_id, target_id, payload, timestamp]
+    if call game_event_valid(value) == False: { ret [] }
+    ret value
+}
+fn game_event_valid(value): {
+    if type(value) != "List" or len(value) != 5: { ret False }
+    if type(value nm 0) != "Text" or len(value nm 0) < 1 or len(value nm 0) > 128: { ret False }
+    if type(value nm 1) != "Number" or type(value nm 2) != "Number" or type(value nm 4) != "Number": { ret False }
+    if (value nm 1) < 0 or flr(value nm 1) != (value nm 1): { ret False }
+    if (value nm 2) < 0 or flr(value nm 2) != (value nm 2): { ret False }
+    if (value nm 4) < 0: { ret False }
+    if type(value nm 3) != "Number" and type(value nm 3) != "Text" and type(value nm 3) != "Boolean" and type(value nm 3) != "List": { ret False }
+    ret True
+}
+fn game_event_queue_new(): {
+    ret []
+}
+fn game_event_queue_valid(queue): {
+    if type(queue) != "List" or len(queue) > 1024: { ret False }
+    lp queue as event: {
+        if call game_event_valid(event) == False: { ret False }
+    }
+    ret True
+}
+fn game_event_queue_push(queue, event): {
+    if call game_event_queue_valid(queue) == False: { ret [False, queue, "Invalid event queue"] }
+    if call game_event_valid(event) == False: { ret [False, queue, "Invalid event"] }
+    if len(queue) >= 1024: { ret [False, queue, "Event queue is full"] }
+    let result = cln(queue)
+    add result (cln(event))
+    ret [True, result, ""]
+}
+fn game_event_queue_take(queue, event_name): {
+    if call game_event_queue_valid(queue) == False or type(event_name) != "Text": { ret [False, [], queue] }
+    let found = False
+    let found_index = -1
+    let found_event = []
+    let index = 0
+    lp queue as event: {
+        if found == False and (event nm 0) == event_name: {
+            ch found = True
+            ch found_index = index
+            ch found_event = event
+        }
+        ch index = index + 1
+    }
+    if found == False: { ret [False, [], queue] }
+    let remaining = []
+    let index = 0
+    lp queue as event: {
+        if index != found_index: { add remaining event }
+        ch index = index + 1
+    }
+    ret [True, found_event, remaining]
+}
+
+// Interaction request: [id, source_id, target_id, action, payload, status].
+// Status moves once from pending to accepted, rejected, or cancelled.
+fn game_interaction_request_new(request_id, source_id, target_id, action, payload): {
+    let value = [request_id, source_id, target_id, action, payload, "pending"]
+    if call game_interaction_request_valid(value) == False: { ret [] }
+    ret value
+}
+fn game_interaction_request_valid(request): {
+    if type(request) != "List" or len(request) != 6: { ret False }
+    if type(request nm 0) != "Number" or (request nm 0) < 1 or flr(request nm 0) != (request nm 0): { ret False }
+    if type(request nm 1) != "Number" or (request nm 1) < 0 or flr(request nm 1) != (request nm 1): { ret False }
+    if type(request nm 2) != "Number" or (request nm 2) < 0 or flr(request nm 2) != (request nm 2): { ret False }
+    if type(request nm 3) != "Text" or len(request nm 3) < 1 or len(request nm 3) > 128: { ret False }
+    if type(request nm 4) != "Number" and type(request nm 4) != "Text" and type(request nm 4) != "Boolean" and type(request nm 4) != "List": { ret False }
+    let status = request nm 5
+    if status != "pending" and status != "accepted" and status != "rejected" and status != "cancelled": { ret False }
+    ret True
+}
+fn game_interaction_request_transition(request, next_status): {
+    if call game_interaction_request_valid(request) == False: { ret [False, request, "Invalid interaction request"] }
+    if (request nm 5) != "pending": { ret [False, request, "Interaction request is already resolved"] }
+    if next_status != "accepted" and next_status != "rejected" and next_status != "cancelled": { ret [False, request, "Invalid interaction resolution"] }
+    ret [True, [request nm 0, request nm 1, request nm 2, request nm 3, cln(request nm 4), next_status], ""]
+}
+fn game_interaction_request_event(request, timestamp): {
+    if call game_interaction_request_valid(request) == False or (request nm 5) != "accepted": { ret [] }
+    ret call game_event_new("interaction:" + (request nm 3), request nm 1, request nm 2, request nm 4, timestamp)
+}
+
 // Generic object data and 2D runtime instances.
 // Definition: [id,name,tags,properties,components].
 // Instance: [id,definition_id,x,y,rotation,scale_x,scale_y,vx,vy,active,components].
