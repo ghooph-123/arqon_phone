@@ -561,7 +561,7 @@
         ctx.__fontFamily="sans-serif"; ctx.__fontWeight="normal";
       };
       reset(); ctx.clearRect(0,0,graphicsBuffer.width,graphicsBuffer.height);
-      const stack=[]; let hasAnimation=false,pendingAnimation=false;
+      const stack=[]; let ignoredPushes=0,hasAnimation=false,pendingAnimation=false;
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
           if (graphicsImages.size >= MAX_GRAPHICS_IMAGES) {
@@ -609,8 +609,8 @@
           case "reset_transform":ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0);break;
           case "camera":{const zoom=clamp(number(a[2],1),.05,20);ctx.translate(canvas.width/(2*graphicsPixelRatio)-number(a[0])*zoom,canvas.height/(2*graphicsPixelRatio)-number(a[1])*zoom);ctx.scale(zoom,zoom);break}
           case "clip_rect":ctx.beginPath();ctx.rect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));ctx.clip();break;
-          case "push_state":ctx.save();stack.push(true);break;
-          case "pop_state":if(stack.length){ctx.restore();stack.pop()}break;
+          case "push_state":if(stack.length<256){ctx.save();stack.push(true)}else{ignoredPushes++}break;
+          case "pop_state":if(ignoredPushes>0)ignoredPushes--;else if(stack.length){ctx.restore();stack.pop()}break;
           case "image":{const entry=imageFor(a[4]);if(entry.loaded)ctx.drawImage(entry.image,number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
           case "sprite":{const entry=imageFor(a[8]),sx=number(a[0]),sy=number(a[1]),sw=number(a[2]),sh=number(a[3]);if(entry.loaded&&sw>0&&sh>0)ctx.drawImage(entry.image,sx,sy,sw,sh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));break}
           case "animated_sprite":{const entry=imageFor(a[8]),fw=Math.max(1,number(a[0],1)),fh=Math.max(1,number(a[1],1)),fps=clamp(number(a[3],8),1,60);if(entry.loaded&&fw<=entry.image.width&&fh<=entry.image.height){const columns=Math.floor(entry.image.width/fw),rows=Math.floor(entry.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(number(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;ctx.drawImage(entry.image,sx,sy,fw,fh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));pendingAnimation=pendingAnimation||count>1}break}
