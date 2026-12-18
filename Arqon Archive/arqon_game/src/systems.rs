@@ -40,7 +40,19 @@ impl RuntimeEvent {
         if payload.to_string().len() > 1_048_576 {
             return Err("Event payload exceeds 1 MiB".into());
         }
-        Ok(Self { kind, payload, frame })
+        let event = Self { kind, payload, frame };
+        event.validate()?;
+        Ok(event)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.kind.trim().is_empty() || self.kind.len() > 256 {
+            return Err("Event kind must contain 1 to 256 bytes".into());
+        }
+        if self.payload.to_string().len() > 1_048_576 {
+            return Err("Event payload exceeds 1 MiB".into());
+        }
+        Ok(())
     }
 }
 
@@ -55,6 +67,7 @@ impl EventQueue {
     pub const MAX_EVENTS: usize = 65_536;
 
     pub fn publish(&mut self, event: RuntimeEvent) -> Result<(), String> {
+        event.validate()?;
         if self.events.len() >= Self::MAX_EVENTS {
             return Err("Runtime event queue safety limit reached".into());
         }
@@ -115,7 +128,12 @@ pub struct RuntimeScheduler {
 impl RuntimeScheduler {
     pub fn new() -> Self { Self::default() }
 
+    pub const MAX_SYSTEMS: usize = 4096;
+
     pub fn register<S: GameSystem + 'static>(&mut self, system: S) -> Result<(), String> {
+        if self.systems.len() >= Self::MAX_SYSTEMS {
+            return Err("Runtime scheduler exceeds 4096 systems".into());
+        }
         let name = system.name();
         if name.trim().is_empty() || name.len() > 256 {
             return Err("System name must contain 1 to 256 bytes".into());
