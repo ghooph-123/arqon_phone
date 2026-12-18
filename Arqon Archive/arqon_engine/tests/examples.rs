@@ -437,5 +437,6 @@ say(call game_inventory_count(removed nm 1, [1]))
 "#;
     let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
         .expect("single-item list IDs should work throughout inventory operations");
-    assert_eq!(output, "True\\n13\\nTrue\\nTrue\\n9\\n");
+    assert_eq!(output.lines().collect::<Vec<_>>(), vec!["True", "13", "True", "True", "9"]);
+    assert!(output.ends_with(char::from(10)));
 }
