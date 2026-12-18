@@ -69,7 +69,7 @@ Game does not replace Graphics or own a Canvas/WebGL renderer.
 | Entity component storage | 4 MiB total |
 | Runtime events | 65,536 and 16 MiB aggregate |
 | One runtime event payload | 1 MiB |
-| Encoded snapshot | 64 MiB |
+| Encoded snapshot | 16 MiB |
 | Collision candidate-pair checks per frame | 1,000,000 |
 | Render items | 1,000,000 |
 | Graphics command stream | 16 MiB |
