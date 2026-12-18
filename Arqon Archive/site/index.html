@@ -381,6 +381,10 @@
     let graphicsCommands = [];
     let graphicsAnimationFrame = 0;
     let graphicsPixelRatio = 1;
+    let graphicsLimitWarningShown = false;
+    const MAX_GRAPHICS_COMMANDS = 10_000;
+    const MAX_GRAPHICS_IMAGES = 256;
+    const MAX_GRAPHICS_IMAGE_URL_BYTES = 4096;
     const graphicsImages = new Map();
     const graphicsBlurCanvas = document.createElement("canvas");
 
@@ -485,6 +489,13 @@
         graphicsCommands = [];
       }
       if (!graphicsBufferContext) return;
+      if (graphicsCommands.length >= MAX_GRAPHICS_COMMANDS) {
+        if (!graphicsLimitWarningShown) {
+          graphicsLimitWarningShown = true;
+          output.textContent += "\nGraphics command limit reached (10,000 commands per run).\n";
+        }
+        return;
+      }
       graphicsCommands.push({kind,args});
       scheduleGraphicsRender();
     }
@@ -540,8 +551,24 @@
       const stack=[]; let hasAnimation=false,pendingAnimation=false;
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
-          const image = new Image(), entry={image,loaded:false};
-          image.onload=()=>{entry.loaded=true;scheduleGraphicsRender()};
+          if (typeof url !== "string" || url.length === 0 || url.length > MAX_GRAPHICS_IMAGE_URL_BYTES
+              || graphicsImages.size >= MAX_GRAPHICS_IMAGES) {
+            return {image:null,loaded:false,failed:true};
+          }
+          let parsed;
+          try { parsed = new URL(url, window.location.href); } catch { return {image:null,loaded:false,failed:true}; }
+          if (!["http:","https:","tauri:","asset:"].includes(parsed.protocol) && !url.startsWith("data:image/")) {
+            return {image:null,loaded:false,failed:true};
+          }
+          const image = new Image(), entry={image,loaded:false,failed:false};
+          image.onload=()=>{
+            if (image.naturalWidth * image.naturalHeight > 16_000_000) {
+              entry.failed=true;
+            } else {
+              entry.loaded=true;
+            }
+            scheduleGraphicsRender();
+          };
           image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
           graphicsImages.set(url,entry); image.src=url;
         }
@@ -638,6 +665,9 @@
       graphicsBuffer = null;
       graphicsBufferContext = null;
       if(graphicsAnimationFrame){cancelAnimationFrame(graphicsAnimationFrame);graphicsAnimationFrame=0;}
+      graphicsCommands = [];
+      graphicsImages.clear();
+      graphicsLimitWarningShown = false;
     }
 
     function startTouchGame(protocolOutput) {
@@ -995,6 +1025,7 @@
       stopTouchGame();
       graphicsCommands = [];
       graphicsImages.clear();
+      graphicsLimitWarningShown = false;
       $("output-panel").classList.remove("graphics-active");
       switchView("output");
       output.classList.remove("error");
