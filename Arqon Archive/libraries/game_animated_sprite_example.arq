@@ -1,0 +1,13 @@
+// Animate a four-frame pixel-art walk cycle.
+lib graphics
+lib game
+
+call game_window("Arqon Animated Sprite Demo", 800, 600)
+call game_runtime_scene("animated-sprite-demo")
+
+let player = call game_runtime_entity("walking-player")
+call game_runtime_entity_set_position(player, 300, 220, 0)
+call game_runtime_entity_draw_animated_sprite(player, 16, 16, 4, 8, 96, 96, "./assets/game_walk_cycle.svg", 0)
+
+call game_runtime_start()
+call game_runtime_render()
