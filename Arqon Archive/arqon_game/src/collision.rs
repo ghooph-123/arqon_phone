@@ -2,6 +2,9 @@
 //! These queries are stateless: they do not impose a movement model, solver,
 //! gravity, tile grid, or genre-specific rules.
 
+/// Bounds collision coordinates and dimensions so distance arithmetic stays finite.
+pub const MAX_COLLISION_MAGNITUDE: f64 = 1_000_000_000_000.0;
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Aabb2 {
     pub center: [f64; 2],
@@ -102,18 +105,18 @@ impl CollisionShape {
 }
 
 fn validate_vector<const N: usize>(values: &[f64; N], label: &str) -> Result<(), String> {
-    if values.iter().all(|value| value.is_finite()) {
+    if values.iter().all(|value| value.is_finite() && value.abs() <= MAX_COLLISION_MAGNITUDE) {
         Ok(())
     } else {
-        Err(format!("{label} must contain only finite values"))
+        Err(format!("{label} values must be finite and within +/- {}", MAX_COLLISION_MAGNITUDE))
     }
 }
 
 fn validate_radius(radius: f64) -> Result<(), String> {
-    if radius.is_finite() && radius >= 0.0 {
+    if radius.is_finite() && (0.0..=MAX_COLLISION_MAGNITUDE).contains(&radius) {
         Ok(())
     } else {
-        Err("Collision radius must be finite and non-negative".into())
+        Err(format!("Collision radius must be between 0 and {}", MAX_COLLISION_MAGNITUDE))
     }
 }
 
@@ -226,6 +229,16 @@ mod tests {
     fn rejects_nan_and_negative_radius() {
         assert!(Circle2 { center: [f64::NAN, 0.0], radius: 1.0 }.validate().is_err());
         assert!(Sphere3 { center: [0.0; 3], radius: -0.1 }.validate().is_err());
+    }
+
+    #[test]
+    fn rejects_magnitudes_that_could_overflow_collision_arithmetic() {
+        let extreme = CollisionShape::Circle2(Circle2 { center: [f64::MAX, 0.0], radius: 1.0 });
+        assert!(extreme.validate().is_err());
+        let extreme_box = CollisionShape::Aabb3(Aabb3 { center: [0.0; 3], half_extents: [f64::MAX, 1.0, 1.0] });
+        assert!(extreme_box.validate().is_err());
+        let extreme_sphere = CollisionShape::Sphere3(Sphere3 { center: [0.0; 3], radius: f64::MAX });
+        assert!(extreme_sphere.validate().is_err());
     }
 
     #[test]
