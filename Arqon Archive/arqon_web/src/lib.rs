@@ -863,6 +863,9 @@ impl BrowserGameHost {
                         commands.push_str(&format!(
                             "@ARQON_GFX|sprite|{source_x}|{source_y}|{atlas_tile_size}|{atlas_tile_size}|{x}|{y}|{tile_size}|{tile_size}|{url}\n"
                         ));
+                        if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
+                            return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
+                        }
                     }
                 }
             }
