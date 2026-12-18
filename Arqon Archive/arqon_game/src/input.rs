@@ -52,6 +52,7 @@ impl InputContext {
     }
 
     pub fn bind_button(&mut self, source: impl Into<String>, action: impl Into<String>) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Button { source: source.into(), action: action.into() };
         binding.validate()?;
         self.bindings.push(binding);
@@ -65,6 +66,7 @@ impl InputContext {
         scale: f32,
         deadzone: f32,
     ) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Axis { source: source.into(), action: action.into(), scale, deadzone };
         binding.validate()?;
         self.bindings.push(binding);
@@ -106,10 +108,15 @@ pub struct InputActionMap {
 }
 
 impl InputActionMap {
+    pub const MAX_CONTEXTS: usize = 1_024;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn register_context(&mut self, context: InputContext) -> Result<(), String> {
         context.validate()?;
+        if self.contexts.len() >= Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 1,024 contexts".into());
+        }
         if self.contexts.contains_key(&context.name) {
             return Err(format!("Input context '{}' is already registered", context.name));
         }
@@ -193,6 +200,9 @@ impl InputActionMap {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.contexts.len() > Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 1,024 contexts".into());
+        }
         for (name, context) in &self.contexts {
             if name != &context.name { return Err("Input context map key does not match its name".into()); }
             context.validate()?;
@@ -300,5 +310,31 @@ mod audit_regression_tests {
         map.register_context(InputContext::new("gameplay", 0).unwrap()).unwrap();
         map.context_mut("gameplay").unwrap().name.clear();
         assert!(map.evaluate(&InputFrame::default()).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod audit_resource_tests {
+    use super::*;
+
+    #[test]
+    fn input_frame_rejects_oversized_and_invalid_button_names() {
+        let too_many = InputFrame { buttons_down: vec!["button".into(); InputFrame::MAX_BUTTONS_PER_STATE + 1], ..InputFrame::default() };
+        assert!(too_many.validate().is_err());
+        let invalid_name = InputFrame { buttons_down: vec![" ".into()], ..InputFrame::default() };
+        assert!(invalid_name.validate().is_err());
+    }
+
+    #[test]
+    fn input_map_rejects_too_many_contexts_and_bindings() {
+        let mut map = InputActionMap::new();
+        for index in 0..InputActionMap::MAX_CONTEXTS {
+            map.register_context(InputContext::new(format!("ctx{index}"), 0).unwrap()).unwrap();
+        }
+        assert!(map.register_context(InputContext::new("overflow", 0).unwrap()).is_err());
+        let mut context = InputContext::new("bounded", 0).unwrap();
+        for index in 0..4096 { context.bind_button(format!("src{index}"), format!("act{index}")).unwrap(); }
+        assert!(context.bind_button("overflow", "overflow").is_err());
     }
 }
