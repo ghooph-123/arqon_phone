@@ -257,10 +257,14 @@ impl GameRuntime {
     /// systems using this validated frame context.
     pub fn advance(&mut self, delta_seconds: f64, input: &InputFrame) -> Result<bool, String> {
         input.validate()?;
+        self.world.validate()?;
         if !delta_seconds.is_finite() || delta_seconds < 0.0 || delta_seconds > 1.0 {
             return Err("Frame delta must be finite and between 0 and 1 second".into());
         }
         if self.state != RuntimeState::Running { return Ok(false); }
+        if !self.elapsed_seconds.is_finite() || self.elapsed_seconds < 0.0 {
+            return Err("Runtime elapsed time must be finite and non-negative".into());
+        }
         let next_elapsed = self.elapsed_seconds + delta_seconds;
         if !next_elapsed.is_finite() {
             return Err("Runtime elapsed time overflowed".into());
@@ -372,9 +376,9 @@ mod audit_regression_tests {
     fn runtime_clock_rejects_elapsed_time_overflow_without_partial_update() {
         let mut runtime = GameRuntime::new(RuntimeWorld::new("clock").unwrap());
         runtime.state = RuntimeState::Running;
-        runtime.elapsed_seconds = f64::MAX;
+        runtime.elapsed_seconds = f64::INFINITY;
         assert!(runtime.advance(1.0, &InputFrame::default()).is_err());
-        assert_eq!(runtime.elapsed_seconds, f64::MAX);
+        assert_eq!(runtime.elapsed_seconds, f64::INFINITY);
         assert_eq!(runtime.frame, 0);
     }
 }
