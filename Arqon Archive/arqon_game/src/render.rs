@@ -130,6 +130,7 @@ impl RenderFrame2D {
     pub const MAX_ITEMS: usize = 1_000_000;
 
     pub fn from_scene(scene: &Scene) -> Result<Self, String> {
+        scene.world.validate()?;
         let mut items = Vec::new();
         for entity in scene.world.entities() {
             if !entity.active {
