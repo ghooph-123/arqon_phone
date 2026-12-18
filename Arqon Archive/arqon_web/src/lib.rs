@@ -885,6 +885,31 @@ call game_runtime_render()
     }
 
     #[test]
+    fn arqon_collision_event_wrappers_execute_in_user_program() {
+        let source = r##"
+lib game
+call game_runtime_scene("events")
+let first = call game_runtime_entity("first")
+let second = call game_runtime_entity("second")
+call game_runtime_entity_collider_circle(first, 10, False)
+call game_runtime_entity_collider_circle(second, 10, True)
+call game_runtime_entity_set_position(second, 15, 0, 0)
+call game_collision_enable()
+call game_runtime_start()
+call game_runtime_step(0.016, [], [], [], [])
+let events = call game_runtime_events()
+say(events)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("game.collision.overlap"));
+        assert!(output.contains("\"sensor\":true"));
+    }
+
+    #[test]
     fn arqon_collision_api_exposes_and_drains_overlap_events() {
         let mut host = BrowserGameHost::new();
         host.call("native_game_runtime_scene", vec![Value::Text("collisions".into())]).unwrap().unwrap();
