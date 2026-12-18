@@ -32,16 +32,25 @@ pub struct RuntimeEvent {
 }
 
 impl RuntimeEvent {
+    pub const MAX_PAYLOAD_BYTES: usize = 1_048_576;
+
     pub fn new(kind: impl Into<String>, payload: Value, frame: u64) -> Result<Self, String> {
-        let kind = kind.into();
-        if kind.trim().is_empty() || kind.len() > 256 {
+        let event = Self { kind: kind.into(), payload, frame };
+        event.validate()?;
+        Ok(event)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if self.kind.trim().is_empty() || self.kind.len() > 256 {
             return Err("Event kind must contain 1 to 256 bytes".into());
         }
-        if payload.to_string().len() > 1_048_576 {
+        if self.payload.to_string().len() > Self::MAX_PAYLOAD_BYTES {
             return Err("Event payload exceeds 1 MiB".into());
         }
-        Ok(Self { kind, payload, frame })
+        Ok(())
     }
+
+    fn payload_size(&self) -> usize { self.payload.to_string().len() }
 }
 
 /// Deterministic FIFO event buffer. Consumers may inspect or drain events;
@@ -49,16 +58,24 @@ impl RuntimeEvent {
 #[derive(Debug, Clone, Default)]
 pub struct EventQueue {
     events: Vec<RuntimeEvent>,
+    payload_bytes: usize,
 }
 
 impl EventQueue {
     pub const MAX_EVENTS: usize = 65_536;
+    pub const MAX_TOTAL_PAYLOAD_BYTES: usize = 16 * 1024 * 1024;
 
     pub fn publish(&mut self, event: RuntimeEvent) -> Result<(), String> {
+        event.validate()?;
         if self.events.len() >= Self::MAX_EVENTS {
             return Err("Runtime event queue safety limit reached".into());
         }
+        let payload_bytes = event.payload_size();
+        if self.payload_bytes.saturating_add(payload_bytes) > Self::MAX_TOTAL_PAYLOAD_BYTES {
+            return Err("Runtime event queue payload budget exceeded".into());
+        }
         self.events.push(event);
+        self.payload_bytes += payload_bytes;
         Ok(())
     }
 
@@ -69,14 +86,22 @@ impl EventQueue {
     pub fn drain_kind(&mut self, kind: &str) -> Vec<RuntimeEvent> {
         let mut matched = Vec::new();
         let mut remaining = Vec::with_capacity(self.events.len());
+        let mut remaining_bytes = 0usize;
         for event in self.events.drain(..) {
-            if event.kind == kind { matched.push(event); } else { remaining.push(event); }
+            if event.kind == kind {
+                matched.push(event);
+            } else {
+                remaining_bytes = remaining_bytes.saturating_add(event.payload_size());
+                remaining.push(event);
+            }
         }
         self.events = remaining;
+        self.payload_bytes = remaining_bytes;
         matched
     }
 
     pub fn drain_all(&mut self) -> Vec<RuntimeEvent> {
+        self.payload_bytes = 0;
         std::mem::take(&mut self.events)
     }
 }
@@ -109,9 +134,14 @@ pub struct RuntimeScheduler {
 }
 
 impl RuntimeScheduler {
+    pub const MAX_SYSTEMS: usize = 1_024;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn register<S: GameSystem + 'static>(&mut self, system: S) -> Result<(), String> {
+        if self.systems.len() >= Self::MAX_SYSTEMS {
+            return Err("Runtime scheduler exceeds 1,024 systems".into());
+        }
         let name = system.name();
         if name.trim().is_empty() || name.len() > 256 {
             return Err("System name must contain 1 to 256 bytes".into());
@@ -264,5 +294,35 @@ mod tests {
         scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &ActionFrame::default(), &mut events).unwrap();
         assert_eq!(world.len(), 1);
         assert_eq!(events.iter().next().unwrap().kind, "custom.entity_spawned");
+    }
+}
+
+
+#[cfg(test)]
+mod audit_resource_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn event_queue_enforces_payload_budget_even_for_directly_constructed_events() {
+        let mut queue = EventQueue::default();
+        let oversized = RuntimeEvent {
+            kind: "custom.large".into(),
+            payload: json!({"data": "x".repeat(RuntimeEvent::MAX_PAYLOAD_BYTES + 1)}),
+            frame: 1,
+        };
+        assert!(queue.publish(oversized).is_err());
+        assert!(queue.is_empty());
+    }
+
+    #[test]
+    fn event_queue_releases_payload_budget_when_events_are_drained() {
+        let mut queue = EventQueue::default();
+        queue.publish(RuntimeEvent::new("a", json!({"value": "x".repeat(1024)}), 1).unwrap()).unwrap();
+        assert!(!queue.is_empty());
+        assert_eq!(queue.drain_all().len(), 1);
+        assert!(queue.is_empty());
+        queue.publish(RuntimeEvent::new("b", json!({}), 2).unwrap()).unwrap();
+        assert_eq!(queue.len(), 1);
     }
 }
