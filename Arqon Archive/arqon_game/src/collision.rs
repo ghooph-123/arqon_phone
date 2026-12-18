@@ -29,6 +29,14 @@ pub struct Sphere3 {
     pub radius: f64,
 }
 
+/// Contact information for a pair of overlapping 2D shapes.
+/// The normal points from the first shape toward the second shape.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Contact2D {
+    pub normal: [f64; 2],
+    pub penetration: f64,
+}
+
 /// A collider is an explicit world-space shape. Transform integration and
 /// collider ownership remain the responsibility of the caller/system.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -102,6 +110,24 @@ impl CollisionShape {
             _ => Err("Cannot compare collision shapes from different dimensions".into()),
         }
     }
+
+    /// Computes a 2D contact normal and penetration depth for supported pairs.
+    /// The normal points from the first shape toward the second shape.
+    /// Touching shapes have zero penetration; 3D pairs are rejected.
+    pub fn contact_2d(&self, other: &Self) -> Result<Option<Contact2D>, String> {
+        self.validate()?;
+        other.validate()?;
+        match (self, other) {
+            (Self::Aabb2(a), Self::Aabb2(b)) => Ok(aabb2_contact(a, b)),
+            (Self::Circle2(a), Self::Circle2(b)) => Ok(circle2_contact(a, b)),
+            (Self::Aabb2(a), Self::Circle2(b)) => Ok(aabb2_circle2_contact(a, b)),
+            (Self::Circle2(a), Self::Aabb2(b)) => Ok(aabb2_circle2_contact(b, a).map(|contact| Contact2D {
+                normal: [-contact.normal[0], -contact.normal[1]],
+                penetration: contact.penetration,
+            })),
+            _ => Err("2D contact solver requires two 2D collision shapes".into()),
+        }
+    }
 }
 
 fn validate_vector<const N: usize>(values: &[f64; N], label: &str) -> Result<(), String> {
@@ -123,6 +149,68 @@ fn validate_radius(radius: f64) -> Result<(), String> {
 fn aabb2_aabb2(a: &Aabb2, b: &Aabb2) -> bool {
     (a.center[0] - b.center[0]).abs() <= a.half_extents[0] + b.half_extents[0]
         && (a.center[1] - b.center[1]).abs() <= a.half_extents[1] + b.half_extents[1]
+}
+
+fn aabb2_contact(a: &Aabb2, b: &Aabb2) -> Option<Contact2D> {
+    let dx = b.center[0] - a.center[0];
+    let dy = b.center[1] - a.center[1];
+    let overlap_x = a.half_extents[0] + b.half_extents[0] - dx.abs();
+    let overlap_y = a.half_extents[1] + b.half_extents[1] - dy.abs();
+    if overlap_x < 0.0 || overlap_y < 0.0 { return None; }
+    if overlap_x <= overlap_y {
+        Some(Contact2D {
+            normal: [if dx < 0.0 { -1.0 } else { 1.0 }, 0.0],
+            penetration: overlap_x,
+        })
+    } else {
+        Some(Contact2D {
+            normal: [0.0, if dy < 0.0 { -1.0 } else { 1.0 }],
+            penetration: overlap_y,
+        })
+    }
+}
+
+fn circle2_contact(a: &Circle2, b: &Circle2) -> Option<Contact2D> {
+    let dx = b.center[0] - a.center[0];
+    let dy = b.center[1] - a.center[1];
+    let distance_squared = dx * dx + dy * dy;
+    let radii = a.radius + b.radius;
+    if distance_squared > radii * radii { return None; }
+    let distance = distance_squared.sqrt();
+    let normal = if distance > 1e-12 { [dx / distance, dy / distance] } else { [1.0, 0.0] };
+    Some(Contact2D { normal, penetration: (radii - distance).max(0.0) })
+}
+
+fn aabb2_circle2_contact(box_shape: &Aabb2, circle: &Circle2) -> Option<Contact2D> {
+    let min_x = box_shape.center[0] - box_shape.half_extents[0];
+    let max_x = box_shape.center[0] + box_shape.half_extents[0];
+    let min_y = box_shape.center[1] - box_shape.half_extents[1];
+    let max_y = box_shape.center[1] + box_shape.half_extents[1];
+    let closest_x = circle.center[0].clamp(min_x, max_x);
+    let closest_y = circle.center[1].clamp(min_y, max_y);
+    let dx = circle.center[0] - closest_x;
+    let dy = circle.center[1] - closest_y;
+    let distance_squared = dx * dx + dy * dy;
+    if distance_squared > circle.radius * circle.radius { return None; }
+    let distance = distance_squared.sqrt();
+    if distance > 1e-12 {
+        return Some(Contact2D {
+            normal: [dx / distance, dy / distance],
+            penetration: (circle.radius - distance).max(0.0),
+        });
+    }
+
+    // The circle center is inside the box. Push it toward its nearest face.
+    let faces = [
+        (circle.center[0] - min_x, [-1.0, 0.0]),
+        (max_x - circle.center[0], [1.0, 0.0]),
+        (circle.center[1] - min_y, [0.0, -1.0]),
+        (max_y - circle.center[1], [0.0, 1.0]),
+    ];
+    let (face_distance, normal) = faces.into_iter()
+        .min_by(|left, right| left.0.total_cmp(&right.0))
+        .unwrap();
+    Some(Contact2D { normal, penetration: circle.radius + face_distance })
 }
 
 fn circle2_circle2(a: &Circle2, b: &Circle2) -> bool {
@@ -210,6 +298,58 @@ mod tests {
         let distant = CollisionShape::Sphere3(Sphere3 { center: [2.01, 0.0, 0.0], radius: 1.0 });
         assert!(a.overlaps(&touching).unwrap());
         assert!(!a.overlaps(&distant).unwrap());
+    }
+
+    #[test]
+    fn contact_manifolds_cover_box_and_circle_pairs_with_consistent_normals() {
+        let left = CollisionShape::Aabb2(Aabb2 {
+            center: [0.0, 0.0], half_extents: [2.0, 2.0],
+        });
+        let right = CollisionShape::Aabb2(Aabb2 {
+            center: [3.0, 0.0], half_extents: [2.0, 2.0],
+        });
+        let contact = left.contact_2d(&right).unwrap().unwrap();
+        assert_eq!(contact.normal, [1.0, 0.0]);
+        assert_eq!(contact.penetration, 1.0);
+
+        let circle_a = CollisionShape::Circle2(Circle2 { center: [0.0, 0.0], radius: 2.0 });
+        let circle_b = CollisionShape::Circle2(Circle2 { center: [3.0, 0.0], radius: 2.0 });
+        let contact = circle_a.contact_2d(&circle_b).unwrap().unwrap();
+        assert_eq!(contact.normal, [1.0, 0.0]);
+        assert_eq!(contact.penetration, 1.0);
+
+        let box_shape = CollisionShape::Aabb2(Aabb2 {
+            center: [0.0, 0.0], half_extents: [2.0, 2.0],
+        });
+        let circle = CollisionShape::Circle2(Circle2 { center: [2.5, 0.0], radius: 1.0 });
+        let contact = box_shape.contact_2d(&circle).unwrap().unwrap();
+        assert_eq!(contact.normal, [1.0, 0.0]);
+        assert_eq!(contact.penetration, 0.5);
+        let reverse = circle.contact_2d(&box_shape).unwrap().unwrap();
+        assert_eq!(reverse.normal, [-1.0, 0.0]);
+        assert_eq!(reverse.penetration, contact.penetration);
+    }
+
+    #[test]
+    fn contact_manifold_handles_containment_and_separation() {
+        let box_shape = CollisionShape::Aabb2(Aabb2 {
+            center: [0.0, 0.0], half_extents: [5.0, 5.0],
+        });
+        let contained = CollisionShape::Circle2(Circle2 { center: [0.0, 0.0], radius: 1.0 });
+        let contact = box_shape.contact_2d(&contained).unwrap().unwrap();
+        assert_eq!(contact.normal, [-1.0, 0.0]);
+        assert_eq!(contact.penetration, 6.0);
+
+        let separated = CollisionShape::Circle2(Circle2 { center: [20.0, 0.0], radius: 1.0 });
+        assert!(contained.contact_2d(&separated).unwrap().is_none());
+    }
+
+    #[test]
+    fn contact_solver_rejects_three_dimensional_pairs() {
+        let box_3d = CollisionShape::Aabb3(Aabb3 {
+            center: [0.0; 3], half_extents: [1.0; 3],
+        });
+        assert!(box_3d.contact_2d(&box_3d).is_err());
     }
 
     #[test]

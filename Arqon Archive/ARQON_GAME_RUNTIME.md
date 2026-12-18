@@ -42,7 +42,7 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 - `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
 - `game_runtime_render_camera(camera)` uses a five-value camera state from `game_camera_new` / `game_camera_follow` and applies its world-to-viewport offset before emitting Graphics commands.
 - Scene rendering applies entity translation, quaternion-derived 2D rotation, scale, depth, and layer. Camera following remains explicitly controlled by game code; a full automatic Studio game loop remains future work.
-- Collision detection is discrete overlap detection, not a complete physics solver. Candidate-pair work is capped per frame, and collision coordinates/dimensions are bounded to prevent floating-point overflow.
+- The optional `PhysicsSystem2D` integrates velocity, acceleration, and gravity, and resolves discrete AABB/circle contacts with restitution, friction, and positional correction. It is not a full physics engine: continuous collision detection, constraints, angular dynamics, and rotated box colliders are not implemented. Candidate-pair work is capped per frame, and collision coordinates/dimensions are bounded.
 - Graphics remains a 2D renderer; generic 3D rendering is not implemented.
 
 ## Safety budgets

@@ -32,10 +32,10 @@
     },
     {
       "name": "game",
-      "version": "0.8.0",
+      "version": "0.9.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, and optional 2D Graphics integration.",
+      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, optional 2D rigid-body physics, and 2D Graphics integration.",
       "dependencies": [],
       "targets": [
         "web"
@@ -59,7 +59,11 @@
         "scene-render-to-graphics",
         "multi-scene-lifecycle",
         "entity-transform-3d",
-        "camera-aware-rendering"
+        "camera-aware-rendering",
+        "rigid-body-2d",
+        "gravity-2d",
+        "impulse-collision-response",
+        "friction-2d"
       ]
     }
   ]
