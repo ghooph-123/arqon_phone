@@ -118,9 +118,11 @@ fn non_negative(value: f64, label: &str) -> Result<(), String> {
 
 fn validate_asset_url(url: &str) -> Result<(), String> {
     let allowed_scheme = url.starts_with("https://") || url.starts_with("http://");
-    let allowed_relative = url.starts_with("./") || url.starts_with("assets/") || url.starts_with('/');
-    if url.trim().is_empty() || url.len() > 2048 || url.contains('|')
-        || url.chars().any(|character| character == '\n' || character == '\r')
+    let allowed_relative = url.starts_with("./") || url.starts_with("assets/")
+        || (url.starts_with('/') && !url.starts_with("//"));
+    let has_unsafe_character = url.contains('|') || url.contains('\\')
+        || url.chars().any(|character| character.is_control() || character.is_whitespace());
+    if url.trim().is_empty() || url.len() > 2048 || has_unsafe_character
         || !(allowed_scheme || allowed_relative) {
         return Err("Image URL must be a valid HTTP(S) or local asset path of at most 2048 characters".into());
     }
@@ -380,6 +382,10 @@ mod tests {
             url: "javascript:alert(1)".into(), width: 64.0, height: 64.0,
         });
         assert!(invalid_url.validate().is_err());
+        let protocol_relative = Renderable2D::new(RenderPrimitive2D::Image {
+            url: "//example.test/image.png".into(), width: 64.0, height: 64.0,
+        });
+        assert!(protocol_relative.validate().is_err());
 
         let invalid_source = Renderable2D::new(RenderPrimitive2D::Sprite {
             url: "./assets/tiles.png".into(),
