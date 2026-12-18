@@ -688,6 +688,26 @@ fn game_event_queue_valid(queue): {
     }
     ret True
 }
+fn game_event_queue_count(queue): {
+    if call game_event_queue_valid(queue) == False: { ret [] }
+    ret len(queue)
+}
+fn game_event_queue_has(queue, event_name): {
+    if call game_event_queue_valid(queue) == False or type(event_name) != "Text": { ret False }
+    lp queue as event: {
+        if (event nm 0) == event_name: { ret True }
+    }
+    ret False
+}
+fn game_event_queue_find(queue, event_name): {
+    if call game_event_queue_valid(queue) == False or type(event_name) != "Text": { ret [False, [], -1] }
+    let index = 0
+    lp queue as event: {
+        if (event nm 0) == event_name: { ret [True, cln(event), index] }
+        ch index = index + 1
+    }
+    ret [False, [], -1]
+}
 fn game_event_queue_push(queue, event): {
     if call game_event_queue_valid(queue) == False: { ret [False, queue, "Invalid event queue"] }
     if call game_event_valid(event) == False: { ret [False, queue, "Invalid event"] }
@@ -737,6 +757,15 @@ fn game_interaction_request_valid(request): {
     let status = request nm 5
     if status != "pending" and status != "accepted" and status != "rejected" and status != "cancelled": { ret False }
     ret True
+}
+fn game_interaction_request_accept(request): {
+    ret call game_interaction_request_transition(request, "accepted")
+}
+fn game_interaction_request_reject(request): {
+    ret call game_interaction_request_transition(request, "rejected")
+}
+fn game_interaction_request_cancel(request): {
+    ret call game_interaction_request_transition(request, "cancelled")
 }
 fn game_interaction_request_transition(request, next_status): {
     if call game_interaction_request_valid(request) == False: { ret [False, request, "Invalid interaction request"] }
