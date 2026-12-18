@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
 use arqon_game::{
+    ItemDefinition, ItemId, ItemRegistry,
     camera::Camera2D,
+    inventory::{Inventory, INVENTORY_COMPONENT},
+    interactions::{Interactable, InteractionRequest, InteractionSystem, INTERACTABLE_COMPONENT},
     runtime::{Entity, EntityId, InputFrame, Transform3D},
     scenes::SceneId,
     input::InputContext,
@@ -27,11 +30,12 @@ fn browser_libraries() -> HashMap<String, String> {
 
 struct BrowserGameHost {
     session: GameSession,
+    item_registry: ItemRegistry,
 }
 
 impl BrowserGameHost {
     fn new() -> Self {
-        Self { session: GameSession::new() }
+        Self { session: GameSession::new(), item_registry: ItemRegistry::new() }
     }
 
     fn number(args: &[Value], index: usize) -> Result<f64, String> {
