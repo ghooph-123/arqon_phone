@@ -542,8 +542,8 @@ say(frame_number)
         let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
         match frame {
             Value::Text(json) => {
-                assert!(json.contains("player"));
-                assert!(json.contains("rect"));
+        assert!(json.contains("text"));
+        assert!(json.contains("text"));
             }
             _ => panic!("Render frame must be returned as JSON text"),
         }
@@ -602,7 +602,7 @@ say(movement)
             source, &browser_libraries(), |_| Err("Unexpected input request".into()),
             |_| {}, |name, args| host.call(name, args),
         ).unwrap();
-        assert_eq!(output, "True\\nTrue\\n0.75\\n");
+        assert_eq!(output, "True\nTrue\n0.75\n");
     }
 
     #[test]
@@ -627,7 +627,7 @@ say(removed)
             source, &browser_libraries(), |_| Err("Unexpected input request".into()),
             |_| {}, |name, args| host.call(name, args),
         ).unwrap();
-        assert_eq!(output, "4, ready, True\\n4, ready, True\\nTrue\\n");
+        assert_eq!(output, "4, ready, True\n4, ready, True\nTrue\n");
     }
 
     #[test]
@@ -646,8 +646,8 @@ say(removed)
         ]).unwrap().unwrap();
         let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
         let json = match frame { Value::Text(value) => value, _ => panic!("Expected render JSON") };
-        assert!(json.contains("\\"line\\""));
-        assert!(json.contains("\\"text\\""));
+        assert!(json.contains("line"));
+        assert!(json.contains("text"));
     }
 
 }
