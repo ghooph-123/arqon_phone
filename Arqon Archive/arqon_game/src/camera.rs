@@ -40,14 +40,20 @@ impl Camera2D {
             return Ok(());
         }
         let amount = if self.smoothing == 0.0 {
-            1.0
+            1.0_f64
         } else {
-            1.0 - (-self.smoothing * delta_seconds.min(0.25)).exp()
+            1.0 - (-(self.smoothing as f64) * (delta_seconds.min(0.25) as f64)).exp()
         };
-        let target_x = target_x - self.viewport_width * 0.5;
-        let target_y = target_y - self.viewport_height * 0.5;
-        self.x += (target_x - self.x) * amount;
-        self.y += (target_y - self.y) * amount;
+        let target_x = target_x as f64 - self.viewport_width as f64 * 0.5;
+        let target_y = target_y as f64 - self.viewport_height as f64 * 0.5;
+        let next_x = self.x as f64 + (target_x - self.x as f64) * amount;
+        let next_y = self.y as f64 + (target_y - self.y as f64) * amount;
+        if !next_x.is_finite() || !next_y.is_finite()
+            || next_x.abs() > f32::MAX as f64 || next_y.abs() > f32::MAX as f64 {
+            return Err("Camera follow calculation exceeds the supported coordinate range".into());
+        }
+        self.x = next_x as f32;
+        self.y = next_y as f32;
         Ok(())
     }
 
@@ -66,10 +72,14 @@ impl Camera2D {
             return Err("Tile size must be positive and camera margin must be between 0 and 64".into());
         }
         let size = tile_size as f64;
-        let left = ((self.x as f64) / size).floor() as i64 - margin;
-        let top = ((self.y as f64) / size).floor() as i64 - margin;
-        let right = (((self.x + self.viewport_width) as f64) / size).ceil() as i64 + margin;
-        let bottom = (((self.y + self.viewport_height) as f64) / size).ceil() as i64 + margin;
+        let left_edge = self.x as f64;
+        let top_edge = self.y as f64;
+        let right_edge = left_edge + self.viewport_width as f64;
+        let bottom_edge = top_edge + self.viewport_height as f64;
+        let left = checked_tile_bound(left_edge, size, margin, true)?;
+        let top = checked_tile_bound(top_edge, size, margin, true)?;
+        let right = checked_tile_bound(right_edge, size, margin, false)?;
+        let bottom = checked_tile_bound(bottom_edge, size, margin, false)?;
         Ok((left, top, right, bottom))
     }
 }
@@ -108,5 +118,40 @@ mod tests {
         camera.x = -100.0;
         camera.y = -50.0;
         assert_eq!(camera.visible_tile_bounds(16, 1).unwrap(), (-8, -5, 15, 10));
+    }
+}
+
+
+fn checked_tile_bound(value: f64, tile_size: f64, margin: i64, subtract_margin: bool) -> Result<i64, String> {
+    let tile = value / tile_size;
+    let rounded = if subtract_margin { tile.floor() } else { tile.ceil() };
+    let adjusted = if subtract_margin { rounded - margin as f64 } else { rounded + margin as f64 };
+    let min = i64::MIN as f64;
+    let max_exclusive = -(i64::MIN as f64);
+    if !adjusted.is_finite() || adjusted < min || adjusted >= max_exclusive {
+        return Err("Visible camera tile bounds exceed the supported integer range".into());
+    }
+    Ok(adjusted as i64)
+}
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn visible_bounds_reject_coordinates_that_would_overflow_integer_math() {
+        let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
+        camera.x = f32::MAX;
+        assert!(camera.visible_tile_bounds(16, 1).is_err());
+        camera.x = f32::MIN;
+        assert!(camera.visible_tile_bounds(16, 1).is_err());
+    }
+
+    #[test]
+    fn follow_rejects_unrepresentable_result_without_mutating_camera() {
+        let mut camera = Camera2D::new(f32::MAX, f32::MAX, 0.0).unwrap();
+        let before = camera;
+        assert!(camera.follow(f32::MIN, f32::MIN, 1.0).is_err());
+        assert_eq!(camera, before);
     }
 }
