@@ -1208,6 +1208,36 @@ call game_runtime_render()
     }
 
     #[test]
+    fn audio_library_exposes_voice_music_volume_and_cleanup_commands() {
+        let source = r#"
+lib audio
+call audio_play("hit", "./assets/hit.wav", 0.5)
+call audio_play_loop("alarm", "./assets/alarm.wav", 0.25)
+call audio_music("./assets/theme.ogg", 0.4)
+call audio_set_volume("hit", 0.2)
+call audio_set_music_volume(0.3)
+call audio_stop("hit")
+call audio_stop_music()
+call audio_stop_all()
+call audio_clear_cache()
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_AUDIO|play|hit|./assets/hit.wav|0.5|False"));
+        assert!(output.contains("@ARQON_AUDIO|play|alarm|./assets/alarm.wav|0.25|True"));
+        assert!(output.contains("@ARQON_AUDIO|music|./assets/theme.ogg|0.4"));
+        assert!(output.contains("@ARQON_AUDIO|volume|hit|0.2"));
+        assert!(output.contains("@ARQON_AUDIO|music_volume|0.3"));
+        assert!(output.contains("@ARQON_AUDIO|stop|hit"));
+        assert!(output.contains("@ARQON_AUDIO|stop_music"));
+        assert!(output.contains("@ARQON_AUDIO|stop_all"));
+        assert!(output.contains("@ARQON_AUDIO|clear_cache"));
+    }
+
+    #[test]
     fn documented_audio_example_emits_preload_unlock_and_play_commands() {
         let source = include_str!("../../libraries/audio_example.arq");
         let mut host = BrowserGameHost::new();
