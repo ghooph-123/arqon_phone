@@ -132,6 +132,7 @@ impl InputActionMap {
     pub fn context_mut(&mut self, name: &str) -> Option<&mut InputContext> { self.contexts.get_mut(name) }
 
     pub fn evaluate(&self, input: &InputFrame) -> Result<ActionFrame, String> {
+        self.validate()?;
         input.validate()?;
         let mut contexts: Vec<_> = self.contexts.values()
             .filter(|context| self.enabled.contains(&context.name))
@@ -285,5 +286,19 @@ mod tests {
         assert!(context.bind_axis("x", "move", f32::NAN, 0.0).is_err());
         let mut map = InputActionMap::new();
         assert!(map.set_enabled("missing", true).is_err());
+    }
+}
+
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn evaluation_rejects_contexts_corrupted_through_mutable_access() {
+        let mut map = InputActionMap::new();
+        map.register_context(InputContext::new("gameplay", 0).unwrap()).unwrap();
+        map.context_mut("gameplay").unwrap().name.clear();
+        assert!(map.evaluate(&InputFrame::default()).is_err());
     }
 }
