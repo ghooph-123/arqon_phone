@@ -726,3 +726,50 @@ fn game_runtime_entity_draw_circle(entity_id, radius, color, layer): {
 fn game_runtime_render_frame(): {
     ret call native_game_runtime_render_frame()
 }
+
+
+// Input contexts translate host controls into game-defined actions.
+fn game_input_context(name, priority): {
+    ret call native_game_input_context(name, priority)
+}
+fn game_input_bind_button(context, source, action): {
+    ret call native_game_input_bind_button(context, source, action)
+}
+fn game_input_bind_axis(context, source, action, scale, deadzone): {
+    ret call native_game_input_bind_axis(context, source, action, scale, deadzone)
+}
+fn game_input_context_enable(context, enabled): {
+    ret call native_game_input_context_enable(context, enabled)
+}
+fn game_input_down(action): {
+    ret call native_game_input_down(action)
+}
+fn game_input_pressed(action): {
+    ret call native_game_input_pressed(action)
+}
+fn game_input_released(action): {
+    ret call native_game_input_released(action)
+}
+fn game_input_axis(action): {
+    ret call native_game_input_axis(action)
+}
+
+// Generic entity components store game-owned values without core schemas.
+// Missing components return an empty list; component objects read as JSON text.
+fn game_runtime_entity_component_set(entity_id, key, value): {
+    ret call native_game_runtime_entity_component_set(entity_id, key, value)
+}
+fn game_runtime_entity_component_get(entity_id, key): {
+    ret call native_game_runtime_entity_component_get(entity_id, key)
+}
+fn game_runtime_entity_component_remove(entity_id, key): {
+    ret call native_game_runtime_entity_component_remove(entity_id, key)
+}
+
+// Snapshots contain scenes, entities, components and simulation timing.
+fn game_runtime_snapshot(): {
+    ret call native_game_runtime_snapshot()
+}
+fn game_runtime_restore(encoded_snapshot): {
+    ret call native_game_runtime_restore(encoded_snapshot)
+}
