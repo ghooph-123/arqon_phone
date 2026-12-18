@@ -1,3 +1,4 @@
+use crate::camera::Camera2D;
 use crate::input::{ActionFrame, InputActionMap};
 use crate::runtime::{InputFrame, RuntimeState, RuntimeWorld};
 use crate::scenes::{SceneId, SceneManager};
@@ -124,6 +125,17 @@ impl GameSession {
         let scene = self.scenes.active_scene()
             .ok_or_else(|| "Game session has no active scene".to_string())?;
         crate::render::RenderFrame2D::from_scene(scene)
+    }
+
+    /// Extracts the active scene and applies a validated camera before the
+    /// host converts render items into backend drawing commands.
+    pub fn render_frame_2d_with_camera(
+        &self,
+        camera: Camera2D,
+    ) -> Result<crate::render::RenderFrame2D, String> {
+        let scene = self.scenes.active_scene()
+            .ok_or_else(|| "Game session has no active scene".to_string())?;
+        crate::render::RenderFrame2D::from_scene_with_camera(scene, camera)
     }
 
     /// Captures generic scene/world state and simulation timing.
