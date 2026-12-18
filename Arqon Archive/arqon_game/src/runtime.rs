@@ -30,7 +30,7 @@ impl Transform3D {
         if !self.position.iter().chain(self.rotation.iter()).chain(self.scale.iter()).all(|v| v.is_finite()) {
             return Err("Transform values must be finite".into());
         }
-        if self.scale.iter().any(|v| *v == 0.0) {
+        if self.scale.contains(&0.0) {
             return Err("Transform scale components cannot be zero".into());
         }
         let rotation_norm = self.rotation.iter().fold(0.0_f64, |norm, value| norm.hypot(*value));
