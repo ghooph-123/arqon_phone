@@ -407,12 +407,12 @@ async fn run_arqon(
     source: String,
 ) -> Result<String, String> {
     let libraries = load_libraries(&app, &source)?;
+    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
     let pending_inputs = Arc::clone(&state.pending_inputs);
     let cleanup_inputs = Arc::clone(&pending_inputs);
     let cleanup_run_id = run_id.clone();
     let graphics_state = app.state::<GraphicsState>().inner().clone();
     let output_app = app.clone();
-    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
     let result = tauri::async_runtime::spawn_blocking(move || {
         arqon_engine::run_with_libraries(
