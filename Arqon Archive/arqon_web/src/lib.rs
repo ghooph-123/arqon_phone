@@ -1188,7 +1188,7 @@ call game_runtime_render()
         ]).unwrap().unwrap();
         let Value::Text(commands) = commands else { panic!("Expected Graphics command text"); };
         assert_eq!(commands.matches("@ARQON_GFX|sprite|").count(), 3);
-        assert!(commands.contains("|0|0|32|32|./assets/tiles.png"));
+        assert!(commands.contains("|0|0|16|16|./assets/tiles.png"));
     }
 
     #[test]
