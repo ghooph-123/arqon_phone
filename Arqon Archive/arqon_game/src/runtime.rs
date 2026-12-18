@@ -158,7 +158,7 @@ pub struct RuntimeWorld {
 }
 
 impl RuntimeWorld {
-    pub const MAX_ENTITIES: usize = 1_000_000;
+    pub const MAX_ENTITIES: usize = 100_000;
     pub const MAX_TOTAL_METADATA_BYTES: usize = 64 * 1024 * 1024;
 
     pub fn new(name: impl Into<String>) -> Result<Self, String> {
@@ -206,7 +206,7 @@ impl RuntimeWorld {
     pub fn len(&self) -> usize { self.entities.len() }
     pub fn is_empty(&self) -> bool { self.entities.is_empty() }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate_and_measure(&self) -> Result<usize, String> {
         if self.name.trim().is_empty() || self.name.len() > 1024 || self.entities.len() > Self::MAX_ENTITIES {
             return Err("World metadata or entity count is invalid".into());
         }
@@ -214,7 +214,7 @@ impl RuntimeWorld {
         if self.next_entity_id == 0 || self.next_entity_id <= highest_id {
             return Err("World next entity ID is not ahead of existing entities".into());
         }
-        let mut total_metadata_bytes = 0usize;
+        let mut total_metadata_bytes = self.name.len();
         for (id, entity) in &self.entities {
             if id.0 == 0 || *id != entity.id { return Err("Entity map key does not match a valid entity ID".into()); }
             total_metadata_bytes = total_metadata_bytes.saturating_add(entity.metadata_bytes()?);
@@ -222,7 +222,11 @@ impl RuntimeWorld {
                 return Err("World total entity metadata exceeds 64 MiB".into());
             }
         }
-        Ok(())
+        Ok(total_metadata_bytes)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_and_measure().map(|_| ())
     }
 }
 
@@ -239,8 +243,8 @@ pub struct InputFrame {
 }
 
 impl InputFrame {
-    pub const MAX_AXES: usize = 1_024;
-    pub const MAX_BUTTONS_PER_STATE: usize = 4_096;
+    pub const MAX_AXES: usize = 512;
+    pub const MAX_BUTTONS_PER_STATE: usize = 1_024;
 
     pub fn validate(&self) -> Result<(), String> {
         if self.axes.len() > Self::MAX_AXES
