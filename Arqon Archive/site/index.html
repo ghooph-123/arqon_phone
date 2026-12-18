@@ -382,6 +382,7 @@
     let graphicsAnimationFrame = 0;
     let graphicsPixelRatio = 1;
     const graphicsImages = new Map();
+    const graphicsBlurCanvas = document.createElement("canvas");
 
     function paint() {
       const code = source.value;
@@ -458,10 +459,10 @@
         args = [tail.slice(0, previous), tail.slice(previous + 1, last), tail.slice(last + 1)];
       } else {
         const counts = {
-          clear:1, rect:5, rect_outline:6, round_rect:6, circle:4, circle_outline:5,
+          clear:1, rect:5, rect_outline:6, round_rect:6, round_rect_outline:7, circle:4, circle_outline:5,
           ellipse:5, ellipse_outline:6, triangle:7, arc:7, line:6, text:5,
           text_align:1, font:2, alpha:1, shadow:4, translate:2, rotate:1, scale:2,
-          reset_transform:0, camera:3, clip_rect:4, push_state:0, pop_state:0,
+          reset_transform:0, camera:3, clip_rect:4, clip_round_rect:5, backdrop_blur:6, glass_panel:10, push_state:0, pop_state:0,
           image:5, sprite:9, animated_sprite:9, gradient_rect:6, quadratic:8, bezier:10, present:0
         };
         if (!Object.prototype.hasOwnProperty.call(counts, kind)) return;
@@ -501,6 +502,23 @@
       const ctx = graphicsBufferContext, canvas = $("game-canvas");
       const number = (value, fallback=0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
       const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
+      const roundedPath = (target,x,y,w,h,radius) => {
+        const r=clamp(radius,0,Math.min(Math.abs(w),Math.abs(h))/2);
+        target.beginPath();target.roundRect(x,y,w,h,r);
+      };
+      const drawBackdropBlur = (target,source,ratio,x,y,w,h,radius,blur) => {
+        if(w<=0||h<=0)return;
+        const amount=clamp(blur,0,48),pad=Math.ceil(amount*2+2);
+        const left=Math.max(0,Math.floor((x-pad)*ratio)),top=Math.max(0,Math.floor((y-pad)*ratio));
+        const right=Math.min(source.width,Math.ceil((x+w+pad)*ratio)),bottom=Math.min(source.height,Math.ceil((y+h+pad)*ratio));
+        const sw=right-left,sh=bottom-top;if(sw<=0||sh<=0)return;
+        graphicsBlurCanvas.width=sw;graphicsBlurCanvas.height=sh;
+        const blurCtx=graphicsBlurCanvas.getContext("2d");
+        blurCtx.save();blurCtx.clearRect(0,0,sw,sh);blurCtx.filter=amount>0?"blur("+amount*ratio+"px)":"none";
+        blurCtx.drawImage(source,left,top,sw,sh,0,0,sw,sh);blurCtx.restore();
+        target.save();target.setTransform(ratio,0,0,ratio,0,0);target.shadowColor="transparent";target.shadowBlur=0;target.shadowOffsetX=0;target.shadowOffsetY=0;
+        roundedPath(target,x,y,w,h,radius);target.clip();target.drawImage(graphicsBlurCanvas,left/ratio,top/ratio,sw/ratio,sh/ratio);target.restore();
+      };
       const cssFontFamily = value => String(value||"sans-serif").split(",").map(part => {
         const family=part.trim();
         if(!family) return "sans-serif";
@@ -537,6 +555,16 @@
           case "rect":ctx.fillStyle=a[4]||"#fff";ctx.fillRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break;
           case "rect_outline":ctx.strokeStyle=a[5]||"#fff";ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.strokeRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break;
           case "round_rect":{const x=number(a[0]),y=number(a[1]),w=number(a[2]),h=number(a[3]),r=clamp(number(a[4]),0,Math.min(Math.abs(w),Math.abs(h))/2);ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=a[5]||"#fff";ctx.fill();break}
+          case "round_rect_outline":{roundedPath(ctx,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]));ctx.lineWidth=Math.max(.1,number(a[5],1));ctx.strokeStyle=a[6]||"#fff";ctx.stroke();break}
+          case "clip_round_rect":roundedPath(ctx,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]));ctx.clip();break;
+          case "backdrop_blur":drawBackdropBlur(ctx,graphicsBuffer,graphicsPixelRatio,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]),number(a[5]));break;
+          case "glass_panel":{
+            const x=number(a[0]),y=number(a[1]),w=number(a[2]),h=number(a[3]),r=number(a[4]),blur=number(a[5]),opacity=clamp(number(a[7],.28),0,1);
+            drawBackdropBlur(ctx,graphicsBuffer,graphicsPixelRatio,x,y,w,h,r,blur);
+            ctx.save();ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0);roundedPath(ctx,x,y,w,h,r);
+            const previousAlpha=ctx.globalAlpha;ctx.globalAlpha=previousAlpha*opacity;ctx.fillStyle=a[6]||"rgba(255,255,255,0.12)";ctx.fill();
+            ctx.globalAlpha=previousAlpha;ctx.lineWidth=Math.max(0,number(a[9],1));ctx.strokeStyle=a[8]||"rgba(255,255,255,0.35)";if(ctx.lineWidth>0)ctx.stroke();ctx.restore();break;
+          }
           case "circle":case "circle_outline":ctx.beginPath();ctx.arc(number(a[0]),number(a[1]),Math.max(0,number(a[2])),0,Math.PI*2);if(command.kind==="circle"){ctx.fillStyle=a[3]||"#fff";ctx.fill()}else{ctx.strokeStyle=a[4]||"#fff";ctx.lineWidth=Math.max(.1,number(a[3],1));ctx.stroke()}break;
           case "ellipse":case "ellipse_outline":ctx.beginPath();ctx.ellipse(number(a[0]),number(a[1]),Math.max(0,number(a[2])),Math.max(0,number(a[3])),0,0,Math.PI*2);if(command.kind==="ellipse"){ctx.fillStyle=a[4]||"#fff";ctx.fill()}else{ctx.strokeStyle=a[5]||"#fff";ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.stroke()}break;
           case "triangle":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.lineTo(number(a[2]),number(a[3]));ctx.lineTo(number(a[4]),number(a[5]));ctx.closePath();ctx.fillStyle=a[6]||"#fff";ctx.fill();break;
