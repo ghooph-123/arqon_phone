@@ -97,7 +97,6 @@ impl GameSession {
             return Err("Frame delta must be finite and between 0 and 1 second".into());
         }
         if self.state != RuntimeState::Running { return Ok(false); }
-        self.scenes.validate()?;
         let next_elapsed = self.elapsed_seconds + delta_seconds;
         if !next_elapsed.is_finite() {
             return Err("Game session elapsed time overflowed".into());
@@ -105,14 +104,20 @@ impl GameSession {
         let actions: ActionFrame = self.input_map.evaluate(input)?;
         let world = self.scenes.active_world_mut()
             .ok_or_else(|| "Game session has no active scene".to_string())?;
-        let next_frame = self.scheduler.run_frame(
+        let next_frame = match self.scheduler.run_frame(
             world,
             delta_seconds,
             next_elapsed,
             input,
             &actions,
             &mut self.events,
-        )?;
+        ) {
+            Ok(frame) => frame,
+            Err(error) => {
+                self.state = RuntimeState::Stopped;
+                return Err(error);
+            }
+        };
         self.elapsed_seconds = next_elapsed;
         self.frame = next_frame;
         self.last_actions = actions;
@@ -122,7 +127,6 @@ impl GameSession {
     /// Extracts the active scene's renderer-neutral 2D draw list. The host is
     /// responsible for translating this frame into Graphics commands.
     pub fn render_frame_2d(&self) -> Result<crate::render::RenderFrame2D, String> {
-        self.scenes.validate()?;
         let scene = self.scenes.active_scene()
             .ok_or_else(|| "Game session has no active scene".to_string())?;
         crate::render::RenderFrame2D::from_scene(scene)
