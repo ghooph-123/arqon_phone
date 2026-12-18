@@ -3986,8 +3986,10 @@ mod library_resource_limit_tests {
             libraries.insert(format!("library{index}"), source);
         }
         let result = resolve_library_source("lib library0\nsay(\"main\")", &libraries);
-        assert!(result.is_err());
-        assert!(result.unwrap_err().to_string().contains("dependency depth exceeds 64"));
+        match result {
+            Err(error) => assert!(error.to_string().contains("dependency depth exceeds 64")),
+            Ok(_) => panic!("dependency chain limit was not enforced"),
+        }
     }
 
     #[test]
