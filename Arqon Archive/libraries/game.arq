@@ -703,10 +703,6 @@ fn game_runtime_entity_count(): {
     ret call native_game_runtime_entity_count()
 }
 
-fn game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes): {
-    ret call native_game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes)
-}
-
 fn game_runtime_entity_set_active(entity_id, active): {
     ret call native_game_runtime_entity_set_active(entity_id, active)
 }
