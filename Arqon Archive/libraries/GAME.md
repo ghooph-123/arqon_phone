@@ -45,6 +45,11 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 | `game_physics_enable(gravity_x, gravity_y)` | Register the optional 2D rigid-body solver before starting the session |
 | `game_collision_enable()` | Register discrete overlap detection and publish `game.collision.overlap` events |
 | `game_runtime_events()` | Drain queued events as `[kind, payload_json, frame]` tuples |
+| `game_item_register(id, name, stackable, max_stack)` | Register a game-defined item for runtime inventories |
+| `game_runtime_entity_inventory_create/insert/remove/count/slots(...)` | Attach and operate on an entity's bounded inventory |
+| `game_runtime_entity_interactable(id, actions)` | Mark an entity as accepting a named set of interaction actions |
+| `game_interactions_enable()` | Register validation for interaction requests |
+| `game_runtime_interact(request_id, source_id, target_id, action, payload_json)` | Queue a generic interaction request for validation |
 | `game_runtime_entity_collider_aabb/circle(...)` | Attach an axis-aligned box or circle collider; a collider without a body is static |
 | `game_runtime_entity_rigidbody2d(...)` | Attach mass, velocity, restitution, friction, gravity scale, and static/dynamic state |
 | `game_runtime_entity_body_acceleration(id, x, y)` | Set persistent per-body acceleration |
@@ -52,17 +57,17 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 
 Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
 
-The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results. The complete falling-body example is available in `game_physics_example.arq`; the browser-host integration suite executes that file against the real Game and Graphics libraries.
+The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results. The complete falling-body example is available in `game_physics_example.arq`; the browser-host integration suite executes that file against the real Game and Graphics libraries. The inventory and interaction example is `game_inventory_interaction_example.arq`; the browser-host integration suite executes it against the real Game library.
 
-## Runtime bridge (0.9.0)
+## Runtime bridge (0.11.0)
 
 The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
 
 The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The browser bridge applies entity translation, quaternion-derived 2D rotation, and scale as a scoped Graphics transform. `game_runtime_render_camera(camera)` additionally projects world positions into viewport coordinates; pass the five-value camera state returned by `game_camera_new` or `game_camera_follow`. The camera viewport dimensions and smoothing are validated by the host. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
 
-The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, continuous collision detection, constraints, or angular rigid-body dynamics. The optional 2D solver uses semi-implicit Euler integration and discrete impulse response for axis-aligned boxes and circles. Enable it once with `game_physics_enable` before starting the session. The browser host runs physics at a fixed 1/60-second step, executes at most 8 substeps per host frame, and retains unprocessed time in a bounded accumulator (2 seconds maximum). Colliders without a rigid body are treated as static; sensor colliders do not receive physical response. Call `game_collision_enable` before starting to publish overlap events; call `game_runtime_events` to drain them.
+The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, continuous collision detection, constraints, or angular rigid-body dynamics. The optional 2D solver uses semi-implicit Euler integration and discrete impulse response for axis-aligned boxes and circles. Enable it once with `game_physics_enable` before starting the session. The browser host runs physics at a fixed 1/60-second step, executes at most 8 substeps per host frame, and retains unprocessed time in a bounded accumulator (2 seconds maximum). Colliders without a rigid body are treated as static; sensor colliders do not receive physical response. Call `game_collision_enable` before starting to publish overlap events; call `game_runtime_events` to drain them. Register item definitions with `game_item_register` before inserting items. Entity inventories are stored as components and are included in Game snapshots; item definitions live in the browser host registry, so register them again during startup before restoring a saved inventory. `game_interactions_enable` registers the generic request validator; `game_runtime_interact` queues a request and the next simulation step emits accepted or rejected events, which are read through `game_runtime_events`.
 
-The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
+The library contains no prebuilt player, world, item catalog, block, enemy, objective, or genre-specific action. It exposes generic runtime, inventory, interaction, physics, and rendering primitives; each game defines its own content, rules, state, and behavior.
 
 
 ## Events and object interactions
@@ -81,7 +86,7 @@ Interactions use explicit request state:
 - game_interaction_request_transition(request, status) allows one transition from pending to accepted, rejected, or cancelled.
 - game_interaction_request_event(request, timestamp) converts an accepted request into an event named interaction:<action>. Unaccepted or invalid requests return an empty list.
 
-These helpers are deterministic data operations. They do not silently execute game-specific actions; the game decides whether to accept a request and what to do when its event is consumed.
+These helpers are deterministic data operations. They do not silently execute game-specific actions; the game decides whether to accept a request and what to do when its event is consumed. The browser runtime bridge also exposes `game_interactions_enable`, `game_runtime_entity_interactable`, and `game_runtime_interact`. The generic InteractionSystem validates that both entities exist and that the target allows the requested action, then emits `game.interaction.accepted` or `game.interaction.rejected`; it does not execute the action itself.
 
 ## Architecture
 
@@ -101,7 +106,7 @@ The Arqon-authored item API supports both the original compact definition and an
 - Actions are `[name, parameter_pairs]` entries. `game_item_definition_find_action(definition, name)` returns `[True, action]` or `[False, []]`.
 - Property and action parameter keys must be non-empty text; metadata collections have explicit size limits.
 
-Inventories accept both compact and extended item definitions. The Game core stores and validates action names and parameters but does not assign them built-in meanings. A game-specific module interprets actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device`.
+Inventories accept both compact and extended item definitions. The Game core stores and validates action names and parameters but does not assign them built-in meanings. A game-specific module interprets actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device`. The browser host adds entity inventory operations: create a bounded inventory, insert/remove a complete amount atomically, query item counts, and read slot contents. Inventory components are snapshot-safe. The item registry itself is host-level runtime configuration and must be rebuilt from game code before restoring snapshots in a fresh host.
 
 
 ## Arqon-authored collision API (0.3.0)
