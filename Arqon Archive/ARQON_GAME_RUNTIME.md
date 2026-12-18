@@ -40,7 +40,8 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 - Scene creation returns a stable scene ID; `game_runtime_scene_activate`, `game_runtime_scene_remove`, `game_runtime_scene_count`, and `game_runtime_scene_active` manage multiple scenes.
 - `game_runtime_entity_set_transform` and `game_runtime_entity_transform` expose validated 3D position, quaternion rotation, and scale.
 - `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
-- Scene rendering extracts position, quaternion-derived 2D rotation, scale, depth, and layer. `RenderFrame2D::from_scene_with_camera` now applies a validated 2D camera to extracted viewport positions; the browser bridge has not yet been switched to that path, so the public browser rendering flow still requires camera integration. A full automatic Studio game loop remains future work.
+- `game_runtime_render_camera(camera)` uses a five-value camera state from `game_camera_new` / `game_camera_follow` and applies its world-to-viewport offset before emitting Graphics commands.
+- Scene rendering applies entity translation, quaternion-derived 2D rotation, scale, depth, and layer. Camera following remains explicitly controlled by game code; a full automatic Studio game loop remains future work.
 - Collision detection is discrete overlap detection, not a complete physics solver. Candidate-pair work is capped per frame, and collision coordinates/dimensions are bounded to prevent floating-point overflow.
 - Graphics remains a 2D renderer; generic 3D rendering is not implemented.
 
