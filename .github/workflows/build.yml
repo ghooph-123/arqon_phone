@@ -62,6 +62,9 @@ jobs:
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
           cargo test --manifest-path "$ENGINE_MANIFEST"
 
+      - name: Run the Game runtime unit tests
+        run: cargo test --manifest-path "Arqon Archive/arqon_game/Cargo.toml" --all-targets
+
       - name: Test full user program against Rust Engine
         run: |
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
