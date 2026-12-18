@@ -777,6 +777,22 @@ call game_runtime_render()
     }
 
     #[test]
+    fn render_bridge_rejects_non_finite_scaled_geometry() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("large".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_set_transform", vec![
+            id.clone(), Value::Number(0.0), Value::Number(0.0), Value::Number(0.0),
+            Value::Number(0.0), Value::Number(0.0), Value::Number(0.0), Value::Number(1.0),
+            Value::Number(f64::MAX), Value::Number(1.0), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_rect", vec![
+            id, Value::Number(2.0), Value::Number(2.0), Value::Text("#ffffff".into()), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_render_commands", vec![]).unwrap().is_err());
+    }
+
+    #[test]
     fn scene_switching_and_full_entity_transforms_are_exposed_to_arqon() {
         let source = r#"
 lib game
