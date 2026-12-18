@@ -1,0 +1,29 @@
+// Render a pixel-art atlas and individual sprites from its source rectangles.
+lib graphics
+lib game
+
+call game_window("Arqon Sprite Demo", 800, 600)
+call game_runtime_scene("sprite-demo")
+
+let atlas = call game_runtime_entity("atlas-preview")
+call game_runtime_entity_set_position(atlas, 16, 16, 0)
+call game_runtime_entity_draw_image(atlas, 256, 64, "./assets/game_sprite_sheet.svg", -1)
+
+let grass = call game_runtime_entity("grass")
+call game_runtime_entity_set_position(grass, 120, 220, 0)
+call game_runtime_entity_draw_sprite(grass, 0, 0, 16, 16, 64, 64, "./assets/game_sprite_sheet.svg", 0)
+
+let stone = call game_runtime_entity("stone")
+call game_runtime_entity_set_position(stone, 220, 220, 0)
+call game_runtime_entity_draw_sprite(stone, 16, 0, 16, 16, 64, 64, "./assets/game_sprite_sheet.svg", 0)
+
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 340, 210, 0)
+call game_runtime_entity_draw_sprite(player, 32, 0, 16, 16, 48, 48, "./assets/game_sprite_sheet.svg", 1)
+
+let coin = call game_runtime_entity("coin")
+call game_runtime_entity_set_position(coin, 440, 220, 0)
+call game_runtime_entity_draw_sprite(coin, 48, 0, 16, 16, 32, 32, "./assets/game_sprite_sheet.svg", 2)
+
+call game_runtime_start()
+call game_runtime_render()
