@@ -386,6 +386,44 @@ jobs:
             }
           }
 
+          const gameItemsProgram = [
+            "lib game",
+            'let tags = ["item.consumable", "custom.energy"]',
+            'let properties = [["energy", 25], ["rarity", "rare"], ["portable", True]]',
+            'let parameters = [["amount", 25], ["target", "self"]]',
+            'let actions = [["restore_energy", parameters]]',
+            'let item = call game_item_definition_new_full(5, "Energy Cell", True, 20, tags, properties, actions)',
+            "say(call game_item_definition_valid(item))",
+            'say(call game_item_definition_has_tag(item, "ITEM.CONSUMABLE"))',
+            'let energy = call game_item_definition_find_property(item, "energy")',
+            "say(energy nm 0)",
+            "say(energy nm 1)",
+            'let missing = call game_item_definition_find_property(item, "missing")',
+            "say(missing nm 0)",
+            'let action = call game_item_definition_find_action(item, "restore_energy")',
+            "say(action nm 0)",
+            "let action_definition = action nm 1",
+            "say(action_definition nm 0)",
+            "let registry = [item]",
+            "let inventory = call game_inventory_new(2)",
+            "let inserted = call game_inventory_insert_result(inventory, 5, 21, registry)",
+            "say(inserted nm 0)",
+            "say(call game_inventory_count(inserted nm 1, 5))",
+            "say(call game_inventory_valid(inserted nm 1, registry))",
+            'let invalid = call game_item_definition_new_full(6, "Invalid", True, 10, [""], [], [])',
+            "say(len(invalid))",
+            'let invalid_property = call game_item_definition_new_full(7, "Invalid Property", True, 10, [], [["value", [1]]], [])',
+            "say(len(invalid_property))"
+          ].join("\n");
+          const gameItemsOutput = run_arqon(gameItemsProgram);
+          const expectedGameItemsOutput = [
+            "True", "True", "True", "25", "False", "True",
+            "restore_energy", "True", "21", "True", "0", "0", ""
+          ].join("\n");
+          if (gameItemsOutput !== expectedGameItemsOutput) {
+            throw new Error("Arqon Game item metadata WASM regression: " + JSON.stringify(gameItemsOutput));
+          }
+
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
