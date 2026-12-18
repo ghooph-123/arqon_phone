@@ -52,6 +52,12 @@ jobs:
           cmp -s arqon_engine/Cargo.toml "$ENGINE_DIR/Cargo.toml"
           cmp -s arqon_engine/src/lib.rs "$ENGINE_DIR/src/lib.rs"
 
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32-unknown-unknown
+
       - name: Run the Engine unit tests
         run: |
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
@@ -251,12 +257,6 @@ jobs:
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
           cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
           cp examples/game_capability_test.arq "$WEB_DIR/game_capability_test.arq"
-
-      - name: Install Rust
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy
-          targets: wasm32-unknown-unknown
 
       - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
