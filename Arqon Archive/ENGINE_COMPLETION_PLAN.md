@@ -279,3 +279,50 @@ Main browser workflow 50290893957 completed successfully, including Engine tests
 The deployed site is https://ghooph-123.github.io/arqon_project/.
 
 Passing CI verifies tested scenarios, not the absence of all possible defects.
+
+
+## 14. Game image, sprite, and animation rendering — 18 December 2026
+
+Two further reviewed Game Runtime batches were merged after the inventory/interaction bridge.
+
+### PR #11 — image and sprite-atlas rendering
+
+Merge commit: `c827ab51da0f332b696003dcc105600dd176f13f`.
+
+- Added validated `Image` and `Sprite` render primitives to `arqon_game`.
+- Exposed `game_runtime_entity_draw_image(...)` and `game_runtime_entity_draw_sprite(...)` through the public Game Arqon library and browser host.
+- Translated render items through the existing Graphics image/sprite command protocol, preserving entity translation, rotation, scale, depth, and layer.
+- Added safe asset URL validation and bounded source rectangles/destination dimensions.
+- Added a pixel-art atlas at `site/assets/game_sprite_sheet.svg`, executable example `libraries/game_sprite_example.arq`, Rust render tests, and a browser-host test executing the actual Arqon example.
+- Updated Game manifest to 0.12.0 and browser WASM cache keys to v42.
+
+### PR #12 — animated sprite rendering
+
+Merge commit: `7c991fc6ac64f85f61295b61b0a79cd5e90f0419`.
+
+- Added validated `AnimatedSprite` render primitive with frame dimensions, bounded frame count, and FPS from 1 to 60.
+- Exposed `game_runtime_entity_draw_animated_sprite(...)` and connected it to the existing Graphics `animated_sprite` command.
+- Animation loops through the declared horizontal frames using the Graphics frame clock; it preserves the entity transform, depth, and layer.
+- Added a four-frame pixel-art walk cycle at `site/assets/game_walk_cycle.svg`, runnable example `libraries/game_animated_sprite_example.arq`, render validation/extraction tests, and browser-host integration coverage.
+- Updated Game manifest to 0.13.0 and browser WASM cache keys to v43.
+
+### Verification
+
+| Workflow | Result |
+|---|---|
+| PR #11 browser/WASM feature run 50291972465 | Success |
+| PR #11 Windows Engine/Game/Studio feature run 50291972476 | Success |
+| PR #11 main browser/WASM + deploy run 50295288898 | Build/deploy was superseded/cancelled by subsequent main revision; PR #12 includes the complete superset |
+| PR #11 main Windows run 50295288855 | Success |
+| PR #12 browser/WASM feature run 50295670942 | Success |
+| PR #12 Windows Engine/Game/Studio feature run 50295659152 | Success |
+| PR #12 main browser/WASM + deploy run 50296053648 | Success |
+| PR #12 main Windows Engine/Game/Studio run 50296053643 | Success |
+
+The PR #12 main deployment published `https://ghooph-123.github.io/arqon_project/`. Main revision: `7c991fc6ac64f85f61295b61b0a79cd5e90f0419`.
+
+### Remaining scope
+
+Game now has generic entity rendering for shapes, text, images, static atlas sprites, and looping animated atlas sprites. It is still an experimental, frame-stepped, Web-targeted 2D runtime. Remaining larger capabilities include a first-class tilemap/chunk renderer, sound/audio, asset lifecycle/preloading, continuous collision detection and constraints/angular rigid-body physics, autonomous Studio/native Desktop game loops, and 3D rendering/physics. These should be implemented as separate tested batches; do not describe them as present until merged and verified.
+
+Passing CI verifies the tested scenarios and revision, not the absence of all possible defects.
