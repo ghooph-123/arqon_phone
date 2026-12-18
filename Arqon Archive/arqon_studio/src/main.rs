@@ -6,7 +6,11 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 
-const MAX_PROGRAM_BYTES: usize = 1_048_576;
+const MAX_PROGRAM_BYTES: usize = 1_000_000;
+const MAX_LIBRARY_MANIFEST_BYTES: u64 = 1_000_000;
+const MAX_LIBRARY_SOURCE_BYTES: usize = 1_000_000;
+const MAX_TOTAL_LIBRARY_BYTES: usize = 16 * 1_000_000;
+const MAX_LIBRARIES: usize = 128;
 const MAX_INPUT_BYTES: usize = 16 * 1024 * 1024;
 const MAX_ACTIVE_RUNS: usize = 8;
 const MAX_GRAPHICS_RUNS: usize = 8;
@@ -314,6 +318,10 @@ fn read_library_manifest(app: &AppHandle) -> Result<(Vec<LibraryMetadata>, std::
         if !path.is_file() {
             continue;
         }
+        let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
+        if metadata.len() > MAX_LIBRARY_MANIFEST_BYTES {
+            return Err("Library manifest exceeds the 1 MB limit".into());
+        }
         let raw = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
         let manifest: LibraryManifest = serde_json::from_str(&raw)
             .map_err(|error| format!("Invalid libraries/manifest.json: {error}"))?;
@@ -326,9 +334,13 @@ fn read_library_manifest(app: &AppHandle) -> Result<(Vec<LibraryMetadata>, std::
 }
 
 fn validate_library_metadata(libraries: &[LibraryMetadata]) -> Result<(), String> {
+    if libraries.len() > MAX_LIBRARIES {
+        return Err(format!("Library manifest exceeds the {MAX_LIBRARIES} library limit"));
+    }
     let mut names = std::collections::HashSet::new();
     for library in libraries {
         if library.name.is_empty()
+            || library.name.len() > 64
             || !library.name.chars().all(|character| character.is_alphanumeric() || character == '_')
             || library.name.starts_with('_')
             || library.name.ends_with('_')
@@ -338,15 +350,49 @@ fn validate_library_metadata(libraries: &[LibraryMetadata]) -> Result<(), String
         if !names.insert(library.name.as_str()) {
             return Err(format!("Duplicate library '{}' in manifest", library.name));
         }
+        if library.version.is_empty() || library.version.len() > 32
+            || library.api_version.is_empty() || library.api_version.len() > 32
+            || library.description.len() > 1_024
+            || library.dependencies.len() > 32
+            || library.capabilities.len() > 64
+            || library.capabilities.iter().any(|value| value.is_empty() || value.len() > 128)
+            || !matches!(library.status.as_str(), "stable" | "experimental" | "deprecated")
+        {
+            return Err(format!("Library '{}' has invalid metadata or exceeds its metadata limits", library.name));
+        }
+        if library.targets.is_empty() || library.targets.len() > 2 {
+            return Err(format!("Library '{}' must declare one or two supported targets", library.name));
+        }
+        let mut targets = std::collections::HashSet::new();
+        if library.targets.iter().any(|target| {
+            !matches!(target.as_str(), "web" | "desktop") || !targets.insert(target.as_str())
+        }) {
+            return Err(format!("Library '{}' declares an invalid or duplicate target", library.name));
+        }
+        let mut dependencies = std::collections::HashSet::new();
+        if library.dependencies.iter().any(|dependency| !dependencies.insert(dependency.as_str())) {
+            return Err(format!("Library '{}' declares a dependency more than once", library.name));
+        }
         let entry = std::path::Path::new(&library.entry);
-        if entry.components().count() != 1 || entry.extension().and_then(|ext| ext.to_str()) != Some("arq") {
+        if library.entry.len() > 128
+            || entry.components().count() != 1
+            || entry.extension().and_then(|ext| ext.to_str()) != Some("arq")
+        {
             return Err(format!("Invalid entry path for library '{}'", library.name));
         }
     }
     for library in libraries {
         for dependency in &library.dependencies {
-            if !names.contains(dependency.as_str()) {
+            let Some(dependency_library) = libraries.iter().find(|item| item.name == *dependency) else {
                 return Err(format!("Library '{}' declares missing dependency '{}'", library.name, dependency));
+            };
+            if library.targets.iter().any(|target| target == "desktop")
+                && !dependency_library.targets.iter().any(|target| target == "desktop")
+            {
+                return Err(format!(
+                    "Desktop library '{}' depends on web-only library '{}'",
+                    library.name, dependency
+                ));
             }
         }
     }
@@ -369,17 +415,43 @@ fn declared_library_dependencies(source: &str) -> Vec<String> {
 }
 
 fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, String>, String> {
-    let first_command = source.lines().map(str::trim).find(|line| !line.is_empty() && !line.starts_with("//"));
-    if !first_command.is_some_and(|line| line.starts_with("lib ")) {
+    let requested = declared_library_dependencies(source);
+    if requested.is_empty() {
         return Ok(HashMap::new());
     }
     let (metadata, root) = read_library_manifest(app)?;
     validate_library_metadata(&metadata)?;
+    let by_name: HashMap<&str, &LibraryMetadata> = metadata.iter()
+        .map(|library| (library.name.as_str(), library))
+        .collect();
+    for name in &requested {
+        let library = by_name.get(name.as_str())
+            .ok_or_else(|| format!("Library '{}' is not present in the manifest", name))?;
+        if !library.targets.iter().any(|target| target == "desktop") {
+            return Err(format!("Library '{}' is not available in Arqon Studio (desktop target)", name));
+        }
+    }
+
+    let canonical_root = root.canonicalize().map_err(|error| error.to_string())?;
+    let mut total_source_bytes = 0usize;
     let mut libraries = HashMap::new();
-    for library in metadata {
+    for library in metadata.iter().filter(|library| library.targets.iter().any(|target| target == "desktop")) {
         let path = root.join(&library.entry);
-        let library_source = std::fs::read_to_string(&path)
+        let canonical_path = path.canonicalize()
+            .map_err(|error| format!("Could not resolve library '{}': {error}", library.name))?;
+        if !canonical_path.starts_with(&canonical_root) {
+            return Err(format!("Library '{}' entry resolves outside the library directory", library.name));
+        }
+        let file_metadata = std::fs::metadata(&canonical_path).map_err(|error| error.to_string())?;
+        if file_metadata.len() > MAX_LIBRARY_SOURCE_BYTES as u64 {
+            return Err(format!("Library '{}' source exceeds the 1 MB limit", library.name));
+        }
+        let library_source = std::fs::read_to_string(&canonical_path)
             .map_err(|error| format!("Could not read library '{}': {error}", library.name))?;
+        total_source_bytes = total_source_bytes.saturating_add(library_source.len());
+        if total_source_bytes > MAX_TOTAL_LIBRARY_BYTES {
+            return Err("Loaded desktop libraries exceed the 16 MB total limit".into());
+        }
         let mut declared = declared_library_dependencies(&library_source);
         let mut documented = library.dependencies.clone();
         declared.sort();
@@ -390,9 +462,7 @@ fn load_libraries(app: &AppHandle, source: &str) -> Result<HashMap<String, Strin
                 library.name, documented, declared
             ));
         }
-        if library.targets.iter().any(|target| target == "desktop") {
-            libraries.insert(library.name, library_source);
-        }
+        libraries.insert(library.name.clone(), library_source);
     }
     Ok(libraries)
 }
