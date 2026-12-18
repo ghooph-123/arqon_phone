@@ -50,10 +50,23 @@ const cssFontWeight=value=>{
  const weight=String(value||"normal").trim().toLowerCase();
  return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(weight)?weight:"normal";
 };
+const MAX_IMAGES=256,MAX_IMAGE_URL_BYTES=4096,MAX_IMAGE_PIXELS=16_000_000;
 function imageFor(url){
  if(!images.has(url)){
-  const image=new Image(),entry={image,loaded:false};
-  image.onload=()=>{entry.loaded=true;scheduleRender()};
+  if(typeof url!=="string"||url.length===0||url.length>MAX_IMAGE_URL_BYTES||images.size>=MAX_IMAGES){
+   return {image:null,loaded:false,failed:true};
+  }
+  let parsed;
+  try{parsed=new URL(url,window.location.href)}catch{return {image:null,loaded:false,failed:true}}
+  if(!["http:","https:","tauri:","asset:"].includes(parsed.protocol)&&!url.startsWith("data:image/")){
+   return {image:null,loaded:false,failed:true};
+  }
+  const image=new Image(),entry={image,loaded:false,failed:false};
+  image.onload=()=>{
+   if(image.naturalWidth*image.naturalHeight>MAX_IMAGE_PIXELS){entry.failed=true}
+   else{entry.loaded=true}
+   scheduleRender();
+  };
   image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
   images.set(url,entry);image.src=url;
  }
