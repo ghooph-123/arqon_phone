@@ -507,7 +507,8 @@ fn game_item_definition_valid(value): {
 fn game_item_definition_has_tag(definition, tag): {
     if call game_item_definition_valid(definition) == False or type(tag) != "Text": { ret False }
     if len(definition) == 4: { ret False }
-    lp (definition nm 4) as entry: {
+    let tags = definition nm 4
+    lp tags as entry: {
         if low(entry) == low(tag): { ret True }
     }
     ret False
@@ -515,7 +516,8 @@ fn game_item_definition_has_tag(definition, tag): {
 fn game_item_definition_find_property(definition, key): {
     if call game_item_definition_valid(definition) == False or type(key) != "Text": { ret [False, []] }
     if len(definition) == 4: { ret [False, []] }
-    lp (definition nm 5) as property: {
+    let properties = definition nm 5
+    lp properties as property: {
         if (property nm 0) == key: { ret [True, property nm 1] }
     }
     ret [False, []]
@@ -523,7 +525,8 @@ fn game_item_definition_find_property(definition, key): {
 fn game_item_definition_find_action(definition, name): {
     if call game_item_definition_valid(definition) == False or type(name) != "Text": { ret [False, []] }
     if len(definition) == 4: { ret [False, []] }
-    lp (definition nm 6) as action: {
+    let actions = definition nm 6
+    lp actions as action: {
         if (action nm 0) == name: { ret [True, action] }
     }
     ret [False, []]
