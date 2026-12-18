@@ -537,3 +537,41 @@ say(len(invalid_property))
     );
     assert!(output.ends_with(char::from(10)));
 }
+
+
+#[test]
+fn game_event_queue_queries_and_interaction_shortcuts_work() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let queue = call game_event_queue_new()
+let first = call game_event_new("door.opened", 1, 2, "north", 1)
+let second = call game_event_new("switch.used", 2, 1, True, 2)
+let pushed = call game_event_queue_push(queue, first)
+let pushed_second = call game_event_queue_push(pushed nm 1, second)
+let queue = pushed_second nm 1
+say(call game_event_queue_count(queue))
+say(call game_event_queue_has(queue, "switch.used"))
+say(call game_event_queue_has(queue, "missing"))
+let found = call game_event_queue_find(queue, "switch.used")
+say(found nm 0)
+say(found nm 2)
+say(call game_event_queue_count(queue))
+let request = call game_interaction_request_new(7, 1, 2, "open", [])
+let cancelled = call game_interaction_request_cancel(request)
+say(cancelled nm 0)
+say(cancelled nm 1 nm 5)
+let rejected_again = call game_interaction_request_reject(cancelled nm 1)
+say(rejected_again nm 0)
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Game event query and interaction shortcut APIs should execute");
+    assert_eq!(
+        output,
+        "2\\nTrue\\nFalse\\nTrue\\n1\\n2\\nTrue\\ncancelled\\nFalse\\n"
+    );
+}
