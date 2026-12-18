@@ -75,15 +75,19 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 _ => unreachable!(),
             }
         }
-        "rect_outline" | "round_rect" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
+        "rect_outline" | "round_rect" | "round_rect_outline" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
             match kind.as_str() {
                 "rect_outline" | "round_rect" | "ellipse_outline" => 7,
+                "round_rect_outline" => 8,
                 "circle_outline" => 6,
                 "font" => 3,
                 "shadow" => 5,
                 _ => unreachable!(),
             }
         }
+        "clip_round_rect" => 6,
+        "backdrop_blur" => 7,
+        "glass_panel" => 11,
         "triangle" => 8,
         "arc" => 8,
         "line" => 7,
@@ -510,6 +514,10 @@ mod graphics_protocol_tests {
         for command in [
             "@ARQON_GFX|rect_outline|1|2|3|4|2|white",
             "@ARQON_GFX|round_rect|1|2|3|4|5|white",
+            "@ARQON_GFX|round_rect_outline|1|2|3|4|5|2|white",
+            "@ARQON_GFX|clip_round_rect|1|2|3|4|5",
+            "@ARQON_GFX|backdrop_blur|1|2|30|40|12|8",
+            "@ARQON_GFX|glass_panel|1|2|30|40|12|8|rgba(255,255,255,0.12)|0.3|rgba(255,255,255,0.4)|1",
             "@ARQON_GFX|circle_outline|1|2|3|4|white",
             "@ARQON_GFX|ellipse|1|2|3|4|white",
             "@ARQON_GFX|ellipse_outline|1|2|3|4|5|white",
@@ -534,6 +542,7 @@ mod graphics_protocol_tests {
             ("@ARQON_GFX|rect|10|20|30|40|#123456", &["10", "20", "30", "40", "#123456"]),
             ("@ARQON_GFX|rect_outline|10|20|30|40|2|#123456", &["10", "20", "30", "40", "2", "#123456"]),
             ("@ARQON_GFX|round_rect|10|20|30|40|6|#123456", &["10", "20", "30", "40", "6", "#123456"]),
+            ("@ARQON_GFX|round_rect_outline|10|20|30|40|6|2|#123456", &["10", "20", "30", "40", "6", "2", "#123456"]),
             ("@ARQON_GFX|circle|50|60|12|#123456", &["50", "60", "12", "#123456"]),
             ("@ARQON_GFX|circle_outline|50|60|12|3|#123456", &["50", "60", "12", "3", "#123456"]),
             ("@ARQON_GFX|ellipse|50|60|20|10|#123456", &["50", "60", "20", "10", "#123456"]),
@@ -587,6 +596,9 @@ mod graphics_protocol_tests {
             ("@ARQON_GFX|clip_rect|10|20|300|200", &["10", "20", "300", "200"]),
             ("@ARQON_GFX|shadow|#000000|12|3|-2", &["#000000", "12", "3", "-2"]),
             ("@ARQON_GFX|alpha|0.45", &["0.45"]),
+            ("@ARQON_GFX|clip_round_rect|10|20|300|200|18", &["10", "20", "300", "200", "18"]),
+            ("@ARQON_GFX|backdrop_blur|10|20|300|200|18|14", &["10", "20", "300", "200", "18", "14"]),
+            ("@ARQON_GFX|glass_panel|10|20|300|200|18|14|rgba(255,255,255,0.12)|0.3|rgba(255,255,255,0.4)|1", &["10", "20", "300", "200", "18", "14", "rgba(255,255,255,0.12)", "0.3", "rgba(255,255,255,0.4)", "1"]),
         ];
 
         for (raw, expected) in cases {
