@@ -72,7 +72,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "text_align" => 2,
                 "camera" => 4,
                 "clip_rect" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "rect_outline" | "round_rect" | "round_rect_outline" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
@@ -82,7 +82,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "circle_outline" => 6,
                 "font" => 3,
                 "shadow" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "clip_round_rect" => 6,
@@ -463,7 +463,7 @@ fn save_file(content: String) -> Result<bool, String> {
     Ok(true)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .manage(StudioState::default())
         .manage(GraphicsState::default())
@@ -475,8 +475,8 @@ fn main() {
             open_file,
             save_file
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Arqon Studio");
+        .run(tauri::generate_context!())?;
+    Ok(())
 }
 
 
