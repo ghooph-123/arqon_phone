@@ -1710,7 +1710,7 @@ impl<'a> Runtime<'a> {
                             "text" => "Text",
                             "boolean" => "Boolean",
                             "list" => "List",
-                            _ => unreachable!(),
+                            _ => "Unknown",
                         };
                         Ok(Value::Text(type_name.to_string()))
                     }
