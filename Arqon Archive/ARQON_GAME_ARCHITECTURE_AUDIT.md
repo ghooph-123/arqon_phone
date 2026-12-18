@@ -1,5 +1,19 @@
 # Arqon Game Architecture Audit
 
+**Current status — 18 December 2026**
+
+The initial findings below describe the pre-refactor, platformer-specific implementation. They are historical and have been superseded by the generic runtime described in `ARQON_GAME_RUNTIME.md`.
+
+The current implementation includes a genre-neutral Game runtime, an Arqon-authored `game` library (0.7.0, experimental, Web-only), and a browser native-function bridge. The old platformer-specific Rust modules and their obsolete examples have been removed.
+
+Current implemented areas: sessions and lifecycle, scenes, entities, 3D transforms, components, ordered systems, input actions, bounded events, snapshots, discrete 2D/3D collision queries, inventory data, interaction requests, and renderer-neutral 2D render data. Graphics remains an optional library.
+
+Current limits and non-goals are documented in `ARQON_GAME_RUNTIME.md`: no full rigid-body solver, no 3D renderer, no autonomous Studio game loop, and no built-in audio/network/asset pipeline. Game is not being described as production-complete.
+
+The audit-fix branch is `feature/game-session-lifecycle`; the changes must pass Linux/WASM and Windows CI before being merged to `main`.
+
+---
+
 **Audit target:** `feature/game-session-lifecycle`
 **Scope:** Game library/runtime only. Network transport and internet/server infrastructure are explicitly out of scope and belong to a future separate Network library.
 
