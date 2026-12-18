@@ -817,7 +817,7 @@ call game_runtime_render_camera(camera)
         let result = host.call("native_game_runtime_render_commands_camera", vec![
             Value::Number(0.0), Value::Number(0.0), Value::Number(0.0),
             Value::Number(600.0), Value::Number(0.0),
-        ]);
+        ]).unwrap();
         assert!(result.is_err());
     }
 
