@@ -1,3 +1,13 @@
+# Current status update — 18 December 2026
+
+This handoff now contains historical project context. The repository is active; see [README.md](README.md) for the current source layout and authoritative root-level CI workflows.
+
+The repository-wide reliability audit is recorded in [ENGINE_COMPLETION_PLAN.md](ENGINE_COMPLETION_PLAN.md), section 11, and [ARQON_GAME_ARCHITECTURE_AUDIT.md](ARQON_GAME_ARCHITECTURE_AUDIT.md). Audit branch `audit/runtime-integrity` passed Linux/WASM and Windows CI on commit `89406d2a7c069f83ef4020ad123b683331756da4`. PR #6 is the integration path into `main`.
+
+The historical notes below describe earlier project states and decisions; they are not current build or deployment instructions.
+
+---
+
 # Arqon — подробная точка остановки и инструкция по возобновлению
 
 **Дата архивирования исходной точки:** 16 декабря 2026 года  
