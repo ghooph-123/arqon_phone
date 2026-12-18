@@ -3671,7 +3671,7 @@ say(order)
         for index in 0..MAX_CONNECTED_LIBRARIES + 1 {
             let name = format!("B{index}");
             broad.insert(name.clone(), "say(\"ok\")".to_string());
-            program.push_str(&format!("lib {name}\\n"));
+            program.push_str(&format!("lib {name}\n"));
         }
         assert!(resolve_library_source(&program, &broad).is_err());
     }
@@ -3681,7 +3681,7 @@ say(order)
         let mut libraries = HashMap::new();
         libraries.insert("large".to_string(), "x".repeat(MAX_SOURCE_BYTES + 1));
         assert!(resolve_library_source("lib large", &libraries).is_err());
-        let too_many_lines = "\\n".repeat(MAX_SOURCE_LINES + 1);
+        let too_many_lines = "\n".repeat(MAX_SOURCE_LINES + 1);
         assert!(resolve_library_source(&too_many_lines, &HashMap::new()).is_err());
     }
 
