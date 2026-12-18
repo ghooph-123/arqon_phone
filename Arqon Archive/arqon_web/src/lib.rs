@@ -1,9 +1,10 @@
 use js_sys::Object;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
 use arqon_game::{
     runtime::{Entity, EntityId, InputFrame},
+    render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
     session::GameSession,
 };
 
@@ -52,6 +53,56 @@ impl BrowserGameHost {
         Ok(EntityId(value as u64))
     }
 
+
+    fn string_list(value: &Value, label: &str) -> Result<Vec<String>, String> {
+        match value {
+            Value::List(values) => values.iter().map(|item| match item {
+                Value::Text(text) => Ok(text.clone()),
+                _ => Err(format!("{label} must contain only text values")),
+            }).collect(),
+            _ => Err(format!("{label} must be a list")),
+        }
+    }
+
+    fn input_frame(args: &[Value]) -> Result<InputFrame, String> {
+        if args.len() != 5 {
+            return Err("game_runtime_step expects delta, down, pressed, released, and axes lists".into());
+        }
+        let mut axes = BTreeMap::new();
+        match &args[4] {
+            Value::List(entries) => for entry in entries {
+                let pair = match entry {
+                    Value::List(pair) if pair.len() == 2 => pair,
+                    _ => return Err("Each input axis must be a [name, value] pair".into()),
+                };
+                let name = match &pair[0] {
+                    Value::Text(value) => value.clone(),
+                    _ => return Err("Input axis names must be text".into()),
+                };
+                let number = Self::number(pair, 1)?;
+                let value = number as f32;
+                if !value.is_finite() { return Err("Input axis values must be finite f32 numbers".into()); }
+                if axes.insert(name, value).is_some() { return Err("Input axis names must be unique".into()); }
+            },
+            _ => return Err("Input axes must be a list of [name, value] pairs".into()),
+        }
+        let input = InputFrame {
+            axes,
+            buttons_down: Self::string_list(&args[1], "Down buttons")?,
+            buttons_pressed: Self::string_list(&args[2], "Pressed buttons")?,
+            buttons_released: Self::string_list(&args[3], "Released buttons")?,
+            ..InputFrame::default()
+        };
+        input.validate()?;
+        Ok(input)
+    }
+
+    fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
+        let value = serde_json::to_value(Renderable2D::new(primitive))
+            .map_err(|error| format!("Could not encode render component: {error}"))?;
+        Ok(Value::Text(value.to_string()))
+    }
+
     fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
         let result = match name {
             "native_game_runtime_scene" => (|| {
@@ -77,9 +128,9 @@ impl BrowserGameHost {
                 else { self.session.stop(); Ok(Value::Bool(true)) }
             },
             "native_game_runtime_step" => (|| {
-                if args.len() != 1 { return Err("game_runtime_step expects 1 argument".into()); }
                 let delta = Self::number(&args, 0)?;
-                self.session.advance(delta, &InputFrame::default()).map(Value::Bool)
+                let input = Self::input_frame(&args)?;
+                self.session.advance(delta, &input).map(Value::Bool)
             })(),
             "native_game_runtime_frame" => {
                 if !args.is_empty() { Err("game_runtime_frame expects no arguments".into()) }
@@ -124,6 +175,71 @@ impl BrowserGameHost {
                 let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
                 Ok(Value::List(entity.transform.position.into_iter().map(Value::Number).collect()))
             })(),
+
+            "native_game_runtime_entity_set_active" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_set_active expects entity ID and Boolean".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let active = match args[1] { Value::Bool(value) => value, _ => return Err("Entity active state must be Boolean".into()) };
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.active = active;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_tag_add" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_tag_add expects entity ID and tag".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let tag = Self::text(&args, 1)?;
+                if tag.trim().is_empty() || tag.len() > 1024 { return Err("Entity tag must contain 1 to 1024 bytes".into()); }
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                if !entity.tags.iter().any(|value| value == &tag) { entity.tags.push(tag); }
+                entity.validate()?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_has_tag" => (|| {
+                if args.len() != 2 { return Err("game_runtime_entity_has_tag expects entity ID and tag".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let tag = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(Value::Bool(entity.has_tag(&tag)))
+            })(),
+            "native_game_runtime_entity_draw_rect" => (|| {
+                if args.len() != 5 { return Err("game_runtime_entity_draw_rect expects ID, width, height, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let width = Self::number(&args, 1)?;
+                let height = Self::number(&args, 2)?;
+                let color = Self::text(&args, 3)?;
+                let layer = Self::number(&args, 4)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Rect { width, height, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_circle" => (|| {
+                if args.len() != 4 { return Err("game_runtime_entity_draw_circle expects ID, radius, color, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let radius = Self::number(&args, 1)?;
+                let color = Self::text(&args, 2)?;
+                let layer = Self::number(&args, 3)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Circle { radius, color } };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_render_frame" => {
+                if !args.is_empty() { Err("game_runtime_render_frame expects no arguments".into()) }
+                else {
+                    let frame = self.session.render_frame_2d()?;
+                    serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
+                }
+            },
             "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
                 else {
@@ -232,7 +348,41 @@ say(frame)
             |_| {},
             |name, args| host.call(name, args),
         ).unwrap();
-        assert_eq!(output, "[10, 20, 0]\\n1\\n");
+        assert_eq!(output, "[10, 20, 0]\n1\n");
+    }
+
+
+    #[test]
+    fn arqon_game_input_reaches_the_runtime_and_render_frame() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+call game_runtime_start()
+let player = call game_runtime_entity("player")
+call game_runtime_entity_tag_add(player, "player")
+call game_runtime_entity_set_active(player, True)
+call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
+call game_runtime_step(0.016, ["right"], ["right"], [], [["horizontal", 1]])
+say(call game_runtime_entity_has_tag(player, "player"))
+say(call game_runtime_frame())
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source,
+            &browser_libraries(),
+            |_| Err("Unexpected input request".into()),
+            |_| {},
+            |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "True\\n1\\n");
+        let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
+        match frame {
+            Value::Text(json) => {
+                assert!(json.contains("\\"player\\""));
+                assert!(json.contains("\\"rect\\""));
+            }
+            _ => panic!("Render frame must be returned as JSON text"),
+        }
     }
 
     #[test]
