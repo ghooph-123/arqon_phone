@@ -47,8 +47,13 @@ impl SceneManager {
         }
         world.validate()?;
         let id = SceneId(self.next_scene_id);
-        self.next_scene_id = self.next_scene_id.checked_add(1)
+        if id.0 == 0 || self.scenes.contains_key(&id)
+            || self.scenes.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Scene ID allocator would reuse an existing or reserved ID".into());
+        }
+        let next_id = self.next_scene_id.checked_add(1)
             .ok_or_else(|| "Scene ID space exhausted".to_string())?;
+        self.next_scene_id = next_id;
         self.scenes.insert(id, Scene { id, world });
         if self.active_scene.is_none() {
             self.active_scene = Some(id);
