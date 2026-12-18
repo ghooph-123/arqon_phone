@@ -54,10 +54,11 @@ const cssFontWeight=value=>{
  return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(weight)?weight:"normal";
 };
 function imageFor(url){
+ if(typeof url!=="string"||url.length>4096)return rejectedImage;
  if(!images.has(url)){
   if(images.size>=MAX_IMAGES){if(!imageLimitWarned){console.warn("Arqon Graphics: image cache limit reached (256 unique URLs)");imageLimitWarned=true;}return rejectedImage;}
   const image=new Image(),entry={image,loaded:false};
-  image.onload=()=>{entry.loaded=true;scheduleRender()};
+  image.onload=()=>{if(image.width*image.height>16000000){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleRender()};
   image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
   images.set(url,entry);image.src=url;
  }
