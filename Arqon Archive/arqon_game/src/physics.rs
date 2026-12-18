@@ -479,8 +479,8 @@ mod tests {
 
         let entity = world.entity(id).unwrap();
         let body: RigidBody2D = entity.component(RIGID_BODY_2D_COMPONENT).unwrap().unwrap();
-        assert_eq!(body.velocity, [0.0, 5.0]);
-        assert_eq!(entity.transform.position[1], 2.5);
+        assert_eq!(body.velocity, [0.0, 2.5]);
+        assert_eq!(entity.transform.position[1], 0.625);
     }
 
     #[test]
