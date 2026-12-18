@@ -701,8 +701,7 @@ call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
 let label = call game_runtime_entity("label")
 call game_runtime_entity_set_position(label, 20, 90, 0)
 call game_runtime_entity_draw_text(label, "Hello", 18, "#ffeeaa", 3)
-let commands = call native_game_runtime_render_commands()
-say(commands)
+call game_runtime_render()
 "##;
         let mut host = BrowserGameHost::new();
         let output = arqon_engine::run_with_libraries_and_native_functions(
