@@ -129,6 +129,8 @@ impl InputActionMap {
     pub fn is_enabled(&self, name: &str) -> bool { self.enabled.contains(name) }
     pub fn context(&self, name: &str) -> Option<&InputContext> { self.contexts.get(name) }
 
+    pub fn context_mut(&mut self, name: &str) -> Option<&mut InputContext> { self.contexts.get_mut(name) }
+
     pub fn evaluate(&self, input: &InputFrame) -> Result<ActionFrame, String> {
         input.validate()?;
         let mut contexts: Vec<_> = self.contexts.values()
