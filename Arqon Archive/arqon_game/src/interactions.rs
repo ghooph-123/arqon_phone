@@ -103,7 +103,8 @@ impl GameSystem for InteractionSystem {
         frame: &FrameContext<'_>,
         events: &mut EventQueue,
     ) -> Result<(), String> {
-        let requests = events.drain_kind(INTERACTION_REQUEST_EVENT);
+        let mut pending_events = events.clone();
+        let requests = pending_events.drain_kind(INTERACTION_REQUEST_EVENT);
         for event in requests {
             let parsed = serde_json::from_value::<InteractionRequest>(event.payload);
             match parsed {
@@ -111,7 +112,7 @@ impl GameSystem for InteractionSystem {
                     let rejection = validate_request(world, &request);
                     match rejection {
                         None => {
-                            events.publish(RuntimeEvent::new(
+                            pending_events.publish(RuntimeEvent::new(
                                 INTERACTION_ACCEPTED_EVENT,
                                 json!({
                                     "request_id": request.request_id,
@@ -123,14 +124,15 @@ impl GameSystem for InteractionSystem {
                                 frame.frame,
                             )?)?;
                         }
-                        Some(reason) => publish_rejection(events, &request.request_id, reason, frame.frame)?,
+                        Some(reason) => publish_rejection(&mut pending_events, &request.request_id, reason, frame.frame)?,
                     }
                 }
                 Err(error) => {
-                    publish_rejection(events, "", format!("Malformed interaction request: {error}"), frame.frame)?;
+                    publish_rejection(&mut pending_events, "", format!("Malformed interaction request: {error}"), frame.frame)?;
                 }
             }
         }
+        *events = pending_events;
         Ok(())
     }
 }
