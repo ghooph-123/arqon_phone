@@ -124,6 +124,7 @@ impl GameObjectRegistry {
     }
 
     pub fn register(&mut self, definition: GameObjectDefinition) -> Result<(), String> {
+        self.validate()?;
         definition.validate()?;
         if self.definitions.len() >= Self::MAX_DEFINITIONS {
             return Err("Game object registry exceeds 65,536 definitions".into());
