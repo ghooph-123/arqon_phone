@@ -87,6 +87,10 @@ pub trait GameSystem {
     fn name(&self) -> &str;
     fn phase(&self) -> SystemPhase { SystemPhase::Update }
     fn priority(&self) -> i32 { 0 }
+    /// Clears system-owned transient state when the session is reset.
+    fn on_reset(&mut self) {}
+    /// Reconciles system-owned state after a world snapshot is restored.
+    fn on_restore(&mut self, _restored_frame: u64) {}
     fn update(
         &mut self,
         world: &mut RuntimeWorld,
@@ -174,9 +178,15 @@ impl RuntimeScheduler {
 
     pub fn tick(&self) -> u64 { self.tick }
 
-    pub fn reset(&mut self) { self.tick = 0; }
+    pub fn reset(&mut self) {
+        self.tick = 0;
+        for entry in &mut self.systems { entry.system.on_reset(); }
+    }
 
-    pub fn restore_tick(&mut self, tick: u64) { self.tick = tick; }
+    pub fn restore_tick(&mut self, tick: u64) {
+        self.tick = tick;
+        for entry in &mut self.systems { entry.system.on_restore(tick); }
+    }
 
     /// Number of registered systems currently owned by this scheduler.
     pub fn system_count(&self) -> usize { self.systems.len() }
