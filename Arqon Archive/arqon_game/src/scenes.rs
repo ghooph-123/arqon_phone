@@ -135,6 +135,18 @@ mod tests {
     }
 
     #[test]
+    fn rejects_corrupted_scene_allocator_without_replacing_existing_scene() {
+        let mut manager = SceneManager::new();
+        let first = manager.create_scene("first").unwrap();
+        let mut encoded = serde_json::to_value(&manager).unwrap();
+        encoded["next_scene_id"] = serde_json::json!(1);
+        let mut corrupted: SceneManager = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate().is_err());
+        assert!(corrupted.create_scene("second").is_err());
+        assert_eq!(corrupted.scene(first).unwrap().name(), "first");
+    }
+
+    #[test]
     fn creates_scenes_and_activates_first_scene_by_default() {
         let mut manager = SceneManager::new();
         let first = manager.create_scene("scene-a").unwrap();
