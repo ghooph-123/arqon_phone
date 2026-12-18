@@ -95,7 +95,8 @@ pub struct RenderTransform2D {
 impl RenderTransform2D {
     pub fn from_transform(transform: Transform3D) -> Result<Self, String> {
         transform.validate()?;
-        let [x, y, z, w] = transform.rotation;
+        let norm = transform.rotation.iter().map(|value| value * value).sum::<f64>().sqrt();
+        let [x, y, z, w] = transform.rotation.map(|value| value / norm);
         let rotation_radians = (2.0 * (w * z + x * y))
             .atan2(1.0 - 2.0 * (y * y + z * z));
         Ok(Self {
@@ -264,5 +265,21 @@ mod tests {
         });
         assert_eq!(RenderFrame2D::from_scene(&first).unwrap().scene_name, "render-test");
         assert_eq!(RenderFrame2D::from_scene(&second).unwrap().scene_name, "other");
+    }
+}
+
+
+#[cfg(test)]
+mod audit_regression_tests {
+    use super::*;
+
+    #[test]
+    fn render_projection_normalizes_non_unit_quaternions() {
+        let transform = Transform3D {
+            rotation: [0.0, 0.0, 0.0, 2.0],
+            ..Transform3D::default()
+        };
+        let projected = RenderTransform2D::from_transform(transform).unwrap();
+        assert!(projected.rotation_radians.abs() < 1e-12);
     }
 }
