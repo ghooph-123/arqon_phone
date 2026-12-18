@@ -365,6 +365,19 @@ mod tests {
     }
 
     #[test]
+    fn set_component_enforces_aggregate_payload_budget_atomically() {
+        let mut entity = Entity::new(EntityId(1), "bounded");
+        let payload = "x".repeat(1_000_000);
+        for index in 0..4 {
+            entity.set_component(format!("payload.{index}"), &payload).unwrap();
+        }
+        let before = entity.components.len();
+        assert!(entity.set_component("payload.overflow", &payload).is_err());
+        assert_eq!(entity.components.len(), before);
+        assert!(entity.validate().is_ok());
+    }
+
+    #[test]
     fn rejects_empty_entity_metadata_and_non_normalized_quaternions() {
         assert!(Entity::new(EntityId(0), "").validate().is_err());
         let mut entity = Entity::new(EntityId(0), "valid");
