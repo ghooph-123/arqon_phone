@@ -1,158 +1,72 @@
 # Arqon Library System
 
-**Status:** usable first-generation loader; catalogue and dependency support are implemented.
-**Core compatibility:** Arqon Core v1.0 remains frozen. The `lib` directive belongs to the host/library layer and is not added to the frozen Core grammar.
+**Current status — 18 December 2026**
 
-## 1. Program syntax
+The library loader is implemented in the Core Engine and used by the WebAssembly host and Desktop Studio. The `lib` directive is a source preprocessor directive: it is resolved before normal Arqon parsing and is not a runtime statement.
 
-A library is connected at the beginning of a program:
+## Current catalogue
+
+| Library | Library version | Status | Targets | Purpose |
+|---|---:|---|---|---|
+| `graphics` | 1.1.0 | Stable | Web, Desktop | Renderer-neutral 2D drawing commands |
+| `game` | 0.7.0 | Experimental | Web | Generic game-session API backed by the Game runtime |
+
+The Game Rust crate has its own crate version (0.1.0). That is separate from the public Arqon library version (0.7.0).
+
+## Import rules
+
+Library directives must appear at the beginning of a program, before executable statements. Blank lines and comments may precede them.
 
 ```arqon
 lib graphics
-
-call g_window("My first scene", 800, 600)
-call g_clear("#202020")
-call g_rect(100, 100, 240, 120, "#ffffff")
-call g_present()
-```
-
-Rules:
-
-- The form is exactly `lib name`; omit the `.arq` extension.
-- Directives must be before the first executable statement.
-- Blank lines and `//` comments may appear among directives.
-- A library can be connected only once directly in one program.
-- A missing library, invalid name, duplicate directive, dependency cycle, or missing dependency is a `Library Error`.
-- Library functions use ordinary Arqon syntax and the existing Engine.
-- Library functions share the program's global function namespace. Duplicate function names are errors; there are no namespaces or aliases yet.
-
-## 2. Library package layout
-
-The canonical registry is:
-
-```text
-libraries/
-  manifest.json
-  graphics.arq
-  game.arq
-```
-
-`manifest.json` is the package catalogue. Its schema version is separate from individual library versions.
-
-Each entry contains:
-
-| Field | Meaning |
-|---|---|
-| `name` | Identifier used after `lib`; also the package key |
-| `version` | Library release version |
-| `api_version` | Compatibility version of the public API |
-| `entry` | Single `.arq` source file within `libraries/` |
-| `description` | Short catalogue description |
-| `dependencies` | Other library names required by this package |
-| `targets` | Supported hosts, currently `web` and/or `desktop` |
-| `status` | Maturity label, such as `experimental` or `stable` |
-| `capabilities` | Machine-readable feature tags |
-
-Package names and entry paths are validated by Studio. Entry paths must be a single filename ending in `.arq`; directory traversal is not accepted.
-
-## 3. Dependencies and load order
-
-A library declares dependencies at the beginning of its own `.arq` file using the same directive:
-
-```arqon
-lib base
-// Functions in this library may now call functions from base.
-fn helper(value): {
-    ret call base_helper(value)
-}
-```
-
-The loader resolves dependencies depth-first, before the library that needs them. A dependency already loaded through another package is reused once. Circular dependencies and repeated dependency declarations within one package are rejected.
-
-The manifest's `dependencies` list documents and validates package relationships. The source-level `lib dependency` directive controls Engine load order; keep the two lists consistent.
-
-## 4. Current packages
-
-### `graphics` — v1.1.0, API 1, stable
-
-The cross-platform 2D drawing API provides 36 commands across both Web and Desktop renderers:
-
-- Scene and frame: `g_window`, `g_clear`, `g_present`.
-- Shapes and paths: `g_rect`, `g_rect_outline`, `g_round_rect`, `g_circle`, `g_circle_outline`, `g_ellipse`, `g_ellipse_outline`, `g_triangle`, `g_arc`, `g_line`, `g_quadratic`, `g_bezier`, `g_gradient_rect`.
-- Text: `g_text`, `g_text_align`, `g_font`.
-- State and effects: `g_alpha`, `g_shadow`, `g_push_state`, `g_pop_state`, `g_clip_rect`, `g_clip_round_rect`, `g_backdrop_blur`, `g_glass_panel`.
-- Rounded surfaces: `g_round_rect_outline`.
-- Transforms and camera: `g_translate`, `g_rotate`, `g_scale`, `g_reset_transform`, `g_camera`.
-- Images and animation: `g_image`, `g_sprite`, `g_animated_sprite`.
-
-Both renderers use logical-pixel coordinates and high-density canvas backing stores. Images load asynchronously and are cached by URL. Sprite sheets support row-major frame animation; an animated sprite is continuously redrawn after it is included in a presented frame. The full API and argument order are documented in `libraries/GRAPHICS.md`.
-
-Audio and a general-purpose animation/timing API are not part of Graphics 1.1.0.
-
-### `game` — v0.1.0, API 1
-
-The experimental `game` package depends on `graphics`. Its current scene-description functions are:
-
-- `g_touch_world(title, width, height, collectibles)`
-- `g_touch_player(x, y)`
-- `g_touch_wall(x, y, width, height)`
-- `g_touch_crystal(x, y)`
-- `g_touch_exit(x, y)`
-- `g_touch_start()`
-
-Example:
-
-```arqon
 lib game
 
-call g_touch_world("Forest", 800, 600, 8)
-call g_touch_player(68, 300)
-call g_touch_exit(735, 535)
-call g_touch_start()
+say("Game runtime loaded")
 ```
 
-This package currently describes a scene for the Web Game Runtime; it is not yet a general entity/component API.
+For logic-only Game programs, import only `game`. Graphics is optional. If a Game program uses drawing functions, import `graphics` before `game`.
 
-## 5. Error locations
+The loader resolves dependencies before execution, removes directive lines from the executable source, and preserves source-line origins so errors in library code can be mapped back to the original library.
 
-The Engine preserves original source line numbers after removing `lib` directives and inserting library source. Runtime or syntax errors originating inside a library identify that library and its own line number.
+## Manifest
 
-## 6. Hosts
+The catalogue is defined by `libraries/manifest.json`. Each entry declares:
 
-### Desktop Studio
+- `name`: unique library identifier.
+- `version`: library release version.
+- `api_version`: compatible Core API version.
+- `status`: `stable`, `experimental`, or `deprecated`.
+- `entry`: one Arqon `.arq` source file in the library directory.
+- `dependencies`: other library names required by the source.
+- `targets`: `web` and/or `desktop`.
+- `capabilities` and `description`: catalogue metadata.
 
-Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive. The `graphics` package targets both Web and Desktop. Desktop Studio opens a dedicated graphics window and uses the same ordered command protocol as the browser renderer.
+The manifest and source must agree on declared dependencies. Missing dependencies, duplicate names, invalid targets, unsupported target dependencies, invalid entry paths, and dependency cycles are rejected.
 
-### Web Studio
+## Resolution and safety limits
 
-The browser build embeds the registry metadata and registered source files into the WebAssembly package. The current published packages are `graphics` and `game`. The **Библиотеки** panel lists the packages available in that published build. Adding a package to the repository does not make it available in the web build until the registry and build workflow include it.
+The Engine enforces these limits while resolving libraries:
 
-### Native Engine API
+- Maximum 256 connected libraries.
+- Maximum dependency depth 64.
+- Maximum combined connected-library source size 1,000,000 bytes.
+- Maximum expanded program source size 1,000,000 bytes.
 
-Hosts provide library source text to:
+Desktop Studio additionally validates the manifest, limits it to 128 entries, limits each library source to 1 MB, limits all loaded desktop library files to 16 MB, and resolves entry paths inside the library directory before reading them.
 
-- `run_with_libraries(source, libraries, input, on_output)`
-- `run_with_replay_and_libraries(source, libraries, inputs, seed)`
+## Host integration
 
-The older `run`, `run_with_input`, `run_with_io`, and `run_with_replay` APIs remain available. Programs without `lib` directives continue to run through those APIs unchanged.
+The Engine exposes library-aware execution APIs. Hosts supply a map of library names to source strings. The Web host supplies the Game native functions; Desktop Studio loads only libraries whose manifest includes the `desktop` target.
 
-## 7. Current limits
+Consequently, `game` is intentionally unavailable in Desktop Studio at this stage. The browser editor is the supported host for the current Game library.
 
-Implemented:
-- explicit `lib name` directives;
-- manifest-backed package catalogue;
-- host-provided library registries;
-- transitive dependencies and deterministic dependency-first loading;
-- duplicate, missing, invalid-name, and cyclic-dependency errors;
-- original source line mapping;
-- desktop and browser catalogue views.
+## Current limitations
 
-Not implemented:
-- online package downloads or a public package server;
-- semantic version ranges and automatic version selection;
-- cryptographic package signing;
-- isolated namespaces;
-- automatic library updates;
-- arbitrary third-party library installation from the web.
+- There is no remote package registry or package installer.
+- There is no cryptographic package signing or publisher identity system.
+- There are no semantic-version dependency ranges or automatic upgrade resolver.
+- There are no namespaces or alias imports.
+- The Game library remains experimental and Web-only.
+- A library that needs host-native behavior must be implemented by a host that registers the corresponding native functions.
 
-Library code currently runs with the same permissions and runtime limits as the calling Arqon program. Only install libraries from sources you trust.
+The canonical manifest and source files are in `libraries/`. This document describes the current implementation; older handoff notes elsewhere in the archive are historical.
