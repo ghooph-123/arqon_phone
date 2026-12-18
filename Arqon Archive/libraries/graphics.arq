@@ -16,6 +16,9 @@ fn g_rect_outline(x, y, width, height, line_width, color): {
 fn g_round_rect(x, y, width, height, radius, color): {
     say("@ARQON_GFX|round_rect|{x}|{y}|{width}|{height}|{radius}|{color}")
 }
+fn g_round_rect_outline(x, y, width, height, radius, line_width, color): {
+    say("@ARQON_GFX|round_rect_outline|{x}|{y}|{width}|{height}|{radius}|{line_width}|{color}")
+}
 fn g_circle(x, y, radius, color): {
     say("@ARQON_GFX|circle|{x}|{y}|{radius}|{color}")
 }
@@ -52,6 +55,12 @@ fn g_alpha(opacity): {
 fn g_shadow(color, blur, offset_x, offset_y): {
     say("@ARQON_GFX|shadow|{color}|{blur}|{offset_x}|{offset_y}")
 }
+fn g_backdrop_blur(x, y, width, height, radius, blur): {
+    say("@ARQON_GFX|backdrop_blur|{x}|{y}|{width}|{height}|{radius}|{blur}")
+}
+fn g_glass_panel(x, y, width, height, radius, blur, tint, opacity, border_color, border_width): {
+    say("@ARQON_GFX|glass_panel|{x}|{y}|{width}|{height}|{radius}|{blur}|{tint}|{opacity}|{border_color}|{border_width}")
+}
 fn g_translate(x, y): {
     say("@ARQON_GFX|translate|{x}|{y}")
 }
@@ -69,6 +78,9 @@ fn g_camera(x, y, zoom): {
 }
 fn g_clip_rect(x, y, width, height): {
     say("@ARQON_GFX|clip_rect|{x}|{y}|{width}|{height}")
+}
+fn g_clip_round_rect(x, y, width, height, radius): {
+    say("@ARQON_GFX|clip_round_rect|{x}|{y}|{width}|{height}|{radius}")
 }
 fn g_push_state(): {
     say("@ARQON_GFX|push_state")
