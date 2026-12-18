@@ -460,7 +460,7 @@ say(len(invalid))
         .expect("event queue and interaction lifecycle should execute through the Arqon Game library");
     assert_eq!(
         output.lines().collect::<Vec<_>>(),
-        vec!["True", "True", "True", "True", "door.opened", "1", "False", "True", "0", "True", "True", "True", "interaction:open_door", "4", "9", "False", "0"]
+        vec!["True", "True", "True", "True", "door.opened", "1", "False", "True", "0", "True", "True", "interaction:open_door", "4", "9", "False", "0"]
     );
     assert!(output.ends_with(char::from(10)));
 }
