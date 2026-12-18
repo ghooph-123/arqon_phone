@@ -66,6 +66,9 @@ jobs:
           ENGINE_MANIFEST="$(find extracted -path '*/arqon_engine/Cargo.toml' -print -quit)"
           cargo test --manifest-path "$ENGINE_MANIFEST"
 
+      - name: Run canonical Engine example regression tests
+        run: cargo test --manifest-path "arqon_engine/Cargo.toml" --test examples
+
       - name: Run the Game runtime unit tests
         run: cargo test --manifest-path "arqon_game/Cargo.toml" --all-targets
 

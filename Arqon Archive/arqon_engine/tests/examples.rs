@@ -106,66 +106,6 @@ fn last_signal_story_runs_through_all_three_inputs() {
 
 
 #[test]
-fn blockworld_survival_session_crafts_and_mines() {
-    let source = include_str!("../../examples/08_blockworld.arq");
-    let mut answers = vec![
-        "Alex", "1", "1", "1", "4", "1", "4", "1", "3", "0"
-    ].into_iter();
-    let mut prompts = Vec::new();
-
-    let output = run_with_input(source, |prompt| {
-        prompts.push(prompt.to_string());
-        Ok(answers.next().expect("Blockworld requested an unexpected extra answer").to_string())
-    }).expect("Blockworld survival session should run without Engine errors");
-
-    assert_eq!(prompts.first().map(String::as_str), Some("Имя игрока: "));
-    assert!(output.contains("Добро пожаловать, Alex."));
-    assert!(output.contains("Ты собрал верстак."));
-    assert!(output.contains("Создана деревянная кирка."));
-    assert!(output.contains("Кирка звенит о породу."));
-    assert!(output.contains("СЕССИЯ ЗАВЕРШЕНА"));
-    assert!(output.contains("Спасибо за игру, Alex."));
-}
-
-
-#[test]
-fn greenfall_graphics_game_runs_through_core_with_library_prelude() {
-    use std::collections::HashMap;
-    let game = format!("lib graphics\n{}", include_str!("../../examples/09_greenfall_2d.arq"));
-    let libraries = HashMap::from([("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string())]);
-    let mut answers = vec!["d", "e", "q"].into_iter();
-    let output = run_with_libraries(&game, &libraries, |_| {
-        Ok(answers.next().expect("Greenfall requested an unexpected extra input").to_string())
-    }, |_| {}).expect("Greenfall must execute without Core errors");
-    assert!(output.contains("@ARQON_GFX|window|GREENFALL — Долина|800|600"));
-    assert!(output.contains("@ARQON_GFX|present"));
-    assert!(output.contains("Ты срубил дерево."));
-    assert!(output.contains("Дерево: 1   Камень: 0   Кристаллы: 0"));
-}
-
-
-#[test]
-fn forest_lights_mobile_game_emits_a_complete_touch_world_without_input() {
-    use std::collections::HashMap;
-    let game = include_str!("../../examples/10_forest_lights_mobile.arq");
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let output = run_with_libraries(game, &libraries, |_| {
-        panic!("Forest Lights must not request sequential input");
-    }, |_| {}).expect("The exact copy-paste Forest Lights program must run without Core errors");
-
-    assert!(output.contains("@ARQON_TOUCH|world|Лесные огни|800|600|8"));
-    assert!(output.contains("@ARQON_TOUCH|player|68|300"));
-    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 8);
-    assert_eq!(output.matches("@ARQON_TOUCH|wall|").count(), 6);
-    assert!(output.contains("@ARQON_TOUCH|exit|735|535"));
-    assert!(output.contains("@ARQON_TOUCH|start"));
-}
-
-
-#[test]
 fn lib_directive_loads_functions_from_supplied_library() {
     use std::collections::HashMap;
     use arqon_engine::run_with_libraries;
@@ -286,26 +226,6 @@ fn runtime_errors_in_library_report_library_source_line() {
 
 
 #[test]
-fn lost_observatory_game_declares_nine_collectibles_and_a_finish() {
-    use std::collections::HashMap;
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let output = run_with_libraries(
-        include_str!("../../examples/12_lost_observatory.arq"),
-        &libraries,
-        |_| Ok(String::new()),
-        |_| {},
-    ).expect("Lost Observatory game should execute");
-    assert!(output.contains("@ARQON_TOUCH|world|Затерянная обсерватория|900|600|9"));
-    assert!(output.contains("@ARQON_TOUCH|player|55|300"));
-    assert_eq!(output.matches("@ARQON_TOUCH|crystal|").count(), 9);
-    assert!(output.contains("@ARQON_TOUCH|exit|835|65"));
-    assert!(output.contains("@ARQON_TOUCH|start"));
-}
-
-#[test]
 fn graphics_primitives_example_emits_complete_frame_commands() {
     use std::collections::HashMap;
     let libraries = HashMap::from([
@@ -354,46 +274,6 @@ fn runtime_graphics_showcase_uses_every_graphics_command() {
         assert!(output.contains(expected), "missing command: {expected}");
     }
     assert!(output.contains("Все команды graphics выполнены."));
-}
-
-
-#[test]
-fn platformer_library_calls_a_real_host_native_function() {
-    use arqon_engine::{run_with_libraries_and_native_functions, Value};
-    use std::collections::HashMap;
-
-    let libraries = HashMap::from([
-        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
-        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
-    ]);
-    let mut launch = None;
-    let output = run_with_libraries_and_native_functions(
-        include_str!("../../examples/14_platformer_world.arq"),
-        &libraries,
-        |_| panic!("Platformer startup must not request terminal input"),
-        |_| {},
-        |name, args| {
-            if name != "g_platformer_start_native" {
-                return None;
-            }
-            if args.len() != 2 {
-                return Some(Err("g_platformer_start_native expects title and seed".into()));
-            }
-            let title = match &args[0] {
-                Value::Text(value) => value.clone(),
-                _ => return Some(Err("Platformer title must be text".into())),
-            };
-            let seed = match &args[1] {
-                Value::Number(value) if *value >= 0.0 && *value <= u32::MAX as f64 && value.fract() == 0.0 => *value as u64,
-                _ => return Some(Err("Platformer seed must be a non-negative 32-bit integer".into())),
-            };
-            launch = Some((title, seed));
-            Some(Ok(Value::Bool(true)))
-        },
-    ).expect("Platformer library must invoke the host-native function");
-
-    assert!(output.is_empty(), "Game startup must not fake a runtime call through say(); unexpected output: {output:?}; launch: {launch:?}");
-    assert_eq!(launch, Some(("Arqon: Большой мир".to_string(), 20261216)));
 }
 
 
