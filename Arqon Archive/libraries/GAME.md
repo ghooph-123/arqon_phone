@@ -52,7 +52,7 @@ Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height
 
 The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results. The complete falling-body example is available in `game_physics_example.arq`; the browser-host integration suite executes that file against the real Game and Graphics libraries.
 
-## Runtime bridge (0.7.0)
+## Runtime bridge (0.9.0)
 
 The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
 
@@ -111,7 +111,7 @@ The Game library now authors collision-shape validation, all supported 2D/3D ove
 - `game_collision_overlap_result` — returns `[True, overlaps]` or `[False, error_message]`
 - `game_collider_world_shape` — applies translation, offset, scale, and the current rotation restrictions.
 
-The API retains inclusive touching-boundary behavior, rejects invalid dimensions and negative extents/radii, rejects cross-dimensional comparisons, and enforces uniform scale for circles/spheres. The Rust collision and physics modules remain as bootstrap/runtime integration while parity and host execution are developed; they have not been deleted.
+The API retains inclusive touching-boundary behavior, rejects invalid dimensions and negative extents/radii, rejects cross-dimensional comparisons, and enforces uniform scale for circles/spheres. The Rust collision and physics modules remain the runtime integration layer; the optional 2D rigid-body system is now reachable through the Arqon Game browser API.
 
 
 ## Runtime safety limits
