@@ -577,24 +577,24 @@ mod tests {
         entity.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
         let id = world.spawn(entity).unwrap();
 
-        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 0.1, 4).unwrap();
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 4).unwrap();
         let input = InputFrame::default();
         let actions = ActionFrame::default();
         let mut events = EventQueue::default();
         let first = FrameContext {
-            frame: 1, delta_seconds: 0.05, elapsed_seconds: 0.05,
+            frame: 1, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 60.0,
             input: &input, actions: &actions,
         };
         system.update(&mut world, &first, &mut events).unwrap();
         assert_eq!(world.entity(id).unwrap().transform.position[0], 0.0);
-        assert!((system.pending_time() - 0.05).abs() < 1e-10);
+        assert!((system.pending_time() - (1.0 / 60.0)).abs() < 1e-10);
 
         let second = FrameContext {
-            frame: 2, delta_seconds: 0.05, elapsed_seconds: 0.1,
+            frame: 2, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 30.0,
             input: &input, actions: &actions,
         };
         system.update(&mut world, &second, &mut events).unwrap();
-        assert!((world.entity(id).unwrap().transform.position[0] - 0.1).abs() < 1e-10);
+        assert!((world.entity(id).unwrap().transform.position[0] - (1.0 / 30.0)).abs() < 1e-10);
         assert!(system.pending_time().abs() < 1e-10);
     }
 
@@ -607,7 +607,7 @@ mod tests {
         entity.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
         let id = world.spawn(entity).unwrap();
 
-        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 0.1, 2).unwrap();
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 2).unwrap();
         let input = InputFrame::default();
         let actions = ActionFrame::default();
         let mut events = EventQueue::default();
@@ -616,21 +616,21 @@ mod tests {
             input: &input, actions: &actions,
         };
         system.update(&mut world, &frame, &mut events).unwrap();
-        assert!((world.entity(id).unwrap().transform.position[0] - 0.2).abs() < 1e-10);
-        assert!((system.pending_time() - 0.3).abs() < 1e-10);
+        assert!((world.entity(id).unwrap().transform.position[0] - (2.0 / 30.0)).abs() < 1e-10);
+        assert!((system.pending_time() - (0.5 - 2.0 / 30.0)).abs() < 1e-10);
 
         let catch_up = FrameContext {
             frame: 2, delta_seconds: 0.0, elapsed_seconds: 0.5,
             input: &input, actions: &actions,
         };
         system.update(&mut world, &catch_up, &mut events).unwrap();
-        assert!((world.entity(id).unwrap().transform.position[0] - 0.4).abs() < 1e-10);
-        assert!((system.pending_time() - 0.1).abs() < 1e-10);
+        assert!((world.entity(id).unwrap().transform.position[0] - (4.0 / 30.0)).abs() < 1e-10);
+        assert!((system.pending_time() - (0.5 - 4.0 / 30.0)).abs() < 1e-10);
     }
 
     #[test]
     fn fixed_step_physics_reset_and_restore_clear_accumulated_time() {
-        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 0.1, 4).unwrap();
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 4).unwrap();
         let world = RuntimeWorld::new("accumulator-reset").unwrap();
         let input = InputFrame::default();
         let actions = ActionFrame::default();
