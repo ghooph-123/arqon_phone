@@ -69,7 +69,7 @@ fn helper(value): {
 
 The loader resolves dependencies depth-first, before the library that needs them. A dependency already loaded through another package is reused once. Circular dependencies and repeated dependency declarations within one package are rejected.
 
-The manifest's `dependencies` list documents and validates package relationships. The source-level `lib dependency` directive controls Engine load order; keep the two lists consistent.
+The manifest's `dependencies` list documents and validates package relationships. The source-level `lib dependency` directive controls Engine load order; keep the two lists consistent. Libraries that are intentionally independent must not declare an implicit dependency merely because they can call each other's functions when both are imported.
 
 ## 4. Current packages
 
@@ -85,11 +85,11 @@ The basic 2D drawing API currently provides:
 - `g_text(x, y, size, color, value)` — text.
 - `g_present()` — copy the completed back buffer to the visible canvas.
 
-The Web host uses an off-screen buffer, so drawing commands become visible when `g_present()` is called. The current API is an experimental primitive renderer; image assets, sprite sheets, audio, and a general animation/timing API are not implemented yet.
+The Web host uses an off-screen buffer, so drawing commands become visible when `g_present()` is called. The current API is an experimental primitive renderer; image assets, sprite sheets, audio, and a general animation/timing API are not implemented yet. The `graphics` package has no dependency on `game`.
 
-### `game` — v0.2.0, API 1
+### `game` — v0.7.0, API 1
 
-The experimental `game` package depends on `graphics`. It exposes only a small drawing facade:
+The experimental `game` package is independent of `graphics` at import time. Import both explicitly when using the Game drawing facade (`lib graphics` followed by `lib game`). The Game package exposes:
 
 - `game_window(title, width, height)`
 - `game_frame_clear(color)`
