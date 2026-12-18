@@ -10,7 +10,7 @@ use arqon_game::{
     input::InputContext,
     snapshot::GameSnapshot,
     render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
-    physics::{Collider, ColliderGeometry, CollisionDetectionSystem, PhysicsSystem2D, RIGID_BODY_2D_COMPONENT, COLLIDER_COMPONENT},
+    physics::{Collider, ColliderGeometry, CollisionDetectionSystem, FixedStepPhysicsSystem2D, RIGID_BODY_2D_COMPONENT, COLLIDER_COMPONENT},
     session::GameSession,
 };
 
@@ -176,7 +176,7 @@ impl BrowserGameHost {
             "native_game_physics_enable" => (|| {
                 if args.len() != 2 { return Err("game_physics_enable expects gravity X and Y".into()); }
                 let gravity = [Self::number(&args, 0)?, Self::number(&args, 1)?];
-                self.session.register_system(PhysicsSystem2D::new(gravity)?)?;
+                self.session.register_system(FixedStepPhysicsSystem2D::new(gravity)?)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_collision_enable" => (|| {
