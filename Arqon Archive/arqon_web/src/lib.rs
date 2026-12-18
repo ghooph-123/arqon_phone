@@ -690,4 +690,28 @@ say(removed)
                 assert!(json.contains("text"));
     }
 
+    #[test]
+    fn game_render_commands_translate_scene_entities_into_graphics_output() {
+        let source = r##"
+lib game
+call game_runtime_scene("main")
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 12, 24, 0)
+call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
+let label = call game_runtime_entity("label")
+call game_runtime_entity_set_position(label, 20, 90, 0)
+call game_runtime_entity_draw_text(label, "Hello", 18, "#ffeeaa", 3)
+let commands = call native_game_runtime_render_commands()
+say(commands)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|rect|12|24|32|48|#ffffff"));
+        assert!(output.contains("@ARQON_GFX|text|20|90|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
 }
