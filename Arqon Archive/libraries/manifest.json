@@ -3,10 +3,10 @@
   "libraries": [
     {
       "name": "graphics",
-      "version": "1.1.0",
+      "version": "1.2.0",
       "api_version": "1",
       "entry": "graphics.arq",
-      "description": "Кроссплатформенная 2D-графика: фигуры, кривые, градиенты, текст, трансформации, изображения, анимация спрайтов и Liquid Glass-поверхности с размытием фона.",
+      "description": "Кроссплатформенная 2D-графика: фигуры, кривые, градиенты, текст, трансформации, изображения, спрайты, анимация, предварительная загрузка и управление кешем ресурсов.",
       "dependencies": [],
       "targets": [
         "web",
@@ -27,7 +27,10 @@
         "sprite-animation",
         "rounded-clipping",
         "backdrop-blur",
-        "glass-panels"
+        "glass-panels",
+        "asset-preloading",
+        "asset-retry",
+        "asset-cache-management"
       ]
     },
     {
