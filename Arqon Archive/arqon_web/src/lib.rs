@@ -692,6 +692,33 @@ impl BrowserGameHost {
                 entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_runtime_entity_draw_animated_sprite" => (|| {
+                if args.len() != 9 { return Err("entity_draw_animated_sprite expects ID, frame size, frame count, FPS, destination size, URL, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let frame_width = Self::number(&args, 1)?;
+                let frame_height = Self::number(&args, 2)?;
+                let frame_count = Self::number(&args, 3)?;
+                let fps = Self::number(&args, 4)?;
+                let width = Self::number(&args, 5)?;
+                let height = Self::number(&args, 6)?;
+                let url = Self::text(&args, 7)?;
+                let layer = Self::number(&args, 8)?;
+                if frame_count.fract() != 0.0 || frame_count < 1.0 || frame_count > 65_536.0 {
+                    return Err("Animation frame count must be an integer between 1 and 65,536".into());
+                }
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 {
+                    return Err("Render layer must be a 32-bit integer".into());
+                }
+                let renderable = Renderable2D::new(RenderPrimitive2D::AnimatedSprite {
+                    url, frame_width, frame_height, frame_count: frame_count as u32, fps, width, height,
+                });
+                let renderable = Renderable2D { layer: layer as i32, ..renderable };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
             "native_game_runtime_render_frame" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
@@ -769,6 +796,11 @@ impl BrowserGameHost {
                     url, source_x, source_y, source_width, source_height, width, height,
                 } => {
                     commands.push_str(&format!("@ARQON_GFX|sprite|{source_x}|{source_y}|{source_width}|{source_height}|0|0|{width}|{height}|{url}\n"));
+                }
+                RenderPrimitive2D::AnimatedSprite {
+                    url, frame_width, frame_height, frame_count, fps, width, height,
+                } => {
+                    commands.push_str(&format!("@ARQON_GFX|animated_sprite|{frame_width}|{frame_height}|{frame_count}|{fps}|0|0|{width}|{height}|{url}\n"));
                 }
             }
             commands.push_str("@ARQON_GFX|pop_state\n");
