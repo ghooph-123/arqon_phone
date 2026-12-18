@@ -719,6 +719,52 @@ impl BrowserGameHost {
                 entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_runtime_entity_draw_tilemap" => (|| {
+                if args.len() != 9 { return Err("entity_draw_tilemap expects ID, grid size, tile size, atlas tile size/columns, tile data, URL, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let columns = Self::number(&args, 1)?;
+                let rows = Self::number(&args, 2)?;
+                let tile_size = Self::number(&args, 3)?;
+                let atlas_tile_size = Self::number(&args, 4)?;
+                let atlas_columns = Self::number(&args, 5)?;
+                let tiles = match &args[6] {
+                    Value::List(values) => values.iter().map(|value| match value {
+                        Value::Number(number) | Value::FixedNumber(number, _)
+                            if number.is_finite() && *number >= 0.0 && number.fract() == 0.0 && *number <= u32::MAX as f64 =>
+                                Ok(*number as u32),
+                        _ => Err("Tilemap data must contain only non-negative 32-bit integer tile IDs".to_string()),
+                    }).collect::<Result<Vec<_>, _>>()?,
+                    _ => return Err("Tilemap data must be a flat list of tile IDs".into()),
+                };
+                let url = Self::text(&args, 7)?;
+                let layer = Self::number(&args, 8)?;
+                for (value, label, maximum) in [
+                    (columns, "Tilemap columns", 256.0),
+                    (rows, "Tilemap rows", 256.0),
+                    (atlas_tile_size, "Atlas tile size", 65_536.0),
+                    (atlas_columns, "Atlas columns", 4096.0),
+                ] {
+                    if value.fract() != 0.0 || value < 1.0 || value > maximum {
+                        return Err(format!("{label} must be a supported positive integer"));
+                    }
+                }
+                if columns * rows > 65_536.0 {
+                    return Err("Tilemap cannot exceed 65,536 cells".into());
+                }
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 {
+                    return Err("Render layer must be a 32-bit integer".into());
+                }
+                let renderable = Renderable2D::new(RenderPrimitive2D::Tilemap {
+                    url, columns: columns as u32, rows: rows as u32, tile_size,
+                    atlas_tile_size: atlas_tile_size as u32, atlas_columns: atlas_columns as u32, tiles,
+                });
+                let renderable = Renderable2D { layer: layer as i32, ..renderable };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
             "native_game_runtime_render_frame" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
@@ -801,6 +847,23 @@ impl BrowserGameHost {
                     url, frame_width, frame_height, frame_count, fps, width, height,
                 } => {
                     commands.push_str(&format!("@ARQON_GFX|animated_sprite|{frame_width}|{frame_height}|{frame_count}|{fps}|0|0|{width}|{height}|{url}\n"));
+                }
+                RenderPrimitive2D::Tilemap {
+                    url, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles,
+                } => {
+                    for (index, tile) in tiles.iter().copied().enumerate() {
+                        if tile == 0 { continue; }
+                        let atlas_index = (tile - 1) as u64;
+                        let source_x = (atlas_index % *atlas_columns as u64) * *atlas_tile_size as u64;
+                        let source_y = (atlas_index / *atlas_columns as u64) * *atlas_tile_size as u64;
+                        let column = index as u64 % *columns as u64;
+                        let row = index as u64 / *columns as u64;
+                        let x = column as f64 * *tile_size;
+                        let y = row as f64 * *tile_size;
+                        commands.push_str(&format!(
+                            "@ARQON_GFX|sprite|{source_x}|{source_y}|{atlas_tile_size}|{atlas_tile_size}|{x}|{y}|{tile_size}|{tile_size}|{url}\n"
+                        ));
+                    }
                 }
             }
             commands.push_str("@ARQON_GFX|pop_state\n");
