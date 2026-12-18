@@ -518,6 +518,47 @@ mod tests {
     }
 
     #[test]
+    fn rigid_body_applies_restitution_and_friction_impulses() {
+        let mut world = RuntimeWorld::new("material-response").unwrap();
+        let mut floor = Entity::new(EntityId(0), "floor");
+        floor.transform.position = [0.0, 2.0, 0.0];
+        floor.set_component(COLLIDER_COMPONENT, &Collider::new(
+            ColliderGeometry::Aabb2 { half_extents: [5.0, 1.0] },
+        )).unwrap();
+        let mut floor_body = RigidBody2D::new(1.0).unwrap();
+        floor_body.is_static = true;
+        floor_body.restitution = 1.0;
+        floor_body.friction = 1.0;
+        floor.set_component(RIGID_BODY_2D_COMPONENT, &floor_body).unwrap();
+        world.spawn(floor).unwrap();
+
+        let mut dynamic = Entity::new(EntityId(0), "dynamic");
+        dynamic.set_component(COLLIDER_COMPONENT, &Collider::new(
+            ColliderGeometry::Circle2 { radius: 1.0 },
+        )).unwrap();
+        let mut body = RigidBody2D::new(1.0).unwrap();
+        body.velocity = [5.0, 10.0];
+        body.restitution = 1.0;
+        body.friction = 1.0;
+        dynamic.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
+        let dynamic_id = world.spawn(dynamic).unwrap();
+
+        let mut system = PhysicsSystem2D::new([0.0, 0.0]).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.1, elapsed_seconds: 0.1,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &frame, &mut EventQueue::default()).unwrap();
+
+        let dynamic = world.entity(dynamic_id).unwrap();
+        let body: RigidBody2D = dynamic.component(RIGID_BODY_2D_COMPONENT).unwrap().unwrap();
+        assert!(body.velocity[0].abs() < 1e-10, "friction should remove tangential velocity");
+        assert!((body.velocity[1] + 10.0).abs() < 1e-10, "restitution should reverse normal velocity");
+    }
+
+    #[test]
     fn sensor_colliders_report_no_physical_response() {
         let mut world = RuntimeWorld::new("sensor-contact").unwrap();
         let mut dynamic = Entity::new(EntityId(0), "dynamic");
