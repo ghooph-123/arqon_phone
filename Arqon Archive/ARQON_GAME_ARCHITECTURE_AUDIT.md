@@ -1,237 +1,119 @@
-# Arqon Game Architecture Audit
+# Arqon Game — architecture audit
 
-**Audit target:** `feature/game-session-lifecycle`
-**Scope:** Game library/runtime only. Network transport and internet/server infrastructure are explicitly out of scope and belong to a future separate Network library.
+**Audit scope:** the complete generic Game runtime, Arqon-authored Game library, browser host bridge, and their integration boundaries.
 
-## Required library boundaries
-
-- **Core:** language syntax, parsing and program execution. Game must not add genre-specific Core syntax.
-- **Graphics:** rendering and presentation APIs. Game owns simulation state and decides what should be rendered; it does not replace Graphics.
-- **Game:** game lifecycle, world/scene state, entities, components, simulation scheduling, normalized input snapshots, physics integration contracts, collision/query contracts, and game-facing resource handles where appropriate.
-- **Network (future separate library):** sockets, transports, client/server hosting, replication transport, matchmaking and internet-facing services. Game may expose stable integration points but must not implement or depend on Network.
-- **Other facilities:** audio, UI, storage, asset pipelines and platform services should remain separate libraries unless a narrowly scoped Game integration contract is required.
-
-## Audit findings
-
-The previous Game implementation is not yet a genre-neutral engine foundation.
-
-1. `PlatformerSession` combines a side-view player, tile world, terrain generation, camera, inventory, item registry, object store and session lifecycle. This is a platformer demo model, not the universal runtime.
-2. The world model is tile/chunk-centric. `CHUNK_SIZE = 32` is appropriate for that tile-world implementation, not a universal world representation.
-3. The available camera is `Camera2D`; the existing object transform is `Transform2D`. There was no general 3D transform/world API before this audit change.
-4. Physics currently centers on platformer movement and tile collision. It is not a general physics abstraction and does not provide a 3D rigid-body/constraint/character-controller framework.
-5. Object component maps can store custom data, but a general system scheduler that executes game-defined behavior was absent.
-6. Input was passed through specific demo/platformer function signatures rather than a general named action/axis snapshot.
-7. Inventory and mining/placement are genre-specific features and must remain optional modules/examples, not mandatory world behavior.
-8. There is no multiplayer transport in Game. This is intentional under the agreed library boundary; future Network will own connectivity and transport.
-9. Hard limits exist in specialized data structures (for example tile registry/map/chunk and platformer visible-tile limits). These are implementation safety limits for those structures, not acceptable universal limits for all game worlds. They must not be inherited by the general runtime.
-10. The current WASM bridge exposes demo-specific platformer calls. A stable general runtime bridge and Studio integration are still required.
-
-## Work started in this audit pass
-
-Added `runtime.rs` and exported `pub mod runtime`.
-
-The new first foundation provides:
-- generic `RuntimeWorld` and stable entity IDs;
-- arbitrary entity component payloads owned by the game or optional libraries;
-- full 3D position, quaternion rotation and scale via `Transform3D`;
-- generic named axes/buttons/pointer snapshots via `InputFrame`;
-- generic runtime lifecycle and simulation clock via `GameRuntime`;
-- tests for custom entity data, 3D transforms, input and lifecycle.
-
-This paragraph described the initial audit state. The legacy platformer implementation has since been removed; the generic runtime foundations remain separate from the final Arqon-authored API.
-
-## Architecture work still required before feature expansion
-
-### P0 — establish the universal runtime contract
-- Separate general world/scene/entity/component APIs from all genre-specific modules.
-- Add scene management and safe entity/component mutation during system execution.
-- Add deterministic system scheduling with explicit update phases and priorities.
-- Add typed runtime events and lifecycle hooks.
-- Add action mapping and input contexts without binding Game to a specific OS/windowing API.
-- Add a general serialization/snapshot contract independent of PlatformerSave.
-- Define host boundary for desktop and WASM without duplicating authoritative simulation state.
-
-### P1 — general simulation capabilities
-- General physics integration boundary and collision/query APIs.
-- 2D and 3D spatial queries, transforms, hierarchy and coordinate spaces.
-- Pluggable physics backends; avoid forcing one physics model on every genre.
-- Time scaling, fixed-step simulation, pause, single-step and deterministic update controls.
-- Resource handles and lifecycle contracts that can be consumed by Graphics without moving rendering into Game.
-
-### P2 — integration and validation
-- General WASM/desktop API and Studio-facing bridge.
-- Examples demonstrating unrelated game styles using the same runtime.
-- Regression tests for extension points and custom components/systems.
-- Performance profiling and explicit configurable safety budgets.
-- The former platformer sample was removed from the universal Game crate and browser API; genre-specific mechanics must be authored by each game.
-
-## Explicit non-goals for Game
-
-- Internet sockets, matchmaking, dedicated server hosting, NAT traversal and network replication transport.
-- Built-in inventory, weapons, crafting, block mining, teams, rounds or genre rules as mandatory engine behavior.
-- Reimplementing Graphics rendering.
-- Requiring paid hosting or third-party services.
-
-## Readiness gate
-
-Game is **not ready for broad gameplay-feature development** until P0 is implemented and tested. P1 must have a stable design and at least the core extensible contracts before claiming 3D/game-genre universality. Multiplayer transport remains a separate Network project and must not block the Game core, provided the integration boundary is designed cleanly.
-
-A source change is not considered verified until Rust tests, desktop compilation, WASM compilation and relevant integration tests actually pass. A missing CI run is not a passing result.
-
-## Scheduler and event foundation added
-
-The generic runtime now also exports `systems`:
-
-- `GameSystem` is the extension contract for game-authored behavior.
-- `RuntimeScheduler` runs registered systems in deterministic phase, priority, then registration order.
-- Update phases are `PreUpdate`, `Update`, `PostUpdate`, and `LateUpdate`.
-- Each system receives the generic mutable `RuntimeWorld`, an immutable frame/input context, and the shared event queue. This allows safe sequential world changes without exposing conflicting simultaneous mutable borrows.
-- `RuntimeEvent` is a namespaced event envelope with structured payload and frame number; `EventQueue` preserves FIFO order and supports draining by event kind.
-- Duplicate system names, invalid timing/input/world state, oversized event payloads, and event queue overflow are rejected.
-
-This establishes an execution extension point, not a complete ECS: component storage remains user-defined JSON data, and systems are Rust extensions for now. A scripting/Core binding and a host/WASM bridge are still separate work. The scheduler is not yet wired into `GameRuntime::advance`; the host currently composes those APIs explicitly.
-
-## Remaining P0 work
-
-- Scene collection/activation/transition management (the current `RuntimeWorld` is one world, not a scene stack).
-- Input action mapping and named contexts above the normalized host `InputFrame`.
-- General save/snapshot versioning and restore validation.
-- Desktop/WASM host bridge and Studio integration.
-- End-to-end tests proving system scheduling through the actual host runtime.
-
-## Scene management foundation added
-
-The generic `scenes` module now provides:
-
-- Stable `SceneId` values and a `SceneManager` that owns multiple independent `RuntimeWorld` instances.
-- Scene creation from a name or insertion of an existing validated world.
-- Explicit activation and removal, with the active reference cleared when the active scene is removed.
-- Read/write access to individual scenes and the active scene/world.
-- Validation of scene IDs, active-scene references and contained worlds.
-
-The manager activates the first inserted scene by default. Scene switching is currently an explicit host/game operation; transition effects, async loading, additive scene layers and scheduler wiring are not implemented yet.
-
-## Existing inventory defect found during CI investigation
-
-The Windows Game Runtime test run exposed an existing inventory insertion bug: after placing the requested amount into the first empty slot, insertion continued through every remaining empty slot and created zero-count stacks. This made otherwise valid platformer sessions fail validation and broke save round-trip tests.
-
-Fixed the insertion loop to stop as soon as the requested amount is fully placed, and added a regression test for inserting one item into the default-capacity inventory. The diagnostic for invalid stack sizes now reports the item ID, actual count, allowed limit and stackability.
-
-## Host-independent input action mapping added
-
-The generic `input` module now adds:
-
-- Named `InputContext` objects with explicit priorities and enable/disable controls.
-- Button mappings from host-provided normalized source names to game-defined actions.
-- Axis mappings with configurable scale and deadzone.
-- An `ActionFrame` containing down/pressed/released actions and resolved axes.
-- Higher-priority contexts override lower-priority mappings for the same action; mappings within one priority layer combine deterministically.
-- No keyboard/controller/window/OS APIs are embedded in Game. The host supplies `InputFrame` source names.
-
-This is a mapping contract only. Device discovery, rebinding UI, persistence of user preferences and actual host event translation remain outside this module.
-
-## Integrated GameSession added
-
-The new `session` module composes the previously separate foundations into one public game loop:
-
-- Owns the scene manager, action map, event queue, scheduler and lifecycle clock.
-- Requires an active scene before starting.
-- Evaluates normalized host input through enabled action contexts before each simulation tick.
-- Exposes both raw normalized input and resolved actions to every game system through `FrameContext`.
-- Runs registered systems against the active scene's generic world.
-- Advances elapsed time and frame counters only after a successful scheduler tick.
-- Supports pause, resume, stop and reset. Reset clears timing, queued events and scheduler tick while preserving scene data, registered systems and input configuration.
-
-This is the first integrated generic simulation loop. It is still a Rust API: the Arqon script/Core bridge, Studio controls, and Desktop/WASM host integration remain to be implemented. System-owned internal state is intentionally not reset automatically; games must define that behavior in their own systems.
-
-## Typed component access and generic snapshots added
-
-The generic entity model now provides typed serde-based component helpers (`set_component`, `component`, `has_component`, `remove_component`) over its namespaced component storage, plus world queries by component key and exact tag. This gives Rust game systems typed access without forcing a fixed component schema into Game. It remains serialized dynamic storage rather than a high-performance archetype ECS; archetype storage and query acceleration remain future optimization work.
-
-A versioned generic `GameSnapshot` now serializes and validates the complete scene manager, all contained generic worlds/entities, active-scene selection, elapsed simulation time and frame number. `GameSession` can create and restore snapshots. Restore returns the session to Ready, clears queued events and restores the scheduler clock while preserving registered systems and input mappings. System-private state and host/device configuration are intentionally not included and must be handled by game/host extensions.
-
-## Current readiness after integrated foundations
-
-Implemented generic foundations include the runtime world/entity model, 3D transform data, normalized input frames, typed component access, system scheduler, event queue, scene manager, action mapping contexts, integrated `GameSession`, versioned generic snapshots, generic collision detection, and renderer-neutral 2D scene extraction. The former tile/chunk platformer and top-down collectible demo implementations have been removed from the Game crate and browser API.
-
-The remaining work to call the Game foundation production-ready is now narrower and explicit:
-
-### Required before a stable 1.0 foundation
-1. Compile and run the full `arqon_game` test suite on the canonical Windows CI workflow; resolve every failure.
-2. Add actual Arqon Engine/Studio host bindings for creating sessions, registering or invoking systems, forwarding normalized input, advancing frames, and rendering active scenes through Graphics.
-3. Verify the same runtime contracts under the supported WASM target.
-4. Define and test a stable component schema/versioning contract for snapshots, including migrations for game-authored component data.
-5. Add end-to-end examples that exercise the generic API rather than only the legacy platformer entry point.
-
-### Follow-up capabilities
-- Replace dynamic JSON-backed component storage with an archetype-oriented ECS only when profiling demonstrates the need; the current typed serde access API is functional but not an archetype ECS.
-- Add separate reusable 2D and 3D physics/collision modules and connect them through game systems.
-- Add resource lifecycle and rendering integration with Graphics.
-- Keep networking transport, servers, matchmaking and replication infrastructure in the separate Network library.
-
-No production-ready or cross-platform-complete claim should be made until the required tests and host integration pass.
-
-The `foundation_check` example now covers only the generic `GameSession`, input mapping, scheduled systems, events, snapshots, generic collision detection and renderer-neutral scene extraction. It contains no preset items, tiles, terrain, player controller or genre rules.
-
-
-## Transform-aware collision integration added
-
-The new `physics` module connects generic entity transforms, user-defined collider components and the existing collision geometry:
-
-- `Collider` is stored as a normal entity component under `arqon.collider`; each game can choose 2D or 3D geometry.
-- World-space collider geometry is derived from entity translation and scale, including collider offsets.
-- `CollisionDetectionSystem` runs in `PostUpdate`, checks active entities, and emits deterministic `game.collision.overlap` events with ordered entity IDs and sensor metadata.
-- The generic `GameSession` foundation example now exercises the complete path from collider components through the scheduled system to overlap events.
-
-Current limits are intentional and must not be confused with a complete physics engine:
-
-- This is discrete overlap detection only. It does not resolve penetration, apply impulses/forces, integrate velocity, perform continuous collision detection, or provide a broadphase acceleration structure.
-- Box colliders are axis-aligned; rotated AABBs are rejected. Circle and sphere colliders require uniform scale in their relevant dimensions.
-- Pair testing is currently quadratic in the number of active collider entities, with a configurable per-frame pair cap. Large worlds need a spatial broadphase before this is suitable for production-scale workloads.
-- Collider offsets are scaled and translated but are not rotated by the entity quaternion.
-
-## Generic Game rendering status
-
-The generic GameSession and collision system do not yet produce graphics output themselves. Graphics 1.0 remains a separate drawing library. Browser smoke tests verify Graphics drawing commands; the old platformer rendering path has been removed. There is not yet a generic Game-to-Graphics bridge that traverses active scenes/entities and submits their render data. Manual visual testing of the universal Game runtime is therefore not ready; the Rust runtime, physics queries and event flow can be tested independently, but visual scene rendering still requires the host/Graphics integration step.
-
-
-## Renderer-neutral scene extraction added
-
-The Game runtime now exposes an opt-in 2D visual component contract:
-
-- Entities may carry `arqon.render2d` with a rectangle, circle, line, or text primitive.
-- `GameSession::render_frame_2d()` extracts only the active scene.
-- Inactive entities and invisible renderables are skipped; entities without render components remain logic-only.
-- Items are sorted deterministically by layer and then stable entity ID.
-- Generic 3D transforms are projected into 2D position, Z depth, XY scale and rotation around Z.
-- The resulting `RenderFrame2D` is renderer-neutral and serializable. It does not create a window, issue Graphics commands, or own GPU/Canvas resources.
-
-This is the Game-side render contract and extraction stage, not yet a complete Game-to-Graphics host bridge. The browser and Desktop hosts still need a shared adapter that consumes `RenderFrame2D` and submits the corresponding Graphics drawing operations. Graphics 1.0 remains unchanged. The current Graphics browser renderer is Canvas 2D; it does not provide a 3D renderer, so this bridge is initially limited to 2D output.
-
-The foundation example now verifies extraction of a background rectangle and text item, including stable layer ordering. Manual visual testing of generic Game scenes is still gated on the host adapter and a runnable scene entry point.
-
-
-## Arqon implementation and self-hosting requirement
-
-Game's intended public API and reusable library behavior are to be authored in Arqon (`.arq`), not exposed as a Rust-only programming surface. Current Rust Game modules are part of the temporary bootstrap runtime. They are not the final user-facing implementation model. The self-hosting and migration requirements are recorded in `ARQON_SELF_HOSTING_ROADMAP.md`.
-
-The renderer-neutral extraction added in this branch is a bootstrap-stage internal contract. The next integration must expose scene creation, entity/component authoring, frame execution and rendering through an Arqon-authored Game library API, with only a narrow host backend for platform/GPU/window operations. Do not treat a Rust API as the final Game developer experience.
-
-## Generic interaction request pipeline added
-
-The generic runtime now has an opt-in interaction contract:
-
-- Entities opt in with the `arqon.interactable` component and declare allowed action names (or `*` for game-defined actions).
-- A game/host submits a request containing source entity, target entity, action name and arbitrary structured data.
-- `InteractionSystem` validates that both entities exist and are active, and that the target allows the requested action.
-- Valid requests become `game.interaction.accepted` events; invalid requests become `game.interaction.rejected` events.
-- Game-authored systems consume accepted events and implement the actual behavior. The core does not decide what "open", "talk", "use", "inspect", or any other action means.
-
-This deliberately does not impose a player model, tile grid, inventory, camera, input device, interaction distance, UI prompt or genre. Target selection and range/visibility checks belong to the game or a separately selected query/physics capability. The Rust module remains temporary bootstrap code. The Arqon-authored `.arq` item API now exposes compact and extended definitions, tags, scalar properties, named actions and action parameters; the Rust registry remains a separate bootstrap implementation and is not the public Arqon data model.
-
-
-## Generic item actions
-
-Item definitions and inventories are genre-neutral. An item action is stored as a game-defined name plus typed parameters; the Game core validates the data but does not prescribe built-in actions such as healing, attacking, equipping, mining or placing blocks. Individual games interpret their own action names.
-
-No tile-placement or mining action exists in the Game crate. Generic item actions are only developer-supplied names and structured parameters; Game does not define their meaning.
+**Current status:** the original genre-specific Platformer Game layer has been removed from the universal runtime. The generic runtime foundation is implemented and covered by Rust, browser-host, WASM, and Windows CI. The public Game package remains **experimental**.
+
+## 1. Required library boundaries
+
+- **Core:** language syntax, parsing, type system, and program execution. Game must not add genre-specific Core syntax.
+- **Graphics:** renderer and presentation APIs. Game owns simulation state and render descriptions; Graphics performs drawing.
+- **Game:** scene/world state, entities, components, lifecycle, systems, input action mapping, snapshots, collision queries, and optional generic gameplay data helpers.
+- **Network (future separate library):** sockets, transport, matchmaking, hosting, and replication transport. Game must not implement or depend on internet transport.
+- **Other facilities:** audio, UI, storage, asset pipelines, and platform services remain separate libraries unless a narrow integration contract is required.
+
+## 2. Current architecture
+
+### Rust runtime: `arqon_game`
+
+- `runtime`: stable entity IDs, validated 3D transforms, generic components, normalized host input, and world storage.
+- `scenes`: multiple independent worlds, stable scene IDs, activation/removal, and scene-wide limits.
+- `systems`: deterministic phase/priority/registration ordering, lifecycle hooks, structured runtime events, and bounded event queue.
+- `session`: integrated GameSession lifecycle, simulation clock, input evaluation, scheduler execution, events, snapshots, and render extraction.
+- `snapshot`: versioned snapshot validation, bounded encoding, decoding, and restore.
+- `input`: named contexts, priority, button/axis bindings, and resolved action frames.
+- `collision` and `physics`: validated 2D/3D shape queries, transform-aware colliders, and bounded discrete overlap detection.
+- `render`: renderer-neutral 2D primitives and deterministic scene render extraction.
+- `inventory`, `objects`, `interactions`, and `camera`: optional reusable helpers; none is required by every game.
+
+### Arqon-authored API: `libraries/game.arq`
+
+The public library exposes generic scene/session/entity operations, components, transforms, input actions, snapshots, rendering helpers, collision math, inventory/item data, objects, events, and interaction requests.
+
+The library uses ordinary Arqon syntax. The Rust runtime and host bridge provide native operations behind the Arqon-authored facade.
+
+### Browser host: `arqon_web`
+
+The browser host supplies the `native_game_runtime_*` and `native_game_input_*` operations to the Engine. It owns the browser-side GameSession and translates renderer-neutral scene data into the Graphics command protocol.
+
+### Graphics integration
+
+Graphics is optional:
+- Logic-only programs may import `lib game`.
+- Programs that call Game's Graphics drawing facade import `lib graphics` before `lib game`.
+
+Game does not replace Graphics or own a Canvas/WebGL renderer.
+
+## 3. Lifecycle and consistency rules
+
+- A GameSession requires an active scene before start.
+- Start validates the complete scene manager.
+- Each running frame checks scene-manager limits, validates normalized input and mappings, runs systems in deterministic order, validates the active world before and after the system phase, and advances the clock only on success.
+- Reset clears timing, queued events, and last resolved actions while preserving scenes, systems, and input configuration. Every system receives `on_reset`.
+- Snapshot restore validates the complete snapshot, restores scenes and timing, clears pending events/actions, and calls `on_restore(restored_frame)` on each system.
+- Systems that keep private state must implement lifecycle hooks when that state needs reset or reconciliation.
+- Built-in interaction and collision systems stage their event-queue changes and commit only after successful processing.
+- A custom GameSystem must validate its preconditions before mutation and must not leave partial world changes if it returns an error. The scheduler validates the world after each complete system phase but does not clone the entire world for rollback.
+
+## 4. Resource and input limits
+
+| Area | Current limit |
+|---|---:|
+| Scenes per manager | 4,096 |
+| Entities across one scene manager | 1,000,000 |
+| Systems per scheduler | 4,096 |
+| Input contexts | 4,096 |
+| Input bindings across contexts | 65,536 |
+| Input entries per frame collection | 4,096 |
+| Entity component payload | 1 MiB each |
+| Entity component storage | 4 MiB total |
+| Runtime events | 65,536 and 16 MiB aggregate |
+| One runtime event payload | 1 MiB |
+| Encoded snapshot | 16 MiB |
+| Collision colliders per frame | 1,414 |
+| Collision candidate-pair checks per frame | 1,000,000 |
+| Render items | 1,000,000 |
+| Graphics command stream | 16 MiB / 65,536 commands |
+| Desktop Graphics windows | 4 simultaneous |
+| Unique image URLs per Graphics window | 16 |
+| Decoded image pixels per image | 4,000,000 |
+| Game object instances | 100,000 |
+| Inventory slots | 256 |
+
+Collision coordinates and dimensions are additionally bounded to keep floating-point distance arithmetic finite. Engine source, token, list, text, loop, and output limits are documented in `ENGINE_COMPLETION_PLAN.md` and `ARQON_SPEC.md`.
+
+## 5. CI coverage
+
+The repository workflows are expected to check:
+- Engine unit tests and canonical Arqon example integration tests.
+- Game runtime unit tests and the foundation example.
+- Browser Game host integration tests.
+- Full Game capability program through the WASM runtime.
+- Web Studio, Desktop Studio, and Graphics Studio JavaScript syntax.
+- Windows Engine/Game/Studio integration.
+- Website preparation and Pages deployment (deployment only from `main`).
+
+A workflow result is evidence only for the exact commit it checked. A skipped, cancelled, pending, or missing run is not a pass.
+
+## 6. Remaining product limitations
+
+These are known scope limitations, not defects in the generic runtime contract:
+
+1. **Game maturity:** the package remains experimental; it is not a complete production game engine.
+2. **Desktop Game host:** Game currently targets Web. Desktop Studio is an editor/runtime shell, not a native game-window backend.
+3. **Rendering:** Graphics is 2D. Game extracts 2D primitives; automatic camera application, 3D rendering, and a full autonomous Studio game loop are not implemented.
+4. **Physics:** collision detection reports discrete overlaps. There is no rigid-body solver, constraint system, continuous collision detection, or built-in character controller.
+5. **Scene loading:** scene activation is explicit. Async streaming, transition effects, additive scene layers, and asset lifecycle management are not implemented.
+6. **Input devices:** Game receives normalized host input. Studio does not yet provide a full device-mapping UI.
+7. **System rollback:** custom systems own their internal state and must obey the update contract; the scheduler does not copy a potentially large world every frame to provide automatic rollback.
+8. **Network:** no sockets, multiplayer hosting, matchmaking, or replication transport. These belong to a future separate Network library.
+9. **Self-hosting:** Engine, Game runtime, and host integrations are still substantially implemented in Rust. Arqon is not yet self-hosted.
+
+## 7. Architecture decisions
+
+- Genre-specific mechanics must be authored by each game or optional library, not embedded in the universal runtime.
+- Inventory, object data, interactions, and camera helpers are optional; they are not mandatory world behavior.
+- Network transport must remain outside Game.
+- Graphics remains a separate presentation library.
+- Changes to the public API must update `libraries/GAME.md`, `libraries/manifest.json`, examples, and integration tests together.
+- Changes to runtime limits must update tests and the documentation in the same change.

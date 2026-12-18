@@ -9,6 +9,9 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 static RANDOM_COUNTER: AtomicU64 = AtomicU64::new(1);
 
 const MAX_SOURCE_BYTES: usize = 1_000_000;
+const MAX_SOURCE_LINES: usize = 100_000;
+const MAX_CONNECTED_LIBRARIES: usize = 128;
+const MAX_LIBRARY_DEPTH: usize = 64;
 const MAX_TOKEN_COUNT: usize = 200_000;
 const MAX_DELIMITER_DEPTH: usize = 128;
 const MAX_UNARY_DEPTH: usize = 128;
@@ -1710,7 +1713,7 @@ impl<'a> Runtime<'a> {
                             "text" => "Text",
                             "boolean" => "Boolean",
                             "list" => "List",
-                            _ => unreachable!(),
+                            _ => "Unknown",
                         };
                         Ok(Value::Text(type_name.to_string()))
                     }
@@ -2566,6 +2569,9 @@ fn interpolate(text: &str, runtime: &Runtime<'_>, line: usize) -> Result<String,
 /// Resolves leading `lib name` directives using the supplied library source map.
 /// Directives are accepted before the program body; blank lines and // comments may appear between them.
 fn split_library_directives(source: &str) -> Result<(Vec<(String, usize)>, usize), ArqonError> {
+    if source.lines().count() > MAX_SOURCE_LINES {
+        return Err(error("Resource Limit Error", "Source exceeds the maximum supported line count", 1));
+    }
     let mut directives = Vec::new();
     let mut body_start = 0usize;
 
@@ -2583,6 +2589,9 @@ fn split_library_directives(source: &str) -> Result<(Vec<(String, usize)>, usize
                 || name.ends_with('_')
             {
                 return Err(error("Syntax Error", "Expected a valid library name after 'lib'", index + 1));
+            }
+            if directives.len() >= MAX_CONNECTED_LIBRARIES {
+                return Err(error("Resource Limit Error", "A program or library may connect at most 128 libraries", index + 1));
             }
             directives.push((name.to_string(), index + 1));
             body_start = index + 1;
@@ -2616,6 +2625,12 @@ fn append_library_source(
     if loaded.contains(name) {
         return Ok(());
     }
+    if visiting.len() >= MAX_LIBRARY_DEPTH {
+        return Err(error("Resource Limit Error", "Library dependency depth exceeds 64", 1));
+    }
+    if loaded.len().saturating_add(visiting.len()) >= MAX_CONNECTED_LIBRARIES {
+        return Err(error("Resource Limit Error", "A program may load at most 128 connected libraries", 1));
+    }
     if visiting.iter().any(|entry| entry == name) {
         let mut cycle = visiting.clone();
         cycle.push(name.to_string());
@@ -2629,6 +2644,9 @@ fn append_library_source(
     let source = libraries.get(name).ok_or_else(|| {
         error("Library Error", format!("Library '{name}' was not found"), 1)
     })?;
+    if source.len() > MAX_SOURCE_BYTES {
+        return Err(error("Resource Limit Error", format!("Library '{name}' exceeds the maximum supported source size"), 1));
+    }
     let (dependencies, body_start) = split_library_directives(source).map_err(|mut issue| {
         issue.message = format!("In library '{name}': {}", issue.message);
         issue
@@ -3636,6 +3654,35 @@ say(order)
     fn excessive_power_nesting_returns_error() {
         let source = format!("say({}1)", "1 ** ".repeat(200));
         assert!(run(&source).unwrap_err().contains("Maximum exponentiation"));
+    }
+
+    #[test]
+    fn library_resolver_bounds_dependency_depth_and_total_count() {
+        let mut deep = HashMap::new();
+        for index in 0..MAX_LIBRARY_DEPTH + 1 {
+            let source = if index == MAX_LIBRARY_DEPTH { "say(\"end\")".to_string() }
+                else { format!("lib L{}", index + 1) };
+            deep.insert(format!("L{index}"), source);
+        }
+        assert!(resolve_library_source("lib L0", &deep).is_err());
+
+        let mut broad = HashMap::new();
+        let mut program = String::new();
+        for index in 0..MAX_CONNECTED_LIBRARIES + 1 {
+            let name = format!("B{index}");
+            broad.insert(name.clone(), "say(\"ok\")".to_string());
+            program.push_str(&format!("lib {name}\n"));
+        }
+        assert!(resolve_library_source(&program, &broad).is_err());
+    }
+
+    #[test]
+    fn library_resolver_rejects_oversized_library_sources_and_line_counts() {
+        let mut libraries = HashMap::new();
+        libraries.insert("large".to_string(), "x".repeat(MAX_SOURCE_BYTES + 1));
+        assert!(resolve_library_source("lib large", &libraries).is_err());
+        let too_many_lines = "x\n".repeat(MAX_SOURCE_LINES + 1);
+        assert!(resolve_library_source(&too_many_lines, &HashMap::new()).is_err());
     }
 
     #[test]

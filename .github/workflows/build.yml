@@ -1,5 +1,4 @@
-# Trigger rebuild for game inventory ID normalization (feature commit c532f34).
-# Trigger a Pages deployment from main using the latest feature runtime source.
+# Build and test the exact revision that triggered this workflow.
 name: Build Arqon for browser
 
 on:
@@ -25,7 +24,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: arqon-pages-v26
+  group: arqon-pages-v31
   cancel-in-progress: true
 
 jobs:
@@ -36,10 +35,10 @@ jobs:
         working-directory: Arqon Archive
     timeout-minutes: 30
     steps:
-      - name: Download feature branch source
+      - name: Checkout triggering revision
         uses: actions/checkout@v4
         with:
-          ref: feature/game-session-lifecycle
+          ref: ${{ github.ref }}
 
       - name: Check archive
         run: test -f Arqon_Phone_Starter.zip
@@ -535,6 +534,16 @@ jobs:
           Path("/tmp/arqon-desktop-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
           PY
           node --check /tmp/arqon-desktop-studio-check.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("arqon_studio/ui/graphics.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', html, re.S | re.I)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one graphics UI script, found {len(scripts)}")
+          Path("/tmp/arqon-graphics-ui-check.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-graphics-ui-check.js
 
       - name: Add installable app support
         run: |
@@ -563,7 +572,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v30";
+          worker = '''const CACHE = "arqon-studio-v31";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"

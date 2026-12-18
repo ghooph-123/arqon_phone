@@ -175,3 +175,49 @@ WASM runtime smoke test проверяет скомпилированный мо
 Состояние ветки на 17.12.2026: изменения Engine, обеих подсветок, спецификации и руководства внесены. Проверки пройдены: 84 unit-теста Engine на Linux, полная тестовая программа, сборка WASM, WASM smoke-test новых конструкций, JavaScript syntax-check; Windows CI прошёл Engine, Game Runtime, foundation example и Studio integration. Pages deploy намеренно выполняется только при push в main.
 
 Все перечисленные изменения должны сопровождаться тестами на нормальные случаи, ошибки типов/аргументов, индексы, пустые списки, область видимости, запрет мутации и сохранение старого счётного `lp`.
+
+
+---
+
+## 11. Repository-wide reliability audit — 18 December 2026
+
+The audit branch `audit/runtime-integrity` closes the findings discovered during a pass across the Engine, Game runtime, browser host, Desktop Studio, Graphics frontends, CI workflows, library manifests, examples, and current project documentation.
+
+### Changes made
+
+- Added limits for library source size, source line count, connected library count, and dependency depth.
+- Added validation for resolved action frames and scene-wide resource budgets.
+- Made scheduler event publication transactional across system failures; added system reset/restore hooks.
+- Bounded event payloads, input contexts/bindings, collision candidate work, render output, and snapshots.
+- Corrected 2D render extraction to apply entity position, rotation, scale, and depth ordering.
+- Bounded browser/Desktop Graphics command history, image caches, state stacks, open windows, and pending input requests.
+- Added a restrictive Desktop Studio Content Security Policy and cleanup for failed/completed input requests.
+- Removed inactive duplicate workflow files and refreshed the README, library, and Game architecture documentation.
+- Bumped the Service Worker cache to v31.
+
+### Verified CI for audit commit
+
+Commit: `89406d2a7c069f83ef4020ad123b683331756da4`
+
+| Check | Result |
+|---|---:|
+| Engine unit tests — Linux | 87 passed |
+| Canonical Engine example integration tests | 29 passed |
+| Game Runtime unit tests — Linux | 84 passed |
+| Browser host integration tests | 11 passed |
+| Full Engine user-program regression | 1 passed |
+| Engine unit tests — Windows | 87 passed |
+| Game Runtime unit tests — Windows | 84 passed |
+| Game foundation integration checks — Windows | 12 passed |
+| WASM build and runtime smoke tests | Passed |
+| Full Game capability program in WASM | Passed |
+| Desktop Studio integration — Windows | Passed |
+| Website preparation and JavaScript syntax checks | Passed |
+
+Workflow runs: Linux/WASM `50278128168`; Windows `50278128192`. The deploy job is intentionally skipped on the audit branch; publication is restricted to `main`.
+
+### Remaining declared limitations
+
+Game remains experimental. Custom `GameSystem` implementations must avoid partial world mutations when returning errors; the scheduler atomically commits events but does not clone the entire world for automatic rollback. The Game host remains frame-stepped, 2D, and Web-targeted; full rigid-body physics, native Desktop game windows, autonomous Studio game loops, 3D rendering, async scene streaming, and Network transport are not implemented.
+
+These are explicit product-scope limitations. Passing CI is evidence for the tested revision and scenarios, not a mathematical proof that no undiscovered defect exists.

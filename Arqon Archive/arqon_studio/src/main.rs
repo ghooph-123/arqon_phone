@@ -5,6 +5,11 @@ use std::sync::{mpsc, Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
+const MAX_GRAPHICS_RUNS: usize = 4;
+const MAX_GRAPHICS_COMMANDS: usize = 65_536;
+const MAX_GRAPHICS_COMMAND_BYTES: usize = 16 * 1024 * 1024;
+const MAX_PENDING_INPUTS: usize = 16;
+const MAX_INPUT_BYTES: usize = 1 * 1024 * 1024;
 
 #[derive(Default)]
 struct StudioState {
@@ -44,6 +49,25 @@ struct GraphicsRun {
     width: u32,
     height: u32,
     commands: Vec<GraphicsCommand>,
+    command_bytes: usize,
+}
+
+impl GraphicsRun {
+    fn push_command(&mut self, kind: String, args: Vec<String>) -> Result<GraphicsCommand, String> {
+        if kind == "window" || kind == "clear" {
+            self.commands.clear();
+            self.command_bytes = 0;
+        }
+        let command_bytes = kind.len().saturating_add(args.iter().map(String::len).sum::<usize>()).saturating_add(16);
+        if self.commands.len() >= MAX_GRAPHICS_COMMANDS
+            || self.command_bytes.saturating_add(command_bytes) > MAX_GRAPHICS_COMMAND_BYTES {
+            return Err("Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().".into());
+        }
+        let command = GraphicsCommand { sequence: self.commands.len(), kind, args };
+        self.command_bytes += command_bytes;
+        self.commands.push(command.clone());
+        Ok(command)
+    }
 }
 
 fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
@@ -72,7 +96,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "text_align" => 2,
                 "camera" => 4,
                 "clip_rect" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "rect_outline" | "round_rect" | "round_rect_outline" | "circle_outline" | "ellipse_outline" | "font" | "shadow" => {
@@ -82,7 +106,7 @@ fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
                 "circle_outline" => 6,
                 "font" => 3,
                 "shadow" => 5,
-                _ => unreachable!(),
+                _ => return None,
             }
         }
         "clip_round_rect" => 6,
@@ -146,13 +170,26 @@ fn route_graphics_output(
     };
 
     let (title, width, height) = if kind == "window" {
-        let title = args.first().cloned().unwrap_or_else(|| "Arqon Graphics".to_string());
+        let title = args.first().map(|value| value.chars().take(256).collect()).unwrap_or_else(|| "Arqon Graphics".to_string());
         let width = args.get(1).and_then(|value| value.parse::<u32>().ok()).unwrap_or(800).clamp(320, 3840);
         let height = args.get(2).and_then(|value| value.parse::<u32>().ok()).unwrap_or(600).clamp(240, 2160);
         (title, width, height)
     } else {
         ("Arqon Graphics".to_string(), 800, 600)
     };
+
+    // Drop state for windows the user has already closed and bound the number of
+    // simultaneously retained Graphics windows/runs.
+    if let Ok(mut runs) = state.runs.lock() {
+        runs.retain(|_, run| app.get_webview_window(&run.label).is_some());
+        if !runs.contains_key(run_id) && runs.len() >= MAX_GRAPHICS_RUNS {
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: format!("Graphics window limit reached ({} open windows). Close one and try again.\n", MAX_GRAPHICS_RUNS),
+            });
+            return true;
+        }
+    }
 
     let label = match ensure_graphics_window(app, run_id, &title, width, height) {
         Ok(label) => label,
@@ -169,29 +206,38 @@ fn route_graphics_output(
         let Ok(mut runs) = state.runs.lock() else {
             return true;
         };
+        if !runs.contains_key(run_id) && runs.len() >= MAX_GRAPHICS_RUNS {
+            let _ = app.get_webview_window(&label).map(|window| window.close());
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: format!("Graphics window limit reached ({} open windows).\n", MAX_GRAPHICS_RUNS),
+            });
+            return true;
+        }
         let run = runs.entry(run_id.to_string()).or_insert_with(|| GraphicsRun {
             label: label.clone(),
             title: title.clone(),
             width,
             height,
             commands: Vec::new(),
+            command_bytes: 0,
         });
         run.label = label.clone();
         if kind == "window" {
             run.title = title.clone();
             run.width = width;
-            run.height = height;
         }
-        let command = GraphicsCommand {
-            sequence: run.commands.len(),
-            kind,
-            args,
+        let command = match run.push_command(kind, args) {
+            Ok(command) => command,
+            Err(error) => {
+                let _ = app.emit("arqon-output", OutputChunk {
+                    run_id: run_id.to_string(),
+                    text: format!("{error}\n"),
+                });
+                return true;
+            }
         };
-        run.commands.push(command.clone());
-        GraphicsEvent {
-            run_id: run_id.to_string(),
-            command,
-        }
+        GraphicsEvent { run_id: run_id.to_string(), command }
     };
 
     let _ = app.emit_to(label.as_str(), "arqon-graphics-command", event);
@@ -366,35 +412,37 @@ async fn run_arqon(
     source: String,
 ) -> Result<String, String> {
     let libraries = load_libraries(&app, &source)?;
+    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
     let pending_inputs = Arc::clone(&state.pending_inputs);
+    let cleanup_inputs = Arc::clone(&pending_inputs);
+    let cleanup_run_id = run_id.clone();
     let graphics_state = app.state::<GraphicsState>().inner().clone();
     let output_app = app.clone();
-    let run_id = NEXT_RUN_ID.fetch_add(1, Ordering::Relaxed).to_string();
 
-    tauri::async_runtime::spawn_blocking(move || {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         arqon_engine::run_with_libraries(
             &source,
             &libraries,
             |prompt| {
             let (reply_tx, reply_rx) = mpsc::channel::<String>();
 
-            pending_inputs
-                .lock()
-                .map_err(|_| "Input state is unavailable".to_string())?
-                .insert(run_id.clone(), reply_tx);
+            {
+                let mut pending = pending_inputs.lock().map_err(|_| "Input state is unavailable".to_string())?;
+                if pending.len() >= MAX_PENDING_INPUTS {
+                    return Err(format!("Too many pending input requests (limit: {})", MAX_PENDING_INPUTS));
+                }
+                pending.insert(run_id.clone(), reply_tx);
+            }
 
-            app.emit(
+            if let Err(error) = app.emit(
                 "arqon-input-request",
-                InputRequest {
-                    run_id: run_id.clone(),
-                    prompt: prompt.to_string(),
-                },
-            )
-            .map_err(|error| error.to_string())?;
+                InputRequest { run_id: run_id.clone(), prompt: prompt.to_string() },
+            ) {
+                if let Ok(mut pending) = pending_inputs.lock() { pending.remove(&run_id); }
+                return Err(error.to_string());
+            }
 
-            reply_rx
-                .recv()
-                .map_err(|_| "Input request was interrupted".to_string())
+            reply_rx.recv().map_err(|_| "Input request was interrupted".to_string())
             },
             |text| {
                 if route_graphics_output(&output_app, &graphics_state, &run_id, text) {
@@ -412,7 +460,9 @@ async fn run_arqon(
         .map_err(|error| error.to_string())
     })
     .await
-    .map_err(|error| error.to_string())?
+    .map_err(|error| error.to_string())?;
+    if let Ok(mut pending) = cleanup_inputs.lock() { pending.remove(&cleanup_run_id); }
+    result
 }
 
 #[tauri::command]
@@ -421,6 +471,9 @@ fn submit_input(
     run_id: String,
     value: String,
 ) -> Result<(), String> {
+    if value.len() > MAX_INPUT_BYTES {
+        return Err("Input exceeds the 1 MiB limit".into());
+    }
     let sender = state
         .pending_inputs
         .lock()
@@ -463,7 +516,7 @@ fn save_file(content: String) -> Result<bool, String> {
     Ok(true)
 }
 
-fn main() {
+fn main() -> Result<(), Box<dyn std::error::Error>> {
     tauri::Builder::default()
         .manage(StudioState::default())
         .manage(GraphicsState::default())
@@ -475,14 +528,25 @@ fn main() {
             open_file,
             save_file
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to run Arqon Studio");
+        .run(tauri::generate_context!())?;
+    Ok(())
 }
 
 
 #[cfg(test)]
 mod graphics_protocol_tests {
     use super::*;
+
+    #[test]
+    fn graphics_run_resets_commands_at_frame_boundaries_and_enforces_byte_budget() {
+        let mut run = GraphicsRun::default();
+        assert_eq!(run.push_command("window".into(), vec![]).unwrap().sequence, 0);
+        assert_eq!(run.push_command("rect".into(), vec!["1".into()]).unwrap().sequence, 1);
+        assert_eq!(run.push_command("clear".into(), vec![]).unwrap().sequence, 0);
+        assert_eq!(run.commands.len(), 1);
+        assert!(run.push_command("text".into(), vec!["x".repeat(MAX_GRAPHICS_COMMAND_BYTES)]).is_err());
+        assert_eq!(run.commands.len(), 1);
+    }
 
     #[test]
     fn graphics_parser_preserves_delimiters_in_window_titles_and_text() {

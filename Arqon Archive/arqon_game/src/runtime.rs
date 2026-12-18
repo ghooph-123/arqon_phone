@@ -34,8 +34,8 @@ impl Transform3D {
             return Err("Transform scale components cannot be zero".into());
         }
         let q = self.rotation.iter().map(|v| v * v).sum::<f64>();
-        if q <= f64::EPSILON {
-            return Err("Transform rotation quaternion cannot be zero".into());
+        if !q.is_finite() || (q - 1.0).abs() > 1e-6 {
+            return Err("Transform rotation quaternion must be normalized".into());
         }
         Ok(())
     }
@@ -54,6 +54,9 @@ pub struct Entity {
 }
 
 impl Entity {
+    pub const MAX_COMPONENT_BYTES: usize = 4 * 1024 * 1024;
+    pub const MAX_TAG_BYTES: usize = 1024 * 1024;
+
     pub fn new(id: EntityId, name: impl Into<String>) -> Self {
         Self {
             id,
@@ -66,19 +69,26 @@ impl Entity {
     }
 
     pub fn validate(&self) -> Result<(), String> {
-        if self.name.len() > 1024 || self.tags.len() > 4096 || self.components.len() > 4096 {
+        if self.name.trim().is_empty() || self.name.len() > 1024 || self.tags.len() > 4096 || self.components.len() > 4096 {
             return Err("Entity metadata exceeds safety limits".into());
         }
         self.transform.validate()?;
-        if self.tags.iter().any(|tag| tag.len() > 1024) {
-            return Err("Entity tag exceeds the maximum length".into());
+        if self.tags.iter().any(|tag| tag.trim().is_empty() || tag.len() > 1024)
+            || self.tags.iter().map(String::len).sum::<usize>() > Self::MAX_TAG_BYTES {
+            return Err("Entity tags exceed their size limits".into());
         }
+        let mut component_bytes = 0usize;
         for (name, value) in &self.components {
             if name.trim().is_empty() || name.len() > 1024 {
                 return Err("Component names must contain 1 to 1024 bytes".into());
             }
-            if value.to_string().len() > 1_048_576 {
+            let value_bytes = value.to_string().len();
+            if value_bytes > 1_048_576 {
                 return Err("A component payload exceeds 1 MiB".into());
+            }
+            component_bytes = component_bytes.saturating_add(value_bytes);
+            if component_bytes > Self::MAX_COMPONENT_BYTES {
+                return Err("Entity component data exceeds 4 MiB in total".into());
             }
         }
         Ok(())
@@ -94,8 +104,16 @@ impl Entity {
         }
         let value = serde_json::to_value(component)
             .map_err(|error| format!("Could not serialize component '{}': {error}", key))?;
-        if value.to_string().len() > 1_048_576 {
+        let value_bytes = value.to_string().len();
+        if value_bytes > 1_048_576 {
             return Err("A component payload exceeds 1 MiB".into());
+        }
+        let existing_bytes = self.components.iter()
+            .filter(|(name, _)| *name != &key)
+            .map(|(_, value)| value.to_string().len())
+            .sum::<usize>();
+        if existing_bytes.saturating_add(value_bytes) > Self::MAX_COMPONENT_BYTES {
+            return Err("Entity component data exceeds 4 MiB in total".into());
         }
         self.components.insert(key, value);
         Ok(())
@@ -147,10 +165,15 @@ impl RuntimeWorld {
             return Err("World entity safety limit reached".into());
         }
         let id = EntityId(self.next_entity_id);
-        self.next_entity_id = self.next_entity_id.checked_add(1)
+        if id.0 == 0 || self.entities.contains_key(&id)
+            || self.entities.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Entity ID allocator would reuse an existing or reserved ID".into());
+        }
+        let next_id = self.next_entity_id.checked_add(1)
             .ok_or_else(|| "Entity ID space exhausted".to_string())?;
         entity.id = id;
         entity.validate()?;
+        self.next_entity_id = next_id;
         self.entities.insert(id, entity);
         Ok(id)
     }
@@ -179,7 +202,12 @@ impl RuntimeWorld {
         if self.name.trim().is_empty() || self.name.len() > 1024 || self.entities.len() > Self::MAX_ENTITIES {
             return Err("World metadata or entity count is invalid".into());
         }
+        let max_id = self.entities.keys().map(|id| id.0).max().unwrap_or(0);
+        if self.next_entity_id == 0 || self.next_entity_id <= max_id {
+            return Err("Entity ID allocator is not ahead of existing entities".into());
+        }
         for (id, entity) in &self.entities {
+            if id.0 == 0 { return Err("Entity ID zero is reserved".into()); }
             if *id != entity.id { return Err("Entity map key does not match entity ID".into()); }
             entity.validate()?;
         }
@@ -201,7 +229,13 @@ pub struct InputFrame {
 
 impl InputFrame {
     pub fn validate(&self) -> Result<(), String> {
-        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || !value.is_finite()) {
+        if self.axes.len() > 4096 || self.buttons_down.len() > 4096
+            || self.buttons_pressed.len() > 4096 || self.buttons_released.len() > 4096 {
+            return Err("Input frame exceeds the 4096-entry safety limit".into());
+        }
+        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || name.len() > 128 || !value.is_finite())
+            || self.buttons_down.iter().chain(self.buttons_pressed.iter()).chain(self.buttons_released.iter())
+                .any(|name| name.trim().is_empty() || name.len() > 128) {
             return Err("Input axes must have names and finite values".into());
         }
         if self.pointer_position.is_some_and(|p| !p.iter().all(|v| v.is_finite()))
@@ -316,6 +350,42 @@ mod tests {
         runtime.resume();
         assert!(runtime.advance(0.016, &InputFrame::default()).unwrap());
         assert_eq!(runtime.frame, 2);
+    }
+
+    #[test]
+    fn rejects_corrupted_entity_id_allocator_without_overwriting_entities() {
+        let mut world = RuntimeWorld::new("allocator").unwrap();
+        let first = world.spawn(Entity::new(EntityId(0), "first")).unwrap();
+        let mut encoded = serde_json::to_value(&world).unwrap();
+        encoded["next_entity_id"] = serde_json::json!(1);
+        let mut corrupted: RuntimeWorld = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate().is_err());
+        assert!(corrupted.spawn(Entity::new(EntityId(0), "second")).is_err());
+        assert_eq!(corrupted.entity(first).unwrap().name, "first");
+    }
+
+    #[test]
+    fn set_component_enforces_aggregate_payload_budget_atomically() {
+        let mut entity = Entity::new(EntityId(1), "bounded");
+        let payload = "x".repeat(1_000_000);
+        for index in 0..4 {
+            entity.set_component(format!("payload.{index}"), &payload).unwrap();
+        }
+        let before = entity.components.len();
+        assert!(entity.set_component("payload.overflow", &payload).is_err());
+        assert_eq!(entity.components.len(), before);
+        assert!(entity.validate().is_ok());
+    }
+
+    #[test]
+    fn rejects_empty_entity_metadata_and_non_normalized_quaternions() {
+        assert!(Entity::new(EntityId(0), "").validate().is_err());
+        let mut entity = Entity::new(EntityId(0), "valid");
+        entity.tags.push(String::new());
+        assert!(entity.validate().is_err());
+        entity.tags.clear();
+        entity.transform.rotation = [0.0, 0.0, 0.0, 2.0];
+        assert!(entity.validate().is_err());
     }
 
     #[test]

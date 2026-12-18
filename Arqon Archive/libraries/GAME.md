@@ -30,11 +30,14 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 | `game_camera_visible_tile_bounds(camera, tile_size, margin)` | Calculate inclusive visible tile bounds |
 | `game_event_queue_count(queue)` / `game_event_queue_has(queue, name)` / `game_event_queue_find(queue, name)` | Inspect queued events without removing them; `find` returns `[found, event, index]` |
 | `game_interaction_request_accept/reject/cancel(request)` | Resolve a pending interaction request with the corresponding status |
-| `game_runtime_scene(name)` / `game_runtime_start()` | Create a scene and start its simulation session |
+| `game_runtime_scene(name)` / `game_runtime_scene_activate(id)` / `game_runtime_scene_remove(id)` | Create, activate, and remove scenes |
+| `game_runtime_scene_count()` / `game_runtime_scene_active()` | Query scene count and active scene ID |
+| `game_runtime_start/pause/resume/stop()` | Control the simulation session lifecycle |
 | `game_runtime_step(delta, down, pressed, released, axes)` | Advance one frame with normalized host input |
 | `game_input_context`, `game_input_bind_button`, `game_input_bind_axis` | Map host-neutral controls to game-defined actions |
 | `game_input_down`, `game_input_pressed`, `game_input_released`, `game_input_axis` | Read resolved actions for the most recent simulation frame |
 | `game_runtime_entity(name)` and entity helpers | Spawn, move, tag, activate, and remove generic entities |
+| `game_runtime_entity_set_transform/transform(id)` | Set or read position, quaternion rotation, and scale |
 | `game_runtime_entity_component_set/get/remove` | Store and query game-owned JSON-compatible component values |
 | `game_runtime_entity_draw_rect/circle/line/text` | Attach renderer-neutral 2D primitives to entities |
 | `game_runtime_render_frame()` | Extract the active scene's sorted renderer-neutral draw list as JSON text |
@@ -44,13 +47,13 @@ Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height
 
 The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results.
 
-## Runtime bridge (0.5.0)
+## Runtime bridge (0.7.0)
 
 The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
 
 The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The host can serialize the frame for a rendering frontend without changing the Graphics API. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
 
-The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, built-in physics behavior, or genre templates. Physics and collision utilities remain separate and can be composed by game-authored logic.
+The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, a complete rigid-body solver, or genre templates. Collision overlap detection is available in the Rust runtime and Arqon-authored collision helpers; it does not resolve motion or forces.
 
 The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
 
@@ -77,7 +80,7 @@ These helpers are deterministic data operations. They do not silently execute ga
 
 Game's public API and reusable behavior are being authored in Arqon. Graphics performs drawing. A future internal Host backend will provide platform services such as native windows, input events, and GPU/device access. Developers should not need to write Rust to use Game.
 
-The Rust Game runtime provides generic session, storage, scheduling, and host-bridge machinery. Game-specific behavior and reusable public helpers remain authored in Arqon.
+The Rust Game runtime provides generic session, storage, scheduling, validation, lifecycle hooks, snapshots, and host-bridge machinery. Game-specific behavior and reusable public helpers remain authored in Arqon.
 
 
 ## Generic items and inventory
@@ -104,3 +107,10 @@ The Game library now authors collision-shape validation, all supported 2D/3D ove
 - `game_collider_world_shape` — applies translation, offset, scale, and the current rotation restrictions.
 
 The API retains inclusive touching-boundary behavior, rejects invalid dimensions and negative extents/radii, rejects cross-dimensional comparisons, and enforces uniform scale for circles/spheres. The Rust collision and physics modules remain as bootstrap/runtime integration while parity and host execution are developed; they have not been deleted.
+
+
+## Runtime safety limits
+
+The current Rust runtime enforces limits for scene count (4,096), total entities across one scene manager (1,000,000), scheduler systems (4,096), input contexts (4,096), total input bindings (65,536), queued events (65,536 and 16 MiB aggregate payload), one event payload (1 MiB), encoded snapshots (16 MiB), collision candidate checks (1,000,000 per frame), and render command output (16 MiB). Entity component payloads are limited to 1 MiB each and 4 MiB per entity. These are safety ceilings, not performance guarantees.
+
+System-private state is not serialized in snapshots. Custom systems receive `on_reset` and `on_restore(restored_frame)` lifecycle hooks and must reconcile their own state. Custom systems must not leave partial world mutations when returning an error.

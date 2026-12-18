@@ -52,6 +52,7 @@ impl InputContext {
     }
 
     pub fn bind_button(&mut self, source: impl Into<String>, action: impl Into<String>) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Button { source: source.into(), action: action.into() };
         binding.validate()?;
         self.bindings.push(binding);
@@ -65,6 +66,7 @@ impl InputContext {
         scale: f32,
         deadzone: f32,
     ) -> Result<(), String> {
+        if self.bindings.len() >= 4096 { return Err("Input context exceeds 4096 bindings".into()); }
         let binding = InputBinding::Axis { source: source.into(), action: action.into(), scale, deadzone };
         binding.validate()?;
         self.bindings.push(binding);
@@ -91,6 +93,21 @@ pub struct ActionFrame {
 }
 
 impl ActionFrame {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.down.len() > 65_536 || self.pressed.len() > 65_536
+            || self.released.len() > 65_536 || self.axes.len() > 65_536 {
+            return Err("Resolved action frame exceeds 65,536 entries per collection".into());
+        }
+        if self.down.iter().chain(self.pressed.iter()).chain(self.released.iter())
+            .chain(self.axes.keys()).any(|name| name.trim().is_empty() || name.len() > 128) {
+            return Err("Resolved action names must contain 1 to 128 bytes".into());
+        }
+        if self.axes.values().any(|value| !value.is_finite() || value.abs() > 1.0) {
+            return Err("Resolved action axes must be finite and between -1 and 1".into());
+        }
+        Ok(())
+    }
+
     pub fn is_down(&self, action: &str) -> bool { self.down.contains(action) }
     pub fn was_pressed(&self, action: &str) -> bool { self.pressed.contains(action) }
     pub fn was_released(&self, action: &str) -> bool { self.released.contains(action) }
@@ -106,9 +123,19 @@ pub struct InputActionMap {
 }
 
 impl InputActionMap {
+    pub const MAX_CONTEXTS: usize = 4096;
+    pub const MAX_TOTAL_BINDINGS: usize = 65_536;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn register_context(&mut self, context: InputContext) -> Result<(), String> {
+        if self.contexts.len() >= Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 4096 contexts".into());
+        }
+        let existing_bindings = self.contexts.values().map(|entry| entry.bindings.len()).sum::<usize>();
+        if existing_bindings.saturating_add(context.bindings.len()) > Self::MAX_TOTAL_BINDINGS {
+            return Err("Input action map exceeds 65,536 total bindings".into());
+        }
         context.validate()?;
         if self.contexts.contains_key(&context.name) {
             return Err(format!("Input context '{}' is already registered", context.name));
@@ -132,6 +159,7 @@ impl InputActionMap {
     pub fn context_mut(&mut self, name: &str) -> Option<&mut InputContext> { self.contexts.get_mut(name) }
 
     pub fn evaluate(&self, input: &InputFrame) -> Result<ActionFrame, String> {
+        self.validate()?;
         input.validate()?;
         let mut contexts: Vec<_> = self.contexts.values()
             .filter(|context| self.enabled.contains(&context.name))
@@ -192,6 +220,12 @@ impl InputActionMap {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.contexts.len() > Self::MAX_CONTEXTS {
+            return Err("Input action map exceeds 4096 contexts".into());
+        }
+        if self.contexts.values().map(|context| context.bindings.len()).sum::<usize>() > Self::MAX_TOTAL_BINDINGS {
+            return Err("Input action map exceeds 65,536 total bindings".into());
+        }
         for (name, context) in &self.contexts {
             if name != &context.name { return Err("Input context map key does not match its name".into()); }
             context.validate()?;
@@ -276,6 +310,30 @@ mod tests {
 
         let input = InputFrame { buttons_down: vec!["host.space".into()], ..InputFrame::default() };
         assert!(!map.evaluate(&input).unwrap().is_down("confirm"));
+    }
+
+    #[test]
+    fn action_frame_rejects_non_finite_and_out_of_range_axes() {
+        let mut actions = ActionFrame::default();
+        actions.axes.insert("move".into(), f32::NAN);
+        assert!(actions.validate().is_err());
+        actions.axes.insert("move".into(), 1.5);
+        assert!(actions.validate().is_err());
+        actions.axes.insert("move".into(), 1.0);
+        assert!(actions.validate().is_ok());
+    }
+
+    #[test]
+    fn evaluation_rejects_contexts_corrupted_through_mutable_access() {
+        let mut context = InputContext::new("gameplay", 0).unwrap();
+        context.bind_axis("move", "move", 1.0, 0.1).unwrap();
+        let mut map = InputActionMap::new();
+        map.register_context(context).unwrap();
+        map.set_enabled("gameplay", true).unwrap();
+        if let Some(InputBinding::Axis { deadzone, .. }) = map.context_mut("gameplay").unwrap().bindings.first_mut() {
+            *deadzone = 1.0;
+        }
+        assert!(map.evaluate(&InputFrame::default()).is_err());
     }
 
     #[test]

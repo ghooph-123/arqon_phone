@@ -32,6 +32,9 @@ impl Default for SceneManager {
 }
 
 impl SceneManager {
+    pub const MAX_SCENES: usize = 4096;
+    pub const MAX_TOTAL_ENTITIES: usize = 1_000_000;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn create_scene(&mut self, name: impl Into<String>) -> Result<SceneId, String> {
@@ -40,10 +43,23 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
+        self.validate_limits()?;
+        if self.scenes.len() >= Self::MAX_SCENES {
+            return Err("Scene manager exceeds 4096 scenes".into());
+        }
+        let existing_entities = self.scenes.values().map(|scene| scene.world.len()).sum::<usize>();
+        if existing_entities.saturating_add(world.len()) > Self::MAX_TOTAL_ENTITIES {
+            return Err("Scene manager exceeds 1,000,000 total entities".into());
+        }
         world.validate()?;
         let id = SceneId(self.next_scene_id);
-        self.next_scene_id = self.next_scene_id.checked_add(1)
+        if id.0 == 0 || self.scenes.contains_key(&id)
+            || self.scenes.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Scene ID allocator would reuse an existing or reserved ID".into());
+        }
+        let next_id = self.next_scene_id.checked_add(1)
             .ok_or_else(|| "Scene ID space exhausted".to_string())?;
+        self.next_scene_id = next_id;
         self.scenes.insert(id, Scene { id, world });
         if self.active_scene.is_none() {
             self.active_scene = Some(id);
@@ -90,10 +106,28 @@ impl SceneManager {
     pub fn len(&self) -> usize { self.scenes.len() }
     pub fn is_empty(&self) -> bool { self.scenes.is_empty() }
 
-    pub fn validate(&self) -> Result<(), String> {
+    pub fn validate_limits(&self) -> Result<(), String> {
+        if self.scenes.len() > Self::MAX_SCENES {
+            return Err("Scene manager exceeds 4096 scenes".into());
+        }
+        let total_entities = self.scenes.values().map(|scene| scene.world.len()).sum::<usize>();
+        if total_entities > Self::MAX_TOTAL_ENTITIES {
+            return Err("Scene manager exceeds 1,000,000 total entities".into());
+        }
+        if self.next_scene_id == 0 || self.scenes.keys().next_back().is_some_and(|last| last.0 >= self.next_scene_id) {
+            return Err("Scene ID allocator is not ahead of existing scenes".into());
+        }
         if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
             return Err("Active scene reference is invalid".into());
         }
+        if self.scenes.iter().any(|(id, scene)| *id != scene.id) {
+            return Err("Scene map key does not match scene ID".into());
+        }
+        Ok(())
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.validate_limits()?;
         for (id, scene) in &self.scenes {
             if *id != scene.id {
                 return Err("Scene map key does not match scene ID".into());
@@ -107,6 +141,27 @@ impl SceneManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_scene_count_over_limit() {
+        let mut manager = SceneManager::new();
+        for index in 0..SceneManager::MAX_SCENES {
+            manager.create_scene(format!("scene-{index}")).unwrap();
+        }
+        assert!(manager.create_scene("overflow").is_err());
+    }
+
+    #[test]
+    fn rejects_corrupted_scene_allocator_without_replacing_existing_scene() {
+        let mut manager = SceneManager::new();
+        let first = manager.create_scene("first").unwrap();
+        let mut encoded = serde_json::to_value(&manager).unwrap();
+        encoded["next_scene_id"] = serde_json::json!(1);
+        let mut corrupted: SceneManager = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate().is_err());
+        assert!(corrupted.create_scene("second").is_err());
+        assert_eq!(corrupted.scene(first).unwrap().name(), "first");
+    }
 
     #[test]
     fn creates_scenes_and_activates_first_scene_by_default() {

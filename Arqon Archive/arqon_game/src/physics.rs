@@ -113,6 +113,12 @@ pub struct CollisionDetectionSystem {
     pub max_pairs_per_frame: usize,
 }
 
+impl CollisionDetectionSystem {
+    /// Maximum candidate pairs examined in one frame, including non-overlapping pairs.
+    pub const MAX_PAIR_CHECKS_PER_FRAME: usize = 1_000_000;
+    pub const MAX_COLLIDERS_PER_FRAME: usize = 1414;
+}
+
 impl Default for CollisionDetectionSystem {
     fn default() -> Self {
         Self { component_key: COLLIDER_COMPONENT.into(), max_pairs_per_frame: 65_536 }
@@ -134,9 +140,22 @@ impl GameSystem for CollisionDetectionSystem {
         for entity in world.entities().filter(|entity| entity.active && entity.has_component(&self.component_key)) {
             let collider: Collider = entity.component(&self.component_key)?
                 .ok_or_else(|| "Collider component disappeared during query".to_string())?;
+            if colliders.len() >= Self::MAX_COLLIDERS_PER_FRAME {
+                return Err(format!("Collision system exceeds {} colliders per frame", Self::MAX_COLLIDERS_PER_FRAME));
+            }
             colliders.push((entity.id, collider, collider.world_shape(&entity.transform)?));
         }
 
+        let candidate_pairs = colliders.len().saturating_mul(colliders.len().saturating_sub(1)) / 2;
+        if colliders.len() < 2 { return Ok(()); }
+        if candidate_pairs > Self::MAX_PAIR_CHECKS_PER_FRAME {
+            return Err(format!(
+                "Collision broad-phase requires {} pair checks; per-frame limit is {}",
+                candidate_pairs, Self::MAX_PAIR_CHECKS_PER_FRAME
+            ));
+        }
+
+        let mut pending_events: Option<EventQueue> = None;
         let mut emitted = 0usize;
         for left in 0..colliders.len() {
             for right in (left + 1)..colliders.len() {
@@ -147,7 +166,7 @@ impl GameSystem for CollisionDetectionSystem {
                     if emitted > self.max_pairs_per_frame {
                         return Err("Collision pair limit exceeded for this frame".into());
                     }
-                    events.publish(RuntimeEvent::new(
+                    pending_events.get_or_insert_with(|| events.clone()).publish(RuntimeEvent::new(
                         "game.collision.overlap",
                         json!({
                             "a": left_id.0,
@@ -159,6 +178,7 @@ impl GameSystem for CollisionDetectionSystem {
                 }
             }
         }
+        if let Some(pending_events) = pending_events { *events = pending_events; }
         Ok(())
     }
 }
@@ -169,6 +189,24 @@ mod tests {
     use crate::input::ActionFrame;
     use crate::runtime::{Entity, EntityId, InputFrame, Transform3D};
     use crate::systems::EventQueue;
+
+    #[test]
+    fn collision_detection_bounds_non_overlapping_pair_checks() {
+        let mut world = RuntimeWorld::new("pair-budget").unwrap();
+        for index in 0..1415 {
+            let mut entity = Entity::new(EntityId(0), format!("entity-{index}"));
+            entity.transform.position = [index as f64 * 10.0, 0.0, 0.0];
+            entity.set_component(COLLIDER_COMPONENT, &Collider::new(ColliderGeometry::Circle2 { radius: 1.0 })).unwrap();
+            world.spawn(entity).unwrap();
+        }
+        let mut system = CollisionDetectionSystem::default();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext { frame: 1, delta_seconds: 0.016, elapsed_seconds: 0.016, input: &input, actions: &actions };
+        let mut events = EventQueue::default();
+        assert!(system.update(&mut world, &frame, &mut events).is_err());
+        assert!(events.is_empty());
+    }
 
     #[test]
     fn collider_uses_entity_translation_and_scale() {

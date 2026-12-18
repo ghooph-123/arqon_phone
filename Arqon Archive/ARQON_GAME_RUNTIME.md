@@ -1,6 +1,6 @@
 # Arqon Game Runtime
 
-**Status:** generic runtime foundation under development; Rust remains temporary bootstrap code.
+**Status:** generic runtime foundation implemented and CI-integrated; the public Game package remains experimental, and Rust remains temporary bootstrap code.
 **Core:** no Game-specific syntax is added to Arqon Core.
 **Public library:** `libraries/game.arq` exposes the generic session, scene/entity, input-action, component, snapshot, collision, camera, and scene-rendering APIs. Graphics remains the 2D presentation backend.
 
@@ -16,15 +16,16 @@
 
 - `runtime.rs`: entity identifiers, generic worlds, validated 3D position/quaternion/scale transforms, component data, and runtime lifecycle.
 - `scenes.rs`: multiple independently managed scenes, stable scene IDs, activation, removal, and active-scene selection.
-- `systems.rs`: deterministic system scheduling, update phases, and event queue.
+- `systems.rs`: deterministic system scheduling, update phases, bounded event queue, and reset/restore lifecycle hooks.
 - `input.rs`: host-independent named action and axis mapping.
-- `session.rs`: integrated game loop, lifecycle controls, systems, scenes, and events.
+- `session.rs`: integrated frame-stepped session, lifecycle controls, systems, scenes, input mapping, events, snapshots, and render extraction.
 - `snapshot.rs`: versioned generic scene/world snapshot encoding and validation.
 - `interactions.rs`: generic interaction requests and acceptance/rejection events; game-authored systems define behavior.
 - `physics.rs` and `collision.rs`: generic 2D/3D collider geometry and discrete overlap detection.
-- `render.rs`: renderer-neutral extraction of generic 2D render components from the active scene.
+- `render.rs`: renderer-neutral extraction of generic 2D render components from the active scene, with deterministic layer/entity ordering.
 - `inventory.rs` and the item definitions: generic developer-defined item data and stack operations, without built-in item categories or action meanings.
 - `objects.rs`: reusable generic object-definition and instance data structures.
+- `camera.rs`: validated 2D camera follow and world/screen/tile-bound helpers.
 
 ## Explicitly removed
 
@@ -40,12 +41,18 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 - `game_runtime_entity_set_transform` and `game_runtime_entity_transform` expose validated 3D position, quaternion rotation, and scale.
 - `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
 - Scene rendering currently projects position and scale into 2D. Rotation-aware drawing, camera application, and a full automatic Studio game loop remain future integration work.
-- Collision detection is discrete overlap detection, not a complete physics solver.
+- Collision detection is discrete overlap detection, not a complete physics solver. Candidate-pair work is capped per frame, and collision coordinates/dimensions are bounded to prevent floating-point overflow.
 - Graphics remains a 2D renderer; generic 3D rendering is not implemented.
+
+## Safety budgets
+
+The runtime enforces limits for scene count, total entities across a scene manager, scheduler systems, input contexts/bindings, per-frame input entries, event count and aggregate payload bytes, snapshot size, collision pair checks, render item count, and Graphics command output. The exact values are maintained in `ARQON_GAME_ARCHITECTURE_AUDIT.md` and regression-tested.
+
+`GameSystem::on_reset` and `GameSystem::on_restore` allow custom systems to reconcile private state when a session resets or a snapshot is restored. A custom system must validate preconditions before mutation and must not leave partial world changes if it returns an error; the scheduler does not clone the entire world to roll back arbitrary extension code.
 
 ## Verification
 
-`arqon_game` tests and `foundation_check` validate generic runtime behavior. Browser/WASM integration tests validate the Game host bridge, input actions, entity components, snapshot round-tripping, and conversion of scene render items into Graphics commands. No claim of a production-ready or fully self-hosted Game implementation should be made until the Arqon-authored API, host bridge, and supported-target CI are complete.
+`arqon_game` unit tests and `foundation_check` validate generic runtime behavior. Browser/WASM integration tests validate the Game host bridge, input actions, entity components, snapshot round-tripping, and conversion of scene render items into Graphics commands. Windows CI checks the Game runtime and Desktop Studio integration. These checks cover the declared interfaces, not every possible custom game or host environment; Game remains experimental and is not claimed to be a production-ready or self-hosted engine.
 
 
 ## Arqon-authored collision layer

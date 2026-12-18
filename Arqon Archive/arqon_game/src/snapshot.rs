@@ -59,7 +59,14 @@ impl GameSnapshot {
         if !self.elapsed_seconds.is_finite() || self.elapsed_seconds < 0.0 {
             return Err("Snapshot elapsed time must be finite and non-negative".into());
         }
-        self.scenes.validate()
+        self.scenes.validate()?;
+        let encoded_size = serde_json::to_vec(self)
+            .map_err(|error| format!("Could not validate game snapshot: {error}"))?
+            .len();
+        if encoded_size > MAX_GAME_SNAPSHOT_BYTES {
+            return Err("Game snapshot exceeds the 64 MiB size limit".into());
+        }
+        Ok(())
     }
 }
 

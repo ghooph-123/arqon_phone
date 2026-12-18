@@ -252,7 +252,12 @@ impl GameObjectStore {
         transform.validate()?;
         let definition_data = registry.get(definition)
             .ok_or_else(|| "Cannot spawn an unregistered game object definition".to_string())?;
+        definition_data.validate()?;
         let id = GameObjectInstanceId(self.next_id);
+        if id.0 == 0 || self.instances.contains_key(&id)
+            || self.instances.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Game object instance ID allocator would reuse an existing or reserved ID".into());
+        }
         let next_id = self.next_id.checked_add(1)
             .ok_or_else(|| "Game object instance ID space is exhausted".to_string())?;
         let instance = GameObjectInstance {
@@ -305,6 +310,10 @@ impl GameObjectStore {
         let dt = delta_seconds.min(0.25);
         let mut updates = Vec::new();
         for instance in self.instances.values().filter(|instance| instance.active) {
+            instance.transform.validate()?;
+            if !instance.velocity_x.is_finite() || !instance.velocity_y.is_finite() {
+                return Err("Object update found non-finite velocity".into());
+            }
             let x = instance.transform.x + instance.velocity_x * dt;
             let y = instance.transform.y + instance.velocity_y * dt;
             if !x.is_finite() || !y.is_finite() {
@@ -392,6 +401,20 @@ mod tests {
         assert!(!store.despawn(id));
         assert!(store.is_empty());
         store.validate(&registry).unwrap();
+    }
+
+    #[test]
+    fn object_store_rejects_corrupted_id_allocator_without_overwriting_instances() {
+        let mut registry = GameObjectRegistry::new();
+        registry.register(GameObjectDefinition::new(GameObjectId(1), "Entity")).unwrap();
+        let mut store = GameObjectStore::new();
+        let first = store.spawn(&registry, GameObjectId(1), Transform2D::default()).unwrap();
+        let mut encoded = serde_json::to_value(&store).unwrap();
+        encoded["next_id"] = serde_json::json!(1);
+        let mut corrupted: GameObjectStore = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate(&registry).is_err());
+        assert!(corrupted.spawn(&registry, GameObjectId(1), Transform2D::default()).is_err());
+        assert!(corrupted.get(first).is_some());
     }
 
     #[test]

@@ -36,9 +36,10 @@ impl Camera2D {
         if !target_x.is_finite() || !target_y.is_finite() {
             return Err("Camera target must be finite".into());
         }
-        if !delta_seconds.is_finite() || delta_seconds <= 0.0 {
-            return Ok(());
+        if !delta_seconds.is_finite() || delta_seconds < 0.0 {
+            return Err("Camera delta time must be finite and non-negative".into());
         }
+        if delta_seconds == 0.0 { return Ok(()); }
         let amount = if self.smoothing == 0.0 {
             1.0
         } else {
@@ -46,8 +47,13 @@ impl Camera2D {
         };
         let target_x = target_x - self.viewport_width * 0.5;
         let target_y = target_y - self.viewport_height * 0.5;
-        self.x += (target_x - self.x) * amount;
-        self.y += (target_y - self.y) * amount;
+        let next_x = self.x + (target_x - self.x) * amount;
+        let next_y = self.y + (target_y - self.y) * amount;
+        if !next_x.is_finite() || !next_y.is_finite() {
+            return Err("Camera follow calculation exceeded finite coordinate range".into());
+        }
+        self.x = next_x;
+        self.y = next_y;
         Ok(())
     }
 
@@ -66,10 +72,10 @@ impl Camera2D {
             return Err("Tile size must be positive and camera margin must be between 0 and 64".into());
         }
         let size = tile_size as f64;
-        let left = ((self.x as f64) / size).floor() as i64 - margin;
-        let top = ((self.y as f64) / size).floor() as i64 - margin;
-        let right = (((self.x + self.viewport_width) as f64) / size).ceil() as i64 + margin;
-        let bottom = (((self.y + self.viewport_height) as f64) / size).ceil() as i64 + margin;
+        let left = (((self.x as f64) / size).floor() as i64).saturating_sub(margin);
+        let top = (((self.y as f64) / size).floor() as i64).saturating_sub(margin);
+        let right = ((((self.x as f64) + self.viewport_width as f64) / size).ceil() as i64).saturating_add(margin);
+        let bottom = ((((self.y as f64) + self.viewport_height as f64) / size).ceil() as i64).saturating_add(margin);
         Ok((left, top, right, bottom))
     }
 }
@@ -94,12 +100,29 @@ mod tests {
     }
 
     #[test]
+    fn camera_rejects_negative_delta_time() {
+        let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
+        assert!(camera.follow(10.0, 10.0, -0.01).is_err());
+        assert_eq!((camera.x, camera.y), (0.0, 0.0));
+    }
+
+    #[test]
     fn camera_coordinate_conversions_are_inverse() {
         let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
         camera.follow(-640.0, -320.0, 1.0).unwrap();
         let screen = camera.world_to_screen(-600.0, -280.0);
         assert_eq!(screen, (200.0, 130.0));
         assert_eq!(camera.screen_to_world(screen.0, screen.1), (-600.0, -280.0));
+    }
+
+    #[test]
+    fn visible_bounds_saturate_at_integer_limits_instead_of_overflowing() {
+        let mut camera = Camera2D::new(320.0, 180.0, 0.0).unwrap();
+        camera.x = f32::MAX;
+        camera.y = f32::MIN;
+        let bounds = camera.visible_tile_bounds(16, 64).unwrap();
+        assert_eq!(bounds.0, i64::MAX - 64);
+        assert_eq!(bounds.1, i64::MIN);
     }
 
     #[test]

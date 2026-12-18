@@ -135,47 +135,6 @@ impl BrowserGameHost {
         }
     }
 
-    fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
-        let mut commands = String::new();
-        for item in &frame.items {
-            let x = item.transform.position[0];
-            let y = item.transform.position[1];
-            let sx = item.transform.scale[0];
-            let sy = item.transform.scale[1];
-            match &item.primitive {
-                RenderPrimitive2D::Rect { width, height, color } => {
-                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    commands.push_str(&format!("@ARQON_GFX|rect|{x}|{y}|{}|{}|{color}\n", width * sx, height * sy));
-                }
-                RenderPrimitive2D::Circle { radius, color } => {
-                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    let scaled_radius = radius * sx.abs().max(sy.abs());
-                    commands.push_str(&format!("@ARQON_GFX|circle|{x}|{y}|{scaled_radius}|{color}\n"));
-                }
-                RenderPrimitive2D::Line { to, width, color } => {
-                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    let end_x = x + to[0] * sx;
-                    let end_y = y + to[1] * sy;
-                    let scaled_width = width * sx.abs().max(sy.abs());
-                    commands.push_str(&format!("@ARQON_GFX|line|{x}|{y}|{end_x}|{end_y}|{scaled_width}|{color}\n"));
-                }
-                RenderPrimitive2D::Text { value, size, color } => {
-                    if color.contains('|') { return Err("Render colors cannot contain the '|' separator".into()); }
-                    let safe_text = value.replace('\n', " ").replace('\r', " ");
-                    commands.push_str(&format!("@ARQON_GFX|text|{x}|{y}|{}|{color}|{safe_text}\n", size * sy.abs()));
-                }
-            }
-        }
-        commands.push_str("@ARQON_GFX|present\n");
-        Ok(commands)
-    }
-
-    fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
-        let value = serde_json::to_value(Renderable2D::new(primitive))
-            .map_err(|error| format!("Could not encode render component: {error}"))?;
-        Ok(Value::Text(value.to_string()))
-    }
-
     fn call(&mut self, name: &str, args: Vec<Value>) -> Option<Result<Value, String>> {
         let result = match name {
             "native_game_runtime_scene" => (|| {
@@ -315,8 +274,13 @@ impl BrowserGameHost {
                 if tag.trim().is_empty() || tag.len() > 1024 { return Err("Entity tag must contain 1 to 1024 bytes".into()); }
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.tags.iter().any(|value| value == &tag) { entity.tags.push(tag); }
                 entity.validate()?;
+                if !entity.tags.iter().any(|value| value == &tag) {
+                    if entity.tags.len() >= 4096 || entity.tags.iter().map(String::len).sum::<usize>().saturating_add(tag.len()) > Entity::MAX_TAG_BYTES {
+                        return Err("Entity tag storage limit reached".into());
+                    }
+                    entity.tags.push(tag);
+                }
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_has_tag" => (|| {
@@ -418,13 +382,8 @@ impl BrowserGameHost {
                 let key = Self::text(&args, 1)?;
                 let value = Self::to_json(&args[2])?;
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
-                if key.trim().is_empty() || key.len() > 1024 { return Err("Component key must contain 1 to 1024 bytes".into()); }
-                if value.to_string().len() > 1_048_576 { return Err("Component payload exceeds 1 MiB".into()); }
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
-                if !entity.components.contains_key(&key) && entity.components.len() >= 4096 {
-                    return Err("Entity component limit reached".into());
-                }
-                entity.components.insert(key, value);
+                entity.set_component(key, &value)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_component_get" => (|| {
@@ -503,6 +462,53 @@ impl BrowserGameHost {
             _ => return None,
         };
         Some(result)
+    }
+
+    const MAX_RENDER_COMMAND_BYTES: usize = 16 * 1024 * 1024;
+
+    fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
+        use arqon_game::render::RenderPrimitive2D;
+
+        let mut commands = String::new();
+        for item in &frame.items {
+            let transform = &item.transform;
+            let rotation_degrees = transform.rotation_radians.to_degrees();
+            let [sx, sy] = transform.scale;
+            let [x, y] = transform.position;
+            if !rotation_degrees.is_finite() {
+                return Err("Rendered rotation is not finite".into());
+            }
+
+            commands.push_str(&format!("@ARQON_GFX|push_state\n"));
+            commands.push_str(&format!("@ARQON_GFX|translate|{x}|{y}\n"));
+            commands.push_str(&format!("@ARQON_GFX|rotate|{rotation_degrees}\n"));
+            commands.push_str(&format!("@ARQON_GFX|scale|{sx}|{sy}\n"));
+
+            match &item.primitive {
+                RenderPrimitive2D::Rect { width, height, color } => {
+                    commands.push_str(&format!("@ARQON_GFX|rect|0|0|{width}|{height}|{color}\n"));
+                }
+                RenderPrimitive2D::Circle { radius, color } => {
+                    commands.push_str(&format!("@ARQON_GFX|circle|0|0|{radius}|{color}\n"));
+                }
+                RenderPrimitive2D::Line { to, width, color } => {
+                    commands.push_str(&format!("@ARQON_GFX|line|0|0|{}|{}|{width}|{color}\n", to[0], to[1]));
+                }
+                RenderPrimitive2D::Text { value, size, color } => {
+                    let safe_text = value.replace('\n', " ").replace('\r', " ");
+                    commands.push_str(&format!("@ARQON_GFX|text|0|0|{size}|{color}|{safe_text}\n"));
+                }
+            }
+            commands.push_str("@ARQON_GFX|pop_state\n");
+            if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
+                return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
+            }
+        }
+        commands.push_str("@ARQON_GFX|present\n");
+        if commands.len() > Self::MAX_RENDER_COMMAND_BYTES {
+            return Err("Rendered command stream exceeds the 16 MiB safety limit".into());
+        }
+        Ok(commands)
     }
 }
 
@@ -759,9 +765,52 @@ call game_runtime_render()
             source, &browser_libraries(), |_| Err("Unexpected input request".into()),
             |_| {}, |name, args| host.call(name, args),
         ).unwrap();
-        assert!(output.contains("@ARQON_GFX|rect|12|24|32|48|#ffffff"));
-        assert!(output.contains("@ARQON_GFX|text|20|90|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|translate|12|24"));
+        assert!(output.contains("@ARQON_GFX|rect|0|0|32|48|#ffffff"));
+        assert!(output.contains("@ARQON_GFX|translate|20|90"));
+        assert!(output.contains("@ARQON_GFX|text|0|0|18|#ffeeaa|Hello"));
+        assert!(output.contains("@ARQON_GFX|push_state"));
+        assert!(output.contains("@ARQON_GFX|pop_state"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn render_bridge_preserves_entity_position_rotation_and_scale() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("rotated".into())]).unwrap().unwrap();
+        let half = std::f64::consts::FRAC_1_SQRT_2;
+        host.call("native_game_runtime_entity_set_transform", vec![
+            id.clone(), Value::Number(100.0), Value::Number(50.0), Value::Number(0.0),
+            Value::Number(0.0), Value::Number(0.0), Value::Number(half), Value::Number(half),
+            Value::Number(2.0), Value::Number(3.0), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_rect", vec![
+            id, Value::Number(10.0), Value::Number(20.0), Value::Text("#ffffff".into()), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        let commands = host.call("native_game_runtime_render_commands", vec![]).unwrap().unwrap();
+        let Value::Text(commands) = commands else { panic!("expected render command text") };
+        assert!(commands.contains("@ARQON_GFX|translate|100|50"));
+        assert!(commands.contains("@ARQON_GFX|rotate|90"));
+        assert!(commands.contains("@ARQON_GFX|scale|2|3"));
+        assert!(commands.contains("@ARQON_GFX|rect|0|0|10|20|#ffffff"));
+        assert!(commands.contains("@ARQON_GFX|pop_state"));
+    }
+
+    #[test]
+    fn render_bridge_rejects_non_finite_scaled_geometry() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let id = host.call("native_game_runtime_entity", vec![Value::Text("large".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_set_transform", vec![
+            id.clone(), Value::Number(0.0), Value::Number(0.0), Value::Number(0.0),
+            Value::Number(0.0), Value::Number(0.0), Value::Number(0.0), Value::Number(1.0),
+            Value::Number(f64::MAX), Value::Number(1.0), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_rect", vec![
+            id, Value::Number(2.0), Value::Number(2.0), Value::Text("#ffffff".into()), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_render_commands", vec![]).unwrap().is_err());
     }
 
     #[test]

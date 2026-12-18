@@ -79,7 +79,7 @@ impl GameSession {
     }
 
     /// Resets session timing and queued events but preserves scenes, systems
-    /// and input configuration. System-local state remains game-owned.
+    /// and input configuration. Every registered system receives `on_reset`.
     pub fn reset(&mut self) {
         self.state = RuntimeState::Ready;
         self.elapsed_seconds = 0.0;
@@ -96,7 +96,7 @@ impl GameSession {
             return Err("Frame delta must be finite and between 0 and 1 second".into());
         }
         if self.state != RuntimeState::Running { return Ok(false); }
-        self.scenes.validate()?;
+        self.scenes.validate_limits()?;
         let next_elapsed = self.elapsed_seconds + delta_seconds;
         if !next_elapsed.is_finite() {
             return Err("Game session elapsed time overflowed".into());
@@ -132,7 +132,7 @@ impl GameSession {
     }
 
     /// Restores scene/world state and timing while retaining registered systems
-    /// and input mappings. Systems should reset their own private state as needed.
+    /// and input mappings. Every registered system receives `on_restore`.
     pub fn restore_snapshot(&mut self, snapshot: crate::snapshot::GameSnapshot) -> Result<(), String> {
         snapshot.validate()?;
         self.scenes = snapshot.scenes;
@@ -231,6 +231,49 @@ mod tests {
         session.start().unwrap();
         session.advance(0.05, &InputFrame::default()).unwrap();
         assert_eq!(session.frame(), 2);
+    }
+
+    #[test]
+    fn system_owned_state_is_reconciled_on_reset_and_snapshot_restore() {
+        struct StatefulSystem { ticks: u64 }
+        impl GameSystem for StatefulSystem {
+            fn name(&self) -> &str { "stateful" }
+            fn on_reset(&mut self) { self.ticks = 0; }
+            fn on_restore(&mut self, restored_frame: u64) { self.ticks = restored_frame; }
+            fn update(
+                &mut self,
+                world: &mut RuntimeWorld,
+                _frame: &FrameContext<'_>,
+                _events: &mut EventQueue,
+            ) -> Result<(), String> {
+                self.ticks += 1;
+                let entity_id = world.entities().next().map(|entity| entity.id);
+                if let Some(entity_id) = entity_id {
+                    world.entity_mut(entity_id).unwrap().components.insert("system.ticks".into(), json!(self.ticks));
+                }
+                Ok(())
+            }
+        }
+
+        let mut session = GameSession::new();
+        session.create_scene("main").unwrap();
+        session.scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "state")).unwrap();
+        session.register_system(StatefulSystem { ticks: 0 }).unwrap();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        let snapshot = session.snapshot().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 2);
+
+        session.restore_snapshot(snapshot).unwrap();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 2);
+
+        session.reset();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 1);
     }
 
     #[test]
