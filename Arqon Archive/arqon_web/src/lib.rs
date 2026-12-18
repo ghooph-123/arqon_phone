@@ -1047,6 +1047,20 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_game_sprite_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_sprite_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|image|0|0|256|64|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|sprite|0|0|16|16|0|0|64|64|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|sprite|32|0|16|16|0|0|48|48|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
     fn documented_game_physics_example_executes_through_browser_host() {
         let source = include_str!("../../libraries/game_physics_example.arq");
         let mut host = BrowserGameHost::new();
