@@ -10,6 +10,7 @@ use arqon_game::{
     input::InputContext,
     snapshot::GameSnapshot,
     render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
+    physics::{Collider, ColliderGeometry, PhysicsSystem2D, RIGID_BODY_2D_COMPONENT, COLLIDER_COMPONENT},
     session::GameSession,
 };
 
@@ -172,6 +173,12 @@ impl BrowserGameHost {
                 self.session.start()?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_physics_enable" => (|| {
+                if args.len() != 2 { return Err("game_physics_enable expects gravity X and Y".into()); }
+                let gravity = [Self::number(&args, 0)?, Self::number(&args, 1)?];
+                self.session.register_system(PhysicsSystem2D::new(gravity)?)?;
+                Ok(Value::Bool(true))
+            })(),
             "native_game_runtime_pause" => {
                 if !args.is_empty() { Err("game_runtime_pause expects no arguments".into()) }
                 else { self.session.pause(); Ok(Value::Bool(true)) }
@@ -211,6 +218,63 @@ impl BrowserGameHost {
                 let world = self.session.scenes.active_world_mut()
                     .ok_or_else(|| "Game session has no active scene".to_string())?;
                 world.despawn(id)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_collider_aabb" => (|| {
+                if args.len() != 4 { return Err("entity_collider_aabb expects ID, half-width, half-height, and sensor".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let collider = Collider {
+                    geometry: ColliderGeometry::Aabb2 {
+                        half_extents: [Self::number(&args, 1)?, Self::number(&args, 2)?],
+                    },
+                    offset: [0.0; 3],
+                    sensor: Self::boolean(&args, 3)?,
+                };
+                collider.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(COLLIDER_COMPONENT, &collider)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_collider_circle" => (|| {
+                if args.len() != 3 { return Err("entity_collider_circle expects ID, radius, and sensor".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let collider = Collider {
+                    geometry: ColliderGeometry::Circle2 { radius: Self::number(&args, 1)? },
+                    offset: [0.0; 3],
+                    sensor: Self::boolean(&args, 2)?,
+                };
+                collider.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(COLLIDER_COMPONENT, &collider)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_rigidbody2d" => (|| {
+                if args.len() != 8 { return Err("entity_rigidbody2d expects ID, mass, velocity X/Y, restitution, friction, gravity scale, and static flag".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let mut body = arqon_game::physics::RigidBody2D::new(Self::number(&args, 1)?)?;
+                body.velocity = [Self::number(&args, 2)?, Self::number(&args, 3)?];
+                body.restitution = Self::number(&args, 4)?;
+                body.friction = Self::number(&args, 5)?;
+                body.gravity_scale = Self::number(&args, 6)?;
+                body.is_static = Self::boolean(&args, 7)?;
+                body.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RIGID_BODY_2D_COMPONENT, &body)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_body_acceleration" => (|| {
+                if args.len() != 3 { return Err("entity_body_acceleration expects ID and acceleration X/Y".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                let mut body: arqon_game::physics::RigidBody2D = entity.component(RIGID_BODY_2D_COMPONENT)?
+                    .ok_or_else(|| "Entity has no 2D rigid body".to_string())?;
+                body.acceleration = [Self::number(&args, 1)?, Self::number(&args, 2)?];
+                body.validate()?;
+                entity.set_component(RIGID_BODY_2D_COMPONENT, &body)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_set_position" => (|| {
