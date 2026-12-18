@@ -79,8 +79,8 @@ impl GameSession {
         self.state = RuntimeState::Stopped;
     }
 
-    /// Resets session timing and queued events but preserves scenes, systems
-    /// and input configuration. System-local state remains game-owned.
+    /// Resets timing and queued events while preserving scenes, systems and
+    /// input configuration. Registered systems receive their reset hook.
     pub fn reset(&mut self) {
         self.state = RuntimeState::Ready;
         self.elapsed_seconds = 0.0;
@@ -138,7 +138,7 @@ impl GameSession {
     }
 
     /// Restores scene/world state and timing while retaining registered systems
-    /// and input mappings. Systems should reset their own private state as needed.
+    /// and input mappings. Each system's reset hook runs before the saved tick is restored.
     pub fn restore_snapshot(&mut self, snapshot: crate::snapshot::GameSnapshot) -> Result<(), String> {
         snapshot.validate()?;
         self.scenes = snapshot.scenes;
