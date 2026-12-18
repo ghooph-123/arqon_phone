@@ -3,10 +3,10 @@
   "libraries": [
     {
       "name": "graphics",
-      "version": "1.0.0",
+      "version": "1.1.0",
       "api_version": "1",
       "entry": "graphics.arq",
-      "description": "Кроссплатформенная 2D-графика: фигуры, кривые, градиенты, текст, трансформации, камера, изображения и анимация спрайтов.",
+      "description": "Кроссплатформенная 2D-графика: фигуры, кривые, градиенты, текст, трансформации, изображения, анимация спрайтов и Liquid Glass-поверхности с размытием фона.",
       "dependencies": [],
       "targets": [
         "web",
@@ -24,7 +24,10 @@
         "effects",
         "curves",
         "gradients",
-        "sprite-animation"
+        "sprite-animation",
+        "rounded-clipping",
+        "backdrop-blur",
+        "glass-panels"
       ]
     },
     {
