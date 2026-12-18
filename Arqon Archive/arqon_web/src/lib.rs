@@ -383,13 +383,12 @@ impl BrowserGameHost {
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_draw_text" => (|| {
-                if args.len() != 6 { return Err("entity_draw_text expects ID, text, size, color, and layer".into()); }
+                if args.len() != 5 { return Err("entity_draw_text expects ID, text, size, color, and layer".into()); }
                 let id = Self::entity_id(&args, 0)?;
                 let value = Self::text(&args, 1)?;
                 let size = Self::number(&args, 2)?;
                 let color = Self::text(&args, 3)?;
                 let layer = Self::number(&args, 4)?;
-                if args.len() != 5 { return Err("entity_draw_text expects 5 arguments".into()); }
                 if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
                 let renderable = Renderable2D { visible: true, layer: layer as i32, primitive: RenderPrimitive2D::Text { value, size, color } };
                 renderable.validate()?;
