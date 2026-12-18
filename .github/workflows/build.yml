@@ -1,5 +1,4 @@
-# Trigger rebuild for game inventory ID normalization (feature commit c532f34).
-# Trigger a Pages deployment from main using the latest feature runtime source.
+# Build and test the exact revision that triggered this workflow.
 name: Build Arqon for browser
 
 on:
@@ -25,7 +24,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: arqon-pages-v26
+  group: arqon-pages-v31
   cancel-in-progress: true
 
 jobs:
@@ -36,10 +35,10 @@ jobs:
         working-directory: Arqon Archive
     timeout-minutes: 30
     steps:
-      - name: Download feature branch source
+      - name: Checkout triggering revision
         uses: actions/checkout@v4
         with:
-          ref: feature/game-session-lifecycle
+          ref: ${{ github.ref }}
 
       - name: Check archive
         run: test -f Arqon_Phone_Starter.zip
