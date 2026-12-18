@@ -186,6 +186,24 @@ mod tests {
     use crate::systems::EventQueue;
 
     #[test]
+    fn collision_detection_bounds_non_overlapping_pair_checks() {
+        let mut world = RuntimeWorld::new("pair-budget").unwrap();
+        for index in 0..1415 {
+            let mut entity = Entity::new(EntityId(0), format!("entity-{index}"));
+            entity.transform.position = [index as f64 * 10.0, 0.0, 0.0];
+            entity.set_component(COLLIDER_COMPONENT, &Collider::new(ColliderGeometry::Circle2 { radius: 1.0 })).unwrap();
+            world.spawn(entity).unwrap();
+        }
+        let mut system = CollisionDetectionSystem::default();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext { frame: 1, delta_seconds: 0.016, elapsed_seconds: 0.016, input: &input, actions: &actions };
+        let mut events = EventQueue::default();
+        assert!(system.update(&mut world, &frame, &mut events).is_err());
+        assert!(events.is_empty());
+    }
+
+    #[test]
     fn collider_uses_entity_translation_and_scale() {
         let collider = Collider::new(ColliderGeometry::Aabb2 { half_extents: [2.0, 3.0] });
         let transform = Transform3D { position: [10.0, 20.0, 0.0], scale: [2.0, 3.0, 1.0], ..Transform3D::default() };
