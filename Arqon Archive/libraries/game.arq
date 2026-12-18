@@ -465,9 +465,14 @@ fn game_item_definition_valid(value): {
 }
 fn game_item_definition_find(registry, item_id): {
     if type(registry) != "List": { ret [] }
+    let target_item_id = item_id
+    if type(target_item_id) == "List" and len(target_item_id) == 1: {
+        ch target_item_id = target_item_id nm 0
+    }
+    if type(target_item_id) != "Number": { ret [] }
     lp registry as definition: {
         if call game_item_definition_valid(definition) == True: {
-            if (definition nm 0) == item_id: { ret definition }
+            if type(definition nm 0) == type(target_item_id) and (definition nm 0) == target_item_id: { ret definition }
         }
     }
     ret []
@@ -518,10 +523,15 @@ fn game_inventory_count(inventory, item_id): {
     }
     ret total
 }
-fn game_inventory_insert_result(inventory, item_id, amount, registry): {
+fn game_inventory_insert_result(inventory, target_item_id, amount, registry): {
     if call game_inventory_valid(inventory, registry) == False: { ret [False, inventory, "Invalid inventory or item registry"] }
     if type(amount) != "Number" or amount < 1 or flr(amount) != amount: { ret [False, inventory, "Item amount must be a positive integer"] }
-    let definition = call game_item_definition_find(registry, item_id)
+    let target_target_item_id = target_item_id
+    if type(target_target_item_id) == "List" and len(target_target_item_id) == 1: {
+        ch target_target_item_id = target_target_item_id nm 0
+    }
+    if type(target_target_item_id) != "Number": { ret [False, inventory, "Item ID must be a single number"] }
+    let definition = call game_item_definition_find(registry, target_target_item_id)
     if len(definition) != 4: { ret [False, inventory, "Item is not registered"] }
     let limit = definition nm 3
     let remaining = amount
@@ -530,9 +540,9 @@ fn game_inventory_insert_result(inventory, item_id, amount, registry): {
     let moved = 0
     lp inventory as slot: {
         ch merged_slot = slot
-        if (slot nm 0) == item_id and (slot nm 1) < limit: {
+        if (slot nm 0) == target_item_id and (slot nm 1) < limit: {
             ch moved = min(remaining, limit - (slot nm 1))
-            ch merged_slot = [item_id, (slot nm 1) + moved]
+            ch merged_slot = [target_item_id, (slot nm 1) + moved]
             ch remaining = remaining - moved
         }
         add merged merged_slot
@@ -544,7 +554,7 @@ fn game_inventory_insert_result(inventory, item_id, amount, registry): {
         ch filled_slot = slot
         if remaining > 0 and (slot nm 0) == 0: {
             ch moved_empty = min(remaining, limit)
-            ch filled_slot = [item_id, moved_empty]
+            ch filled_slot = [target_item_id, moved_empty]
             ch remaining = remaining - moved_empty
         }
         add filled filled_slot
