@@ -1206,6 +1206,22 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_graphics_asset_lifecycle_example_emits_preload_retry_and_release_commands() {
+        let source = include_str!("../../libraries/graphics_asset_lifecycle_example.arq");
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |_, _| Err("Graphics example must not call Game host functions".into()),
+        ).unwrap();
+        let preload = output.find("@ARQON_GFX|preload_image|./assets/game_sprite_sheet.svg").unwrap();
+        let first_draw = output.find("@ARQON_GFX|image|32|32|256|64|./assets/game_sprite_sheet.svg").unwrap();
+        let retry = output.find("@ARQON_GFX|retry_image|./assets/game_sprite_sheet.svg").unwrap();
+        let second_draw = output.find("@ARQON_GFX|sprite|0|0|16|16|320|32|64|64|./assets/game_sprite_sheet.svg").unwrap();
+        let release = output.find("@ARQON_GFX|clear_image_cache").unwrap();
+        assert!(preload < first_draw && first_draw < retry && retry < second_draw && second_draw < release);
+        assert_eq!(output.matches("@ARQON_GFX|present").count(), 2);
+    }
+
+    #[test]
     fn documented_game_animated_sprite_example_executes_through_browser_host() {
         let source = include_str!("../../libraries/game_animated_sprite_example.arq");
         let mut host = BrowserGameHost::new();
