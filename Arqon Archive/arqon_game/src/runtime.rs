@@ -33,9 +33,9 @@ impl Transform3D {
         if self.scale.iter().any(|v| *v == 0.0) {
             return Err("Transform scale components cannot be zero".into());
         }
-        let q = self.rotation.iter().map(|v| v * v).sum::<f64>();
-        if q <= f64::EPSILON {
-            return Err("Transform rotation quaternion cannot be zero".into());
+        let rotation_norm = self.rotation.iter().fold(0.0_f64, |norm, value| norm.hypot(*value));
+        if !rotation_norm.is_finite() || rotation_norm <= f64::EPSILON {
+            return Err("Transform rotation quaternion must have a finite, non-zero length".into());
         }
         Ok(())
     }
