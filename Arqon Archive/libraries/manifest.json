@@ -32,7 +32,7 @@
     },
     {
       "name": "game",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "api_version": "1",
       "entry": "game.arq",
       "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, optional 2D rigid-body physics, and 2D Graphics integration.",
@@ -63,7 +63,9 @@
         "rigid-body-2d",
         "gravity-2d",
         "impulse-collision-response",
-        "friction-2d"
+        "friction-2d",
+        "collision-events",
+        "fixed-step-physics"
       ]
     }
   ]
