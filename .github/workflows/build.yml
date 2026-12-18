@@ -451,6 +451,31 @@ jobs:
             throw new Error("Arqon Game events/interaction WASM regression: " + JSON.stringify(gameEventsOutput));
           }
 
+          const gameQueueProgram = [
+            "lib game",
+            'let queue = call game_event_queue_new()',
+            'let event = call game_event_new("door.opened", 1, 2, "north", 1)',
+            'let pushed = call game_event_queue_push(queue, event)',
+            'ch queue = pushed nm 1',
+            'say(call game_event_queue_count(queue))',
+            'say(call game_event_queue_has(queue, "door.opened"))',
+            'let found = call game_event_queue_find(queue, "door.opened")',
+            'say(found nm 0)',
+            'say(found nm 2)',
+            'let request = call game_interaction_request_new(7, 1, 2, "open", [])',
+            'let cancelled = call game_interaction_request_cancel(request)',
+            'say(cancelled nm 0)',
+            'let cancelled_request = cancelled nm 1',
+            'say(cancelled_request nm 5)',
+            'let repeated = call game_interaction_request_reject(cancelled_request)',
+            'say(repeated nm 0)'
+          ].join("\\n");
+          const gameQueueOutput = run_arqon(gameQueueProgram);
+          const expectedGameQueueOutput = ["1", "True", "True", "0", "True", "cancelled", "False"].join("\\n") + "\\n";
+          if (gameQueueOutput !== expectedGameQueueOutput) {
+            throw new Error("Arqon Game event query/interaction helpers WASM regression: " + JSON.stringify(gameQueueOutput));
+          }
+
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
@@ -581,7 +606,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v32";
+          worker = '''const CACHE = "arqon-studio-v33";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
