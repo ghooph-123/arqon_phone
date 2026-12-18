@@ -635,11 +635,11 @@ mod tests {
         let input = InputFrame::default();
         let actions = ActionFrame::default();
         let frame = FrameContext {
-            frame: 1, delta_seconds: 0.05, elapsed_seconds: 0.05,
+            frame: 1, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 60.0,
             input: &input, actions: &actions,
         };
         system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
-        assert!((system.pending_time() - 0.05).abs() < 1e-10);
+        assert!((system.pending_time() - (1.0 / 60.0)).abs() < 1e-10);
         system.on_reset();
         assert_eq!(system.pending_time(), 0.0);
         system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
