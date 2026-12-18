@@ -1,5 +1,12 @@
 # Arqon Game
 
+**Library version:** 0.7.0  
+**Status:** Experimental  
+**Supported host:** WebAssembly browser host only  
+**Rust runtime crate:** 0.1.0 (separate from the Arqon library version)
+
+The current library is genre-neutral. It does not depend on the old platformer/tile-world implementation. The public Arqon API delegates to the generic Game runtime and Web host. Game logic does not require Graphics; drawing programs import Graphics first.
+
 ## Current library entry point
 
 Use `lib game` to load the Game API. Game simulation, scenes, entities, input, events, inventory, and snapshots do not require Graphics.
