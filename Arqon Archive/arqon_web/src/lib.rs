@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, HashMap};
 use arqon_engine::Value;
 use arqon_game::{
     runtime::{Entity, EntityId, InputFrame},
+    input::InputContext,
+    snapshot::GameSnapshot,
     render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
     session::GameSession,
 };
@@ -96,6 +98,40 @@ impl BrowserGameHost {
         };
         input.validate()?;
         Ok(input)
+    }
+
+    fn to_json(value: &Value) -> Result<serde_json::Value, String> {
+        Ok(match value {
+            Value::Number(number) | Value::FixedNumber(number, _) if number.is_finite() =>
+                serde_json::Number::from_f64(*number).map(serde_json::Value::Number)
+                    .ok_or_else(|| "Component numbers must be finite".to_string())?,
+            Value::Number(_) | Value::FixedNumber(_, _) =>
+                return Err("Component numbers must be finite".into()),
+            Value::Text(text) => serde_json::Value::String(text.clone()),
+            Value::Bool(value) => serde_json::Value::Bool(*value),
+            Value::List(values) => serde_json::Value::Array(
+                values.iter().map(Self::to_json).collect::<Result<Vec<_>, _>>()?
+            ),
+        })
+    }
+
+    fn from_json(value: &serde_json::Value) -> Value {
+        match value {
+            serde_json::Value::Null => Value::Text("null".into()),
+            serde_json::Value::Bool(value) => Value::Bool(*value),
+            serde_json::Value::Number(value) => Value::Number(value.as_f64().unwrap_or(0.0)),
+            serde_json::Value::String(value) => Value::Text(value.clone()),
+            serde_json::Value::Array(values) => Value::List(values.iter().map(Self::from_json).collect()),
+            serde_json::Value::Object(_) => Value::Text(value.to_string()),
+        }
+    }
+
+    fn boolean(args: &[Value], index: usize) -> Result<bool, String> {
+        match args.get(index) {
+            Some(Value::Bool(value)) => Ok(*value),
+            Some(_) => Err(format!("Argument {} must be Boolean", index + 1)),
+            None => Err(format!("Missing argument {}", index + 1)),
+        }
     }
 
     fn renderable(primitive: RenderPrimitive2D) -> Result<Value, String> {
@@ -232,6 +268,99 @@ impl BrowserGameHost {
                 let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
                 let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
                 entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_context" => (|| {
+                if args.len() != 2 { return Err("game_input_context expects name and priority".into()); }
+                let name = Self::text(&args, 0)?;
+                let priority = Self::number(&args, 1)?;
+                if priority.fract() != 0.0 || priority < i32::MIN as f64 || priority > i32::MAX as f64 {
+                    return Err("Input context priority must be a 32-bit integer".into());
+                }
+                self.session.input_map.register_context(InputContext::new(name, priority as i32)?)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_bind_button" => (|| {
+                if args.len() != 3 { return Err("game_input_bind_button expects context, source, and action".into()); }
+                let context = Self::text(&args, 0)?;
+                let source = Self::text(&args, 1)?;
+                let action = Self::text(&args, 2)?;
+                self.session.input_map.context_mut(&context)
+                    .ok_or_else(|| format!("Input context '{}' does not exist", context))?
+                    .bind_button(source, action)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_bind_axis" => (|| {
+                if args.len() != 5 { return Err("game_input_bind_axis expects context, source, action, scale, and deadzone".into()); }
+                let context = Self::text(&args, 0)?;
+                let source = Self::text(&args, 1)?;
+                let action = Self::text(&args, 2)?;
+                let scale = Self::number(&args, 3)? as f32;
+                let deadzone = Self::number(&args, 4)? as f32;
+                if !scale.is_finite() || !deadzone.is_finite() { return Err("Input mapping values must fit finite f32 numbers".into()); }
+                self.session.input_map.context_mut(&context)
+                    .ok_or_else(|| format!("Input context '{}' does not exist", context))?
+                    .bind_axis(source, action, scale, deadzone)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_context_enable" => (|| {
+                if args.len() != 2 { return Err("game_input_context_enable expects context and Boolean".into()); }
+                let context = Self::text(&args, 0)?;
+                let enabled = Self::boolean(&args, 1)?;
+                self.session.input_map.set_enabled(&context, enabled)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_input_down" | "native_game_input_pressed" | "native_game_input_released" => (|| {
+                if args.len() != 1 { return Err("Input action query expects one action name".into()); }
+                let action = Self::text(&args, 0)?;
+                let actions = self.session.actions();
+                let active = match name {
+                    "native_game_input_down" => actions.is_down(&action),
+                    "native_game_input_pressed" => actions.was_pressed(&action),
+                    _ => actions.was_released(&action),
+                };
+                Ok(Value::Bool(active))
+            })(),
+            "native_game_input_axis" => (|| {
+                if args.len() != 1 { return Err("game_input_axis expects one action name".into()); }
+                let action = Self::text(&args, 0)?;
+                Ok(Value::Number(self.session.actions().axis(&action) as f64))
+            })(),
+            "native_game_runtime_entity_component_set" => (|| {
+                if args.len() != 3 { return Err("entity_component_set expects entity ID, key, and value".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let value = Self::to_json(&args[2])?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.components.insert(key, value);
+                entity.validate()?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_component_get" => (|| {
+                if args.len() != 2 { return Err("entity_component_get expects entity ID and key".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(entity.components.get(&key).map(Self::from_json).unwrap_or(Value::List(Vec::new())))
+            })(),
+            "native_game_runtime_entity_component_remove" => (|| {
+                if args.len() != 2 { return Err("entity_component_remove expects entity ID and key".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let key = Self::text(&args, 1)?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                Ok(Value::Bool(entity.remove_component(&key).is_some()))
+            })(),
+            "native_game_runtime_snapshot" => (|| {
+                if !args.is_empty() { return Err("game_runtime_snapshot expects no arguments".into()); }
+                self.session.snapshot()?.encode().map(Value::Text)
+            })(),
+            "native_game_runtime_restore" => (|| {
+                if args.len() != 1 { return Err("game_runtime_restore expects encoded snapshot text".into()); }
+                let encoded = Self::text(&args, 0)?;
+                self.session.restore_snapshot(GameSnapshot::decode(&encoded)?)?;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_render_frame" => (|| {
