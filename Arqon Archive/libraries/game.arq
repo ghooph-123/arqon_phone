@@ -712,10 +712,10 @@ fn game_event_queue_take(queue, event_name): {
     }
     if found == False: { ret [False, [], queue] }
     let remaining = []
-    let index = 0
+    let remove_index = 0
     lp queue as event: {
-        if index != found_index: { add remaining event }
-        ch index = index + 1
+        if remove_index != found_index: { add remaining event }
+        ch remove_index = remove_index + 1
     }
     ret [True, found_event, remaining]
 }
