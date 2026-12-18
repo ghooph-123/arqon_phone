@@ -50,7 +50,7 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 
 Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
 
-The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results.
+The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results. The complete falling-body example is available in `game_physics_example.arq`; the browser-host integration suite executes that file against the real Game and Graphics libraries.
 
 ## Runtime bridge (0.7.0)
 
