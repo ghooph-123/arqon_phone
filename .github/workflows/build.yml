@@ -1,3 +1,4 @@
+# Trigger rebuild for game inventory ID handling fix (feature commit 92ff1b0).
 # Trigger a Pages deployment from main using the latest feature runtime source.
 name: Build Arqon for browser
 
