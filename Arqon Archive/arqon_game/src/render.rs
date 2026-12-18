@@ -454,6 +454,19 @@ mod tests {
     }
 
     #[test]
+    fn render_frame_extracts_tilemap_component() {
+        let mut scene = scene();
+        let entity_id = add_renderable(&mut scene, "map", -1, RenderPrimitive2D::Tilemap {
+            url: "./assets/tiles.png".into(), columns: 2, rows: 2, tile_size: 32.0,
+            atlas_tile_size: 16, atlas_columns: 4, tiles: vec![1, 0, 2, 3],
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 1);
+        assert_eq!(frame.items[0].entity_id, entity_id);
+        assert!(matches!(frame.items[0].primitive, RenderPrimitive2D::Tilemap { columns: 2, rows: 2, .. }));
+    }
+
+    #[test]
     fn tilemap_renderables_validate_grid_and_atlas_references() {
         let valid = Renderable2D::new(RenderPrimitive2D::Tilemap {
             url: "./assets/tiles.png".into(), columns: 3, rows: 2, tile_size: 32.0,
