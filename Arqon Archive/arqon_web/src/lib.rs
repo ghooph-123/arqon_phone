@@ -748,8 +748,8 @@ impl BrowserGameHost {
                         return Err(format!("{label} must be a supported positive integer"));
                     }
                 }
-                if columns * rows > 65_536.0 {
-                    return Err("Tilemap cannot exceed 65,536 cells".into());
+                if columns * rows > 10_000.0 {
+                    return Err("Tilemap cannot exceed 10,000 cells".into());
                 }
                 if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 {
                     return Err("Render layer must be a 32-bit integer".into());
