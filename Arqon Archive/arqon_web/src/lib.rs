@@ -854,6 +854,19 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_game_physics_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_physics_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|circle|0|0|20|#58a6ff"));
+        assert!(output.contains("@ARQON_GFX|line|0|0|800|0|4|#a8b8c8"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
     fn arqon_physics_api_integrates_and_resolves_aabb_body_against_static_floor() {
         let mut host = BrowserGameHost::new();
         host.call("native_game_physics_enable", vec![
