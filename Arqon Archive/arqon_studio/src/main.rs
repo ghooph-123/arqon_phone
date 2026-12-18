@@ -150,7 +150,7 @@ fn route_graphics_output(
     };
 
     let (title, width, height) = if kind == "window" {
-        let title = args.first().cloned().unwrap_or_else(|| "Arqon Graphics".to_string());
+        let title = args.first().map(|value| value.chars().take(256).collect()).unwrap_or_else(|| "Arqon Graphics".to_string());
         let width = args.get(1).and_then(|value| value.parse::<u32>().ok()).unwrap_or(800).clamp(320, 3840);
         let height = args.get(2).and_then(|value| value.parse::<u32>().ok()).unwrap_or(600).clamp(240, 2160);
         (title, width, height)
