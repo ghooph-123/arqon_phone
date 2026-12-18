@@ -665,3 +665,44 @@ The image/static sprite examples are in `libraries/game_sprite_example.arq`; ani
 Keep Core v1.0 frozen. Continue in small, reviewed batches. Each new public API requires Rust tests and a runnable Arqon integration example. Bump both browser WASM cache keys when the WASM wrapper changes. Require green Linux/WASM and Windows/Studio checks before merging.
 
 The runtime remains experimental and Web-targeted. Automated CI is evidence for covered scenarios, not a guarantee of defect-free behavior.
+
+
+# 17. Актуальное состояние — Game 0.15.0 / Graphics 1.2.0
+
+- Main merge PR #13: `1335c523bcc1fa28528a823e6985395304a44600` — bounded row-major tilemap rendering.
+- Main merge PR #14: `d49e356a5c6d1433e2b7c3c698b8afcf98611941` — camera-aware tilemap cell culling.
+- Main merge PR #15: `b0847f6846aa55a34ba2d769ab7d55d0375bca49` — Graphics image preload/retry/cache release and visible asset failure reporting.
+- Game manifest: 0.15.0.
+- Graphics manifest: 1.2.0.
+- Browser WASM cache keys: v46.
+
+## New capabilities
+
+1. `game_runtime_entity_draw_tilemap(...)` renders bounded row-major tilemaps from an atlas. Tile ID 0 is transparent; positive IDs are one-based.
+2. `game_runtime_render_camera(camera)` culls offscreen tilemap cells using the map entity's transform. The complete grid remains resident; there is no chunk streaming.
+3. `g_preload_image(url)`, `g_retry_image(url)`, and `g_clear_image_cache()` control the Graphics image cache.
+4. Image loading failures and images over the pixel budget are reported in the visible output panel and developer console.
+5. The Graphics library copy under `arqon_graphics/graphics.arq` is synchronized with `libraries/graphics.arq`.
+
+## Verification
+
+- PR #15 browser/WASM feature run 50299610719: success, including Engine, canonical examples, Game Runtime, browser-host integration, full user program, WASM build/runtime, and website JavaScript checks.
+- PR #15 Windows feature run 50299610769: success, including Engine/Game checks and Desktop Studio integration.
+- PR #15 merged at `b0847f6846aa55a34ba2d769ab7d55d0375bca49`.
+- Main Linux/WASM and Windows workflows were triggered for the merge; see the current Actions runs before treating deployment as complete.
+
+## Remaining work — current, not implemented
+
+- Sound/audio library and Game audio lifecycle.
+- Continuous collision detection, constraints, angular dynamics, and rotated box colliders.
+- Tilemap chunk streaming and dirty-region updates.
+- Autonomous Studio game loop and native Desktop game host.
+- 3D rendering and physics.
+
+## Next implementation order
+
+1. Sound/audio library with explicit browser autoplay-unlock handling, playback lifecycle, and tests.
+2. Improve 2D physics in a separate branch: start with continuous collision detection and rotated-box geometry; add constraints/angular dynamics only after the collision model is tested.
+3. Design an autonomous Studio/browser Game loop and normalized device-input bridge without changing frozen Core v1.0.
+
+Keep work in 2–3 substantial, independently tested changes per batch. Do not label the Game library complete while these declared limitations remain.
