@@ -487,6 +487,7 @@
         graphicsBufferContext = graphicsBuffer.getContext("2d");
         gameContext = canvas.getContext("2d");
         graphicsCommands = [];
+        graphicsLimitWarningShown = false;
       }
       if (!graphicsBufferContext) return;
       if (graphicsCommands.length >= MAX_GRAPHICS_COMMANDS) {
