@@ -118,6 +118,9 @@ pub trait GameSystem {
         frame: &FrameContext<'_>,
         events: &mut EventQueue,
     ) -> Result<(), String>;
+
+    /// Clears system-owned transient state when a session resets or restores a snapshot.
+    fn reset(&mut self) {}
 }
 
 struct RegisteredSystem {
@@ -204,9 +207,15 @@ impl RuntimeScheduler {
 
     pub fn tick(&self) -> u64 { self.tick }
 
-    pub fn reset(&mut self) { self.tick = 0; }
+    pub fn reset(&mut self) {
+        for entry in &mut self.systems { entry.system.reset(); }
+        self.tick = 0;
+    }
 
-    pub fn restore_tick(&mut self, tick: u64) { self.tick = tick; }
+    pub fn restore_tick(&mut self, tick: u64) {
+        for entry in &mut self.systems { entry.system.reset(); }
+        self.tick = tick;
+    }
 
     /// Number of registered systems currently owned by this scheduler.
     pub fn system_count(&self) -> usize { self.systems.len() }
@@ -324,5 +333,42 @@ mod audit_resource_tests {
         assert!(queue.is_empty());
         queue.publish(RuntimeEvent::new("b", json!({}), 2).unwrap()).unwrap();
         assert_eq!(queue.len(), 1);
+    }
+}
+
+
+#[cfg(test)]
+mod reset_hook_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    struct StatefulSystem(Arc<Mutex<u32>>);
+
+    impl GameSystem for StatefulSystem {
+        fn name(&self) -> &str { "stateful" }
+        fn update(&mut self, _world: &mut RuntimeWorld, _frame: &FrameContext<'_>, _events: &mut EventQueue) -> Result<(), String> {
+            *self.0.lock().unwrap() += 1;
+            Ok(())
+        }
+        fn reset(&mut self) { *self.0.lock().unwrap() = 0; }
+    }
+
+    #[test]
+    fn scheduler_reset_and_snapshot_restore_reset_system_owned_state() {
+        let count = Arc::new(Mutex::new(0));
+        let mut scheduler = RuntimeScheduler::new();
+        scheduler.register(StatefulSystem(count.clone())).unwrap();
+        let mut world = RuntimeWorld::new("reset-hook").unwrap();
+        let mut events = EventQueue::default();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        scheduler.run_frame(&mut world, 0.016, 0.016, &input, &actions, &mut events).unwrap();
+        assert_eq!(*count.lock().unwrap(), 1);
+        scheduler.reset();
+        assert_eq!(*count.lock().unwrap(), 0);
+        scheduler.run_frame(&mut world, 0.016, 0.016, &input, &actions, &mut events).unwrap();
+        scheduler.restore_tick(12);
+        assert_eq!(*count.lock().unwrap(), 0);
+        assert_eq!(scheduler.tick(), 12);
     }
 }
