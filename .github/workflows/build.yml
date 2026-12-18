@@ -645,7 +645,7 @@ jobs:
           path: Arqon Archive/site
 
   deploy:
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/game-session-lifecycle'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     permissions:
