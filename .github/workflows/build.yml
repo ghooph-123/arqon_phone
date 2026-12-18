@@ -18,7 +18,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: arqon-pages-v27
+  group: arqon-pages-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
