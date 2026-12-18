@@ -111,6 +111,6 @@ The API retains inclusive touching-boundary behavior, rejects invalid dimensions
 
 ## Runtime safety limits
 
-The current Rust runtime enforces limits for scene count (4,096), total entities across one scene manager (1,000,000), scheduler systems (4,096), input contexts (4,096), total input bindings (65,536), queued events (65,536 and 16 MiB aggregate payload), one event payload (1 MiB), encoded snapshots (64 MiB), collision candidate checks (1,000,000 per frame), and render command output (16 MiB). Entity component payloads are limited to 1 MiB each and 4 MiB per entity. These are safety ceilings, not performance guarantees.
+The current Rust runtime enforces limits for scene count (4,096), total entities across one scene manager (1,000,000), scheduler systems (4,096), input contexts (4,096), total input bindings (65,536), queued events (65,536 and 16 MiB aggregate payload), one event payload (1 MiB), encoded snapshots (16 MiB), collision candidate checks (1,000,000 per frame), and render command output (16 MiB). Entity component payloads are limited to 1 MiB each and 4 MiB per entity. These are safety ceilings, not performance guarantees.
 
 System-private state is not serialized in snapshots. Custom systems receive `on_reset` and `on_restore(restored_frame)` lifecycle hooks and must reconcile their own state. Custom systems must not leave partial world mutations when returning an error.
