@@ -47,8 +47,8 @@ impl Renderable2D {
                 validate_color(color)?;
             }
             RenderPrimitive2D::Line { to, width, color } => {
-                if !to.iter().all(|value| value.is_finite()) {
-                    return Err("Line endpoint must contain finite coordinates".into());
+                if !to.iter().all(|value| value.is_finite() && value.abs() <= 1_000_000_000_000.0) {
+                    return Err("Line endpoint coordinates must be finite and within +/- 1e12".into());
                 }
                 positive(*width, "line width")?;
                 validate_color(color)?;
@@ -76,7 +76,7 @@ fn positive(value: f64, label: &str) -> Result<(), String> {
 }
 
 fn validate_color(color: &str) -> Result<(), String> {
-    if color.trim().is_empty() || color.len() > 128 || color.chars().any(|character| character == '\n' || character == '\r') {
+    if color.trim().is_empty() || color.len() > 128 || color.contains('|') || color.chars().any(|character| character == '\n' || character == '\r') {
         return Err("Render color must contain 1 to 128 characters on one line".into());
     }
     Ok(())
@@ -98,12 +98,24 @@ impl RenderTransform2D {
         let [x, y, z, w] = transform.rotation;
         let rotation_radians = (2.0 * (w * z + x * y))
             .atan2(1.0 - 2.0 * (y * y + z * z));
-        Ok(Self {
+        let projected = Self {
             position: [transform.position[0], transform.position[1]],
             depth: transform.position[2],
             rotation_radians,
             scale: [transform.scale[0], transform.scale[1]],
-        })
+        };
+        projected.validate()?;
+        Ok(projected)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.position.iter().all(|value| value.is_finite() && value.abs() <= 1_000_000_000_000.0)
+            || !self.depth.is_finite() || self.depth.abs() > 1_000_000_000_000.0
+            || !self.rotation_radians.is_finite()
+            || !self.scale.iter().all(|value| value.is_finite() && *value != 0.0 && value.abs() <= 1_000_000.0) {
+            return Err("2D render transform exceeds finite coordinate/scale limits".into());
+        }
+        Ok(())
     }
 }
 
@@ -129,6 +141,7 @@ impl RenderFrame2D {
     pub const MAX_ITEMS: usize = 1_000_000;
 
     pub fn from_scene(scene: &Scene) -> Result<Self, String> {
+        scene.world.validate()?;
         let mut items = Vec::new();
         for entity in scene.world.entities() {
             if !entity.active {
