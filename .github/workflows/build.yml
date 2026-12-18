@@ -469,9 +469,9 @@ jobs:
             'say(cancelled_request nm 5)',
             'let repeated = call game_interaction_request_reject(cancelled_request)',
             'say(repeated nm 0)'
-          ].join("\\n");
+          ].join("\n");
           const gameQueueOutput = run_arqon(gameQueueProgram);
-          const expectedGameQueueOutput = ["1", "True", "True", "0", "True", "cancelled", "False"].join("\\n") + "\\n";
+          const expectedGameQueueOutput = ["1", "True", "True", "0", "True", "cancelled", "False"].join("\n") + "\n";
           if (gameQueueOutput !== expectedGameQueueOutput) {
             throw new Error("Arqon Game event query/interaction helpers WASM regression: " + JSON.stringify(gameQueueOutput));
           }
