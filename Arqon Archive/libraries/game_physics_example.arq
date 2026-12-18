@@ -4,6 +4,7 @@ lib game
 
 call game_window("Arqon 2D Physics", 800, 600)
 call game_physics_enable(0, 980)
+call game_collision_enable()
 call game_runtime_scene("physics-demo")
 
 let floor = call game_runtime_entity("floor-collider")
@@ -26,4 +27,6 @@ while frame < 120: {
     call game_runtime_step(0.016, [], [], [], [])
     ch frame = frame + 1
 }
+let collisions = call game_runtime_events()
+say(collisions)
 call game_runtime_render()

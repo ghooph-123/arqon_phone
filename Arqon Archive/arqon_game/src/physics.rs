@@ -454,12 +454,198 @@ impl GameSystem for PhysicsSystem2D {
     }
 }
 
+/// Fixed-step wrapper that bounds work per host frame while preserving
+/// accumulated simulation time. World updates are staged across all substeps.
+pub struct FixedStepPhysicsSystem2D {
+    solver: PhysicsSystem2D,
+    pub fixed_delta_seconds: f64,
+    pub max_substeps: usize,
+    accumulator: f64,
+}
+
+impl FixedStepPhysicsSystem2D {
+    pub const DEFAULT_FIXED_DELTA_SECONDS: f64 = 1.0 / 60.0;
+    pub const MAX_ACCUMULATED_SECONDS: f64 = 2.0;
+    pub const MAX_SUBSTEPS: usize = 64;
+
+    pub fn new(gravity: [f64; 2]) -> Result<Self, String> {
+        Self::with_timing(gravity, Self::DEFAULT_FIXED_DELTA_SECONDS, 8)
+    }
+
+    pub fn with_timing(
+        gravity: [f64; 2],
+        fixed_delta_seconds: f64,
+        max_substeps: usize,
+    ) -> Result<Self, String> {
+        let system = Self {
+            solver: PhysicsSystem2D::new(gravity)?,
+            fixed_delta_seconds,
+            max_substeps,
+            accumulator: 0.0,
+        };
+        system.validate()?;
+        Ok(system)
+    }
+
+    pub fn pending_time(&self) -> f64 { self.accumulator }
+
+    fn validate(&self) -> Result<(), String> {
+        if !self.fixed_delta_seconds.is_finite()
+            || !(1.0 / 240.0..=1.0 / 30.0).contains(&self.fixed_delta_seconds) {
+            return Err("Physics fixed delta must be between 1/240 and 1/30 second".into());
+        }
+        if self.max_substeps == 0 || self.max_substeps > Self::MAX_SUBSTEPS {
+            return Err(format!("Physics max substeps must be between 1 and {}", Self::MAX_SUBSTEPS));
+        }
+        if !self.accumulator.is_finite()
+            || !(0.0..=Self::MAX_ACCUMULATED_SECONDS).contains(&self.accumulator) {
+            return Err("Physics accumulated time exceeded its safety limit".into());
+        }
+        Ok(())
+    }
+}
+
+impl GameSystem for FixedStepPhysicsSystem2D {
+    fn name(&self) -> &str { "arqon.physics-2d" }
+    fn phase(&self) -> SystemPhase { SystemPhase::PostUpdate }
+
+    fn on_reset(&mut self) {
+        self.accumulator = 0.0;
+    }
+
+    fn on_restore(&mut self, _restored_frame: u64) {
+        self.accumulator = 0.0;
+    }
+
+    fn update(
+        &mut self,
+        world: &mut RuntimeWorld,
+        frame: &FrameContext<'_>,
+        events: &mut EventQueue,
+    ) -> Result<(), String> {
+        self.validate()?;
+        if !frame.delta_seconds.is_finite() || frame.delta_seconds < 0.0 || frame.delta_seconds > 1.0 {
+            return Err("Fixed-step physics frame delta must be between 0 and 1 second".into());
+        }
+        let accumulated = self.accumulator + frame.delta_seconds;
+        if !accumulated.is_finite() || accumulated > Self::MAX_ACCUMULATED_SECONDS {
+            return Err("Fixed-step physics backlog exceeded 2 seconds".into());
+        }
+
+        let available_steps = ((accumulated + 1e-12) / self.fixed_delta_seconds).floor() as usize;
+        let steps_to_run = available_steps.min(self.max_substeps);
+        if steps_to_run == 0 {
+            self.accumulator = accumulated;
+            return Ok(());
+        }
+
+        let mut remaining = accumulated;
+        let mut staged_world = world.clone();
+        let mut staged_events = events.clone();
+        for _ in 0..steps_to_run {
+            let subframe = FrameContext {
+                frame: frame.frame,
+                delta_seconds: self.fixed_delta_seconds,
+                elapsed_seconds: frame.elapsed_seconds,
+                input: frame.input,
+                actions: frame.actions,
+            };
+            self.solver.update(&mut staged_world, &subframe, &mut staged_events)?;
+            remaining = (remaining - self.fixed_delta_seconds).max(0.0);
+        }
+
+        *world = staged_world;
+        *events = staged_events;
+        self.accumulator = remaining;
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::input::ActionFrame;
     use crate::runtime::{Entity, EntityId, InputFrame, Transform3D};
     use crate::systems::EventQueue;
+
+    #[test]
+    fn fixed_step_physics_accumulates_fractional_frames_without_losing_time() {
+        let mut world = RuntimeWorld::new("fixed-step").unwrap();
+        let mut entity = Entity::new(EntityId(0), "body");
+        let mut body = RigidBody2D::new(1.0).unwrap();
+        body.velocity = [1.0, 0.0];
+        entity.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
+        let id = world.spawn(entity).unwrap();
+
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 4).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let mut events = EventQueue::default();
+        let first = FrameContext {
+            frame: 1, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 60.0,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &first, &mut events).unwrap();
+        assert_eq!(world.entity(id).unwrap().transform.position[0], 0.0);
+        assert!((system.pending_time() - (1.0 / 60.0)).abs() < 1e-10);
+
+        let second = FrameContext {
+            frame: 2, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 30.0,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &second, &mut events).unwrap();
+        assert!((world.entity(id).unwrap().transform.position[0] - (1.0 / 30.0)).abs() < 1e-10);
+        assert!(system.pending_time().abs() < 1e-10);
+    }
+
+    #[test]
+    fn fixed_step_physics_bounds_substeps_and_retains_backlog() {
+        let mut world = RuntimeWorld::new("fixed-step-budget").unwrap();
+        let mut entity = Entity::new(EntityId(0), "body");
+        let mut body = RigidBody2D::new(1.0).unwrap();
+        body.velocity = [1.0, 0.0];
+        entity.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
+        let id = world.spawn(entity).unwrap();
+
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 2).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let mut events = EventQueue::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.5, elapsed_seconds: 0.5,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &frame, &mut events).unwrap();
+        assert!((world.entity(id).unwrap().transform.position[0] - (2.0 / 30.0)).abs() < 1e-10);
+        assert!((system.pending_time() - (0.5 - 2.0 / 30.0)).abs() < 1e-10);
+
+        let catch_up = FrameContext {
+            frame: 2, delta_seconds: 0.0, elapsed_seconds: 0.5,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &catch_up, &mut events).unwrap();
+        assert!((world.entity(id).unwrap().transform.position[0] - (4.0 / 30.0)).abs() < 1e-10);
+        assert!((system.pending_time() - (0.5 - 4.0 / 30.0)).abs() < 1e-10);
+    }
+
+    #[test]
+    fn fixed_step_physics_reset_and_restore_clear_accumulated_time() {
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 1.0 / 30.0, 4).unwrap();
+        let world = RuntimeWorld::new("accumulator-reset").unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 1.0 / 60.0, elapsed_seconds: 1.0 / 60.0,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
+        assert!((system.pending_time() - (1.0 / 60.0)).abs() < 1e-10);
+        system.on_reset();
+        assert_eq!(system.pending_time(), 0.0);
+        system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
+        system.on_restore(10);
+        assert_eq!(system.pending_time(), 0.0);
+    }
 
     #[test]
     fn rigid_body_integrates_gravity_and_velocity_semi_implicitly() {

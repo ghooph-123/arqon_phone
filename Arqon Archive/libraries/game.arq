@@ -919,6 +919,16 @@ fn game_physics_enable(gravity_x, gravity_y): {
     ret call native_game_physics_enable(gravity_x, gravity_y)
 }
 
+ // Register discrete overlap detection; call before game_runtime_start.
+fn game_collision_enable(): {
+    ret call native_game_collision_enable()
+}
+
+ // Returns and drains events as [kind, payload_json, frame] tuples.
+fn game_runtime_events(): {
+    ret call native_game_runtime_events()
+}
+
 fn game_runtime_entity_collider_aabb(entity_id, half_width, half_height, sensor): {
     ret call native_game_runtime_entity_collider_aabb(entity_id, half_width, half_height, sensor)
 }

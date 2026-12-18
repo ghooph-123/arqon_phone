@@ -102,7 +102,7 @@ These are known scope limitations, not defects in the generic runtime contract:
 1. **Game maturity:** the package remains experimental; it is not a complete production game engine.
 2. **Desktop Game host:** Game currently targets Web. Desktop Studio is an editor/runtime shell, not a native game-window backend.
 3. **Rendering:** Graphics is 2D. Game renders 2D primitives with entity translation, rotation, scale, and an explicit camera state through `game_runtime_render_camera`; 3D rendering and a full autonomous Studio game loop are not implemented.
-4. **Physics:** the optional 2D rigid-body system integrates velocity, acceleration, and gravity and resolves discrete AABB/circle contacts. Constraints, continuous collision detection, angular dynamics, rotated box colliders, and a built-in character controller are not implemented.
+4. **Physics:** the optional fixed-step 2D rigid-body system integrates velocity, acceleration, and gravity and resolves discrete AABB/circle contacts; overlap events can be drained from Arqon. Constraints, continuous collision detection, angular dynamics, rotated box colliders, and a built-in character controller are not implemented.
 5. **Scene loading:** scene activation is explicit. Async streaming, transition effects, additive scene layers, and asset lifecycle management are not implemented.
 6. **Input devices:** Game receives normalized host input. Studio does not yet provide a full device-mapping UI.
 7. **System rollback:** custom systems own their internal state and must obey the update contract; the scheduler does not copy a potentially large world every frame to provide automatic rollback.
