@@ -10,7 +10,7 @@ use arqon_game::{
     input::InputContext,
     snapshot::GameSnapshot,
     render::{Renderable2D, RenderPrimitive2D, RENDERABLE_2D_COMPONENT},
-    physics::{Collider, ColliderGeometry, PhysicsSystem2D, RIGID_BODY_2D_COMPONENT, COLLIDER_COMPONENT},
+    physics::{Collider, ColliderGeometry, CollisionDetectionSystem, PhysicsSystem2D, RIGID_BODY_2D_COMPONENT, COLLIDER_COMPONENT},
     session::GameSession,
 };
 
@@ -179,6 +179,24 @@ impl BrowserGameHost {
                 self.session.register_system(PhysicsSystem2D::new(gravity)?)?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_collision_enable" => (|| {
+                if !args.is_empty() { return Err("game_collision_enable expects no arguments".into()); }
+                self.session.register_system(CollisionDetectionSystem::default())?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_events" => {
+                if !args.is_empty() { Err("game_runtime_events expects no arguments".into()) }
+                else {
+                    let events = self.session.events.drain_all().into_iter().map(|event| {
+                        Value::List(vec![
+                            Value::Text(event.kind),
+                            Value::Text(event.payload.to_string()),
+                            Value::Number(event.frame as f64),
+                        ])
+                    }).collect();
+                    Ok(Value::List(events))
+                }
+            },
             "native_game_runtime_pause" => {
                 if !args.is_empty() { Err("game_runtime_pause expects no arguments".into()) }
                 else { self.session.pause(); Ok(Value::Bool(true)) }
@@ -864,6 +882,48 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|circle|0|0|20|#58a6ff"));
         assert!(output.contains("@ARQON_GFX|line|0|0|800|0|4|#a8b8c8"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn arqon_collision_api_exposes_and_drains_overlap_events() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("collisions".into())]).unwrap().unwrap();
+        host.call("native_game_collision_enable", vec![]).unwrap().unwrap();
+
+        let first = host.call("native_game_runtime_entity", vec![Value::Text("first".into())]).unwrap().unwrap();
+        let second = host.call("native_game_runtime_entity", vec![Value::Text("second".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_collider_circle", vec![
+            first, Value::Number(10.0), Value::Bool(false),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_collider_circle", vec![
+            second, Value::Number(10.0), Value::Bool(true),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_set_position", vec![
+            second, Value::Number(15.0), Value::Number(0.0), Value::Number(0.0),
+        ]).unwrap().unwrap();
+
+        host.call("native_game_runtime_start", vec![]).unwrap().unwrap();
+        host.call("native_game_runtime_step", vec![
+            Value::Number(0.016), Value::List(vec![]), Value::List(vec![]),
+            Value::List(vec![]), Value::List(vec![]),
+        ]).unwrap().unwrap();
+
+        let events = host.call("native_game_runtime_events", vec![]).unwrap().unwrap();
+        let Value::List(events) = events else { panic!("expected event list") };
+        assert_eq!(events.len(), 1);
+        let Value::List(event) = &events[0] else { panic!("expected event tuple") };
+        assert_eq!(event[0], Value::Text("game.collision.overlap".into()));
+        let Value::Text(payload) = &event[1] else { panic!("expected JSON payload text") };
+        let payload: serde_json::Value = serde_json::from_str(payload).unwrap();
+        assert_eq!(payload["a"], 1);
+        assert_eq!(payload["b"], 2);
+        assert_eq!(payload["sensor"], true);
+        assert_eq!(event[2], Value::Number(1.0));
+
+        assert_eq!(
+            host.call("native_game_runtime_events", vec![]).unwrap().unwrap(),
+            Value::List(vec![]),
+        );
     }
 
     #[test]
