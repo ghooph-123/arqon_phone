@@ -16,10 +16,29 @@ const currentWindow=window.__TAURI__?.window?.getCurrentWindow?.();
 const runId=currentWindow?.label?.replace(/^arqon-graphics-/,"")||null;
 const canvas=document.getElementById("scene"),ctx=canvas.getContext("2d");
 const backbuffer=document.getElementById("backbuffer"),draw=backbuffer.getContext("2d");
+const blurCanvas=document.createElement("canvas"),blurDraw=blurCanvas.getContext("2d");
 const commands=new Map(),images=new Map();
 let ready=false,framePending=false,pixelRatio=1,logicalWidth=800,logicalHeight=600;
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
+function roundedPath(target,x,y,w,h,radius){
+ const r=clamp(radius,0,Math.min(Math.abs(w),Math.abs(h))/2);
+ target.beginPath();target.roundRect(x,y,w,h,r);
+}
+function drawBackdropBlur(target,source,ratio,x,y,w,h,radius,blur){
+ if(w<=0||h<=0)return;
+ const amount=clamp(blur,0,48),pad=Math.ceil(amount*2+2);
+ const left=Math.max(0,Math.floor((x-pad)*ratio)),top=Math.max(0,Math.floor((y-pad)*ratio));
+ const right=Math.min(source.width,Math.ceil((x+w+pad)*ratio)),bottom=Math.min(source.height,Math.ceil((y+h+pad)*ratio));
+ const sw=right-left,sh=bottom-top;
+ if(sw<=0||sh<=0)return;
+ blurCanvas.width=sw;blurCanvas.height=sh;
+ blurDraw.save();blurDraw.clearRect(0,0,sw,sh);blurDraw.filter=amount>0?"blur("+amount*ratio+"px)":"none";
+ blurDraw.drawImage(source,left,top,sw,sh,0,0,sw,sh);blurDraw.restore();
+ target.save();target.setTransform(ratio,0,0,ratio,0,0);target.shadowColor="transparent";target.shadowBlur=0;target.shadowOffsetX=0;target.shadowOffsetY=0;
+ roundedPath(target,x,y,w,h,radius);target.clip();
+ target.drawImage(blurCanvas,left/ratio,top/ratio,sw/ratio,sh/ratio);target.restore();
+}
 const cssFontFamily=value=>String(value||"sans-serif").split(",").map(part=>{
  const family=part.trim();
  if(!family)return "sans-serif";
@@ -59,6 +78,16 @@ function render(){
    case "rect":draw.fillStyle=a[4]||"#fff";draw.fillRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break;
    case "rect_outline":draw.strokeStyle=a[5]||"#fff";draw.lineWidth=Math.max(.1,num(a[4],1));draw.strokeRect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));break;
    case "round_rect":{const x=num(a[0]),y=num(a[1]),w=num(a[2]),h=num(a[3]),r=clamp(num(a[4]),0,Math.min(Math.abs(w),Math.abs(h))/2);draw.beginPath();draw.roundRect(x,y,w,h,r);draw.fillStyle=a[5]||"#fff";draw.fill();break}
+   case "round_rect_outline":{roundedPath(draw,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]));draw.lineWidth=Math.max(.1,num(a[5],1));draw.strokeStyle=a[6]||"#fff";draw.stroke();break}
+   case "clip_round_rect":roundedPath(draw,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]));draw.clip();break;
+   case "backdrop_blur":drawBackdropBlur(draw,backbuffer,pixelRatio,num(a[0]),num(a[1]),num(a[2]),num(a[3]),num(a[4]),num(a[5]));break;
+   case "glass_panel":{
+    const x=num(a[0]),y=num(a[1]),w=num(a[2]),h=num(a[3]),r=num(a[4]),blur=num(a[5]),opacity=clamp(num(a[7],.28),0,1);
+    drawBackdropBlur(draw,backbuffer,pixelRatio,x,y,w,h,r,blur);
+    draw.save();draw.setTransform(pixelRatio,0,0,pixelRatio,0,0);roundedPath(draw,x,y,w,h,r);
+    const previousAlpha=draw.globalAlpha;draw.globalAlpha=previousAlpha*opacity;draw.fillStyle=a[6]||"rgba(255,255,255,0.12)";draw.fill();
+    draw.globalAlpha=previousAlpha;draw.lineWidth=Math.max(0,num(a[9],1));draw.strokeStyle=a[8]||"rgba(255,255,255,0.35)";if(draw.lineWidth>0)draw.stroke();draw.restore();break;
+   }
    case "circle":case "circle_outline":draw.beginPath();draw.arc(num(a[0]),num(a[1]),Math.max(0,num(a[2])),0,Math.PI*2);if(item.kind==="circle"){draw.fillStyle=a[3]||"#fff";draw.fill()}else{draw.strokeStyle=a[4]||"#fff";draw.lineWidth=Math.max(.1,num(a[3],1));draw.stroke()}break;
    case "ellipse":case "ellipse_outline":draw.beginPath();draw.ellipse(num(a[0]),num(a[1]),Math.max(0,num(a[2])),Math.max(0,num(a[3])),0,0,Math.PI*2);if(item.kind==="ellipse"){draw.fillStyle=a[4]||"#fff";draw.fill()}else{draw.strokeStyle=a[5]||"#fff";draw.lineWidth=Math.max(.1,num(a[4],1));draw.stroke()}break;
    case "triangle":draw.beginPath();draw.moveTo(num(a[0]),num(a[1]));draw.lineTo(num(a[2]),num(a[3]));draw.lineTo(num(a[4]),num(a[5]));draw.closePath();draw.fillStyle=a[6]||"#fff";draw.fill();break;
