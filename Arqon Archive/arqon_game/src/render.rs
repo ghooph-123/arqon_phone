@@ -226,7 +226,7 @@ mod tests {
     }
 
     #[test]
-    fn sorts_by_layer_then_stable_entity_id() {
+    fn sorts_by_layer_then_depth_and_stable_entity_id() {
         let mut scene = scene();
         let first = add_renderable(&mut scene, "first", 2, RenderPrimitive2D::Rect {
             width: 10.0, height: 10.0, color: "#fff".into(),
@@ -237,9 +237,11 @@ mod tests {
         let third = add_renderable(&mut scene, "third", 2, RenderPrimitive2D::Rect {
             width: 10.0, height: 10.0, color: "#fff".into(),
         });
+        scene.world.entity_mut(first).unwrap().transform.position[2] = 5.0;
+        scene.world.entity_mut(third).unwrap().transform.position[2] = -1.0;
         let frame = RenderFrame2D::from_scene(&scene).unwrap();
         assert_eq!(frame.items.iter().map(|item| item.entity_id).collect::<Vec<_>>(),
-            vec![second, first, third]);
+            vec![second, third, first]);
     }
 
     #[test]
