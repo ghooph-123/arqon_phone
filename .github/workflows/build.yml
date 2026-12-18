@@ -1,23 +1,16 @@
-# Trigger rebuild for game inventory ID normalization (feature commit c532f34).
-# Trigger a Pages deployment from main using the latest feature runtime source.
+# Build and test the exact commit that triggered this workflow.
 name: Build Arqon for browser
 
 on:
   workflow_dispatch:
   push:
     paths:
-      - 'Arqon Archive/Arqon_Phone_Starter.zip'
-      - 'Arqon Archive/arqon_engine/src/lib.rs'
-      - 'Arqon Archive/arqon_web/**'
-      - 'Arqon Archive/arqon_game/**'
-      - 'Arqon Archive/arqon_studio/**'
+      - 'Arqon Archive/**'
       - '.github/workflows/build.yml'
-      - 'Arqon Archive/site/index.html'
-      - 'Arqon Archive/arqon_graphics/**'
-      - 'Arqon Archive/libraries/**'
-      - 'Arqon Archive/LIBRARY_SYSTEM.md'
-      - 'Arqon Archive/examples/11_graphics_primitives.arq'
-      - 'Arqon Archive/arqon_engine/tests/examples.rs'
+  pull_request:
+    paths:
+      - 'Arqon Archive/**'
+      - '.github/workflows/build.yml'
 
 permissions:
   contents: read
@@ -25,7 +18,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: arqon-pages-v26
+  group: arqon-pages-v27
   cancel-in-progress: true
 
 jobs:
@@ -36,10 +29,8 @@ jobs:
         working-directory: Arqon Archive
     timeout-minutes: 30
     steps:
-      - name: Download feature branch source
+      - name: Checkout triggering commit
         uses: actions/checkout@v4
-        with:
-          ref: feature/game-session-lifecycle
 
       - name: Check archive
         run: test -f Arqon_Phone_Starter.zip
@@ -563,7 +554,7 @@ jobs:
           }
           (site / "manifest.webmanifest").write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
 
-          worker = '''const CACHE = "arqon-studio-v30";
+          worker = '''const CACHE = "arqon-studio-v31";
           self.addEventListener("install", event => {
             event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([
               "./", "./index.html", "./manifest.webmanifest", "./icon.svg"
@@ -582,7 +573,9 @@ jobs:
                 caches.open(CACHE).then(cache => cache.put(event.request, copy));
               }
               return response;
-            }).catch(() => caches.match("./index.html"))));
+            }).catch(() => event.request.mode === "navigate"
+              ? caches.match("./index.html")
+              : Response.error())));
           });
           '''
           (site / "service-worker.js").write_text(worker, encoding="utf-8")
