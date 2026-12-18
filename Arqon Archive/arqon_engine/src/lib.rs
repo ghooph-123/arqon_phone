@@ -3969,3 +3969,44 @@ say(value)"#;
     }
 
 }
+
+#[cfg(test)]
+mod library_resource_limit_tests {
+    use super::*;
+
+    #[test]
+    fn dependency_chains_are_rejected_before_they_can_overflow_the_stack() {
+        let mut libraries = HashMap::new();
+        for index in 0..=MAX_LIBRARY_DEPENDENCY_DEPTH {
+            let source = if index == MAX_LIBRARY_DEPENDENCY_DEPTH {
+                "say(\"leaf\")".to_string()
+            } else {
+                format!("lib library{}\nsay(\"node\")", index + 1)
+            };
+            libraries.insert(format!("library{index}"), source);
+        }
+        let result = resolve_library_source("lib library0\nsay(\"main\")", &libraries);
+        assert!(result.is_err());
+        assert!(result.unwrap_err().to_string().contains("dependency depth exceeds 64"));
+    }
+
+    #[test]
+    fn too_many_top_level_libraries_are_rejected() {
+        let mut libraries = HashMap::new();
+        let mut source = String::new();
+        for index in 0..=MAX_CONNECTED_LIBRARIES {
+            let name = format!("library{index}");
+            source.push_str(&format!("lib {name}\n"));
+            libraries.insert(name, "say(\"lib\")".to_string());
+        }
+        source.push_str("say(\"main\")");
+        assert!(resolve_library_source(&source, &libraries).is_err());
+    }
+
+    #[test]
+    fn total_library_source_bytes_are_bounded() {
+        let mut libraries = HashMap::new();
+        libraries.insert("large".to_string(), format!("say(\"{}\")", "x".repeat(MAX_SOURCE_BYTES)));
+        assert!(resolve_library_source("lib large\nsay(\"main\")", &libraries).is_err());
+    }
+}
