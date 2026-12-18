@@ -1,0 +1,17 @@
+// Preload, draw, retry, and release a cached image asset.
+lib graphics
+
+call g_window("Graphics Asset Lifecycle", 640, 360)
+call g_clear("#171717")
+
+call g_preload_image("./assets/game_sprite_sheet.svg")
+call g_image(32, 32, 256, 64, "./assets/game_sprite_sheet.svg")
+call g_present()
+
+// Retry is useful after replacing a failed or stale asset at the same URL.
+call g_retry_image("./assets/game_sprite_sheet.svg")
+call g_sprite(0, 0, 16, 16, 320, 32, 64, 64, "./assets/game_sprite_sheet.svg")
+call g_present()
+
+// Release cached image objects when changing levels or asset sets.
+call g_clear_image_cache()

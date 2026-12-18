@@ -852,7 +852,7 @@ impl BrowserGameHost {
                     commands.push_str(&format!("@ARQON_GFX|animated_sprite|{frame_width}|{frame_height}|{frame_count}|{fps}|0|0|{width}|{height}|{url}\n"));
                 }
                 RenderPrimitive2D::Tilemap {
-                    url, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles,
+                    url, columns, rows: _, tile_size, atlas_tile_size, atlas_columns, tiles,
                 } => {
                     let (sin, cos) = transform.rotation_radians.sin_cos();
                     for (index, tile) in tiles.iter().copied().enumerate() {
@@ -1203,6 +1203,22 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|sprite|0|0|16|16|0|64|32|32|./assets/game_sprite_sheet.svg"));
         assert!(output.contains("@ARQON_GFX|sprite|16|0|16|16|32|96|32|32|./assets/game_sprite_sheet.svg"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn documented_graphics_asset_lifecycle_example_emits_preload_retry_and_release_commands() {
+        let source = include_str!("../../libraries/graphics_asset_lifecycle_example.arq");
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |_, _| Some(Err("Graphics example must not call Game host functions".into())),
+        ).unwrap();
+        let preload = output.find("@ARQON_GFX|preload_image|./assets/game_sprite_sheet.svg").unwrap();
+        let first_draw = output.find("@ARQON_GFX|image|32|32|256|64|./assets/game_sprite_sheet.svg").unwrap();
+        let retry = output.find("@ARQON_GFX|retry_image|./assets/game_sprite_sheet.svg").unwrap();
+        let second_draw = output.find("@ARQON_GFX|sprite|0|0|16|16|320|32|64|64|./assets/game_sprite_sheet.svg").unwrap();
+        let release = output.find("@ARQON_GFX|clear_image_cache").unwrap();
+        assert!(preload < first_draw && first_draw < retry && retry < second_draw && second_draw < release);
+        assert_eq!(output.matches("@ARQON_GFX|present").count(), 2);
     }
 
     #[test]

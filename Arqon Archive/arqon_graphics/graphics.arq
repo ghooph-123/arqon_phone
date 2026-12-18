@@ -106,6 +106,15 @@ fn g_bezier(x1, y1, control1_x, control1_y, control2_x, control2_y, x2, y2, line
 fn g_animated_sprite(frame_width, frame_height, frame_count, fps, x, y, width, height, url): {
     say("@ARQON_GFX|animated_sprite|{frame_width}|{frame_height}|{frame_count}|{fps}|{x}|{y}|{width}|{height}|{url}")
 }
+fn g_preload_image(url): {
+    say("@ARQON_GFX|preload_image|{url}")
+}
+fn g_retry_image(url): {
+    say("@ARQON_GFX|retry_image|{url}")
+}
+fn g_clear_image_cache(): {
+    say("@ARQON_GFX|clear_image_cache")
+}
 fn g_present(): {
     say("@ARQON_GFX|present")
 }
