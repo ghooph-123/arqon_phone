@@ -45,7 +45,7 @@ Graphics is a 2D drawing library for Arqon. Its API is exposed through `lib grap
 | `g_text_align(align)` | `left`, `center`, `right`, `start`, or `end` | Sets horizontal text alignment. |
 | `g_font(family, weight)` | font family, weight | Sets the font family and weight. Supports CSS generic families, comma-separated fallbacks, and weights such as `normal`, `bold`, or `100`–`900`. |
 
-## Images and sprites
+## Images, sprites, and asset lifecycle
 
 | Function | Arguments | Purpose |
 |---|---|---|
@@ -53,7 +53,15 @@ Graphics is a 2D drawing library for Arqon. Its API is exposed through `lib grap
 | `g_sprite(source_x, source_y, source_width, source_height, x, y, width, height, url)` | source rectangle, destination rectangle, URL | Draws a cropped region of an image. |
 | `g_animated_sprite(frame_width, frame_height, frame_count, fps, x, y, width, height, url)` | frame size, frame count, FPS, destination rectangle, spritesheet URL | Animates row-major frames from a spritesheet. FPS is limited to 1–60; frame count is limited to the number of complete frames in the sheet. |
 
-Images load asynchronously and are cached by URL. A failed image load is reported in the renderer's developer console.
+Images load asynchronously and are cached by URL. A failed load or an image exceeding the pixel budget is reported in the visible output panel and the developer console. The cache is bounded to 16 unique URLs and 4 million decoded pixels per image.
+
+| Function | Arguments | Purpose |
+|---|---|---|
+| `g_preload_image(url)` | asset URL | Starts loading an image before its first draw command. |
+| `g_retry_image(url)` | asset URL | Discards the cached entry and retries loading the URL. Use after fixing a failed or replaced asset. |
+| `g_clear_image_cache()` | none | Releases all cached image objects. Use when changing levels or replacing an asset set. |
+
+Preloading is asynchronous: a preloaded image is drawn once loading completes. The renderer schedules a redraw when the image finishes loading. Retry and cache-clear commands are processed in drawing-command order. The complete lifecycle example is `graphics_asset_lifecycle_example.arq`.
 
 ## State, transforms, and effects
 
