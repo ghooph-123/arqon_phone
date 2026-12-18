@@ -464,7 +464,7 @@ let player = call game_runtime_entity("player")
 call game_runtime_entity_set_position(player, 10, 20, 0)
 let position = call game_runtime_entity_position(player)
 say(position)
-call game_runtime_step(0.016)
+call game_runtime_step(0.016, [], [], [], [])
 let frame = call game_runtime_frame()
 say(frame)
 "#;
@@ -529,7 +529,7 @@ say(frame_number)
             host.call("native_game_runtime_entity_position", vec![id]).unwrap().unwrap(),
             Value::List(vec![Value::Number(12.0), Value::Number(24.0), Value::Number(0.0)])
         );
-        host.call("native_game_runtime_step", vec![Value::Number(0.016)]).unwrap().unwrap();
+        host.call("native_game_runtime_step", vec![Value::Number(0.016), Value::List(vec![]), Value::List(vec![]), Value::List(vec![]), Value::List(vec![])]).unwrap().unwrap();
         assert_eq!(host.call("native_game_runtime_frame", vec![]).unwrap().unwrap(), Value::Number(1.0));
         assert_eq!(host.call("native_game_runtime_entity_count", vec![]).unwrap().unwrap(), Value::Number(1.0));
     }
