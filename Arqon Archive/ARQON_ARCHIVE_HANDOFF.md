@@ -511,7 +511,7 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 **Точка остановки:** Arqon Core v1.0 заморожен; Engine и library loader работают; Game Runtime имеет расширяемые реестры, чанки, процедурную базовую местность, физику, камеру и первый WASM/browser platformer session. Следующий крупный шаг при возвращении — превратить эту сессию в настоящий интерактивный sandbox-runtime с добычей/размещением тайлов, предметами и сохранениями, не ломая Core.
 
 
-# 14. Текущее состояние проекта — 18.12.2026
+# 14. Текущее состояние проекта — исторический срез; актуально см. раздел 15
 
 Этот раздел — актуальная точка входа. Устаревшие платформерные инструкции в разделах 10–13 являются историческими и не описывают текущую архитектуру Game Runtime.
 
@@ -579,3 +579,49 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 - При изменении browser WASM обновлять обе cache keys в site/index.html.
 - Перед merge требовать зелёные Linux/WASM и Windows проверки.
 - Отдельно указывать, что прошло автоматически и что не проверено вручную.
+
+
+# 15. Актуальное состояние — Game Runtime 0.11.0
+
+- Main code merge: PR #10, commit 8ab141bd7f0a7dea0a66f6d9d750db3df38c3f7f.
+- Последний docs update в этом блоке: будет записан следующим коммитом.
+- Game manifest: 0.11.0.
+- Browser WASM cache keys: v41.
+- Main Linux/browser workflow 50290893957: success, включая WASM build/runtime и deployment.
+- Main Windows workflow 50290894039: success, включая Game Runtime и Desktop Studio integration.
+- Сайт опубликован: https://ghooph-123.github.io/arqon_project/.
+
+## Новые возможности после версии 0.10.0
+
+1. Host-level ItemRegistry с регистрацией предметов из Arqon.
+2. Компонентный инвентарь сущности: создание, атомарное добавление/удаление, подсчёт и чтение слотов.
+3. Инвентарь входит в snapshot мира. ItemRegistry не сериализуется: при новом запуске определения предметов нужно зарегистрировать до восстановления snapshot.
+4. Interactable component с allow-list действий.
+5. InteractionSystem проверяет существование source/target и разрешённость действия, публикует accepted/rejected events.
+6. Пример libraries/game_inventory_interaction_example.arq.
+
+## Следующие реальные ограничения
+
+- ItemRegistry остаётся конфигурацией browser host, а не частью snapshot.
+- InteractionSystem только валидирует запрос; игровые действия выполняет код конкретной игры.
+- Continuous collision detection, constraints, angular rigid-body dynamics и rotated box colliders отсутствуют.
+- 3D rendering/physics, native Desktop game windows, автономный Studio loop, async scene streaming, network transport, звук и полноценный asset pipeline не реализованы.
+
+## Файлы текущего блока
+
+- libraries/game.arq — Arqon API wrappers.
+- libraries/manifest.json — версии и capabilities.
+- libraries/game_inventory_interaction_example.arq — runnable example.
+- arqon_game/src/inventory.rs — inventory component.
+- arqon_game/src/interactions.rs — generic interaction validation.
+- arqon_web/src/lib.rs — item registry, inventory and interaction host bridge.
+- GAME.md и ARQON_GAME_RUNTIME.md — публичная документация.
+
+## Следующий рабочий порядок
+
+1. Не менять frozen Core v1.0.
+2. Сначала исследовать main, тесты и актуальные модули, а не исторические platformer файлы.
+3. Работать блоками по 2–3 законченных изменения.
+4. Для каждой публичной функции добавлять Rust tests и исполняемый Arqon integration test.
+5. При изменении WASM обновлять обе cache keys в site/index.html.
+6. Перед merge требовать зелёные Linux/WASM и Windows checks.
