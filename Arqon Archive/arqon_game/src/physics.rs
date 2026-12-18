@@ -461,19 +461,6 @@ mod tests {
     use crate::runtime::{Entity, EntityId, InputFrame, Transform3D};
     use crate::systems::EventQueue;
 
-    fn physics_frame(delta_seconds: f64) -> (InputFrame, ActionFrame, FrameContext<'static>) {
-        let input = Box::leak(Box::new(InputFrame::default()));
-        let actions = Box::leak(Box::new(ActionFrame::default()));
-        let frame = FrameContext {
-            frame: 1,
-            delta_seconds,
-            elapsed_seconds: delta_seconds,
-            input,
-            actions,
-        };
-        (InputFrame::default(), ActionFrame::default(), frame)
-    }
-
     #[test]
     fn rigid_body_integrates_gravity_and_velocity_semi_implicitly() {
         let mut world = RuntimeWorld::new("gravity").unwrap();
