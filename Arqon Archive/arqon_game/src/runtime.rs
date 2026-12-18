@@ -54,6 +54,9 @@ pub struct Entity {
 }
 
 impl Entity {
+    pub const MAX_METADATA_BYTES: usize = 4 * 1024 * 1024;
+    pub const MAX_COMPONENT_BYTES: usize = 1_048_576;
+
     pub fn new(id: EntityId, name: impl Into<String>) -> Self {
         Self {
             id,
@@ -65,23 +68,36 @@ impl Entity {
         }
     }
 
-    pub fn validate(&self) -> Result<(), String> {
+    fn metadata_bytes(&self) -> Result<usize, String> {
         if self.name.len() > 1024 || self.tags.len() > 4096 || self.components.len() > 4096 {
             return Err("Entity metadata exceeds safety limits".into());
         }
         self.transform.validate()?;
-        if self.tags.iter().any(|tag| tag.len() > 1024) {
-            return Err("Entity tag exceeds the maximum length".into());
+        let mut total = self.name.len();
+        for tag in &self.tags {
+            if tag.trim().is_empty() || tag.len() > 1024 {
+                return Err("Entity tags must contain 1 to 1024 bytes".into());
+            }
+            total = total.saturating_add(tag.len());
         }
         for (name, value) in &self.components {
             if name.trim().is_empty() || name.len() > 1024 {
                 return Err("Component names must contain 1 to 1024 bytes".into());
             }
-            if value.to_string().len() > 1_048_576 {
+            let size = value.to_string().len();
+            if size > Self::MAX_COMPONENT_BYTES {
                 return Err("A component payload exceeds 1 MiB".into());
             }
+            total = total.saturating_add(name.len()).saturating_add(size);
         }
-        Ok(())
+        if total > Self::MAX_METADATA_BYTES {
+            return Err("Entity total metadata exceeds 4 MiB".into());
+        }
+        Ok(total)
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        self.metadata_bytes().map(|_| ())
     }
 }
 
@@ -94,8 +110,18 @@ impl Entity {
         }
         let value = serde_json::to_value(component)
             .map_err(|error| format!("Could not serialize component '{}': {error}", key))?;
-        if value.to_string().len() > 1_048_576 {
+        let value_size = value.to_string().len();
+        if value_size > Self::MAX_COMPONENT_BYTES {
             return Err("A component payload exceeds 1 MiB".into());
+        }
+        let current_size = self.metadata_bytes()?;
+        let previous_size = self.components.get(&key)
+            .map(|previous| key.len().saturating_add(previous.to_string().len()))
+            .unwrap_or(0);
+        let updated_size = current_size.saturating_sub(previous_size)
+            .saturating_add(key.len()).saturating_add(value_size);
+        if updated_size > Self::MAX_METADATA_BYTES {
+            return Err("Entity total metadata exceeds 4 MiB".into());
         }
         self.components.insert(key, value);
         Ok(())
@@ -133,6 +159,7 @@ pub struct RuntimeWorld {
 
 impl RuntimeWorld {
     pub const MAX_ENTITIES: usize = 1_000_000;
+    pub const MAX_TOTAL_METADATA_BYTES: usize = 64 * 1024 * 1024;
 
     pub fn new(name: impl Into<String>) -> Result<Self, String> {
         let name = name.into();
@@ -187,9 +214,13 @@ impl RuntimeWorld {
         if self.next_entity_id == 0 || self.next_entity_id <= highest_id {
             return Err("World next entity ID is not ahead of existing entities".into());
         }
+        let mut total_metadata_bytes = 0usize;
         for (id, entity) in &self.entities {
             if id.0 == 0 || *id != entity.id { return Err("Entity map key does not match a valid entity ID".into()); }
-            entity.validate()?;
+            total_metadata_bytes = total_metadata_bytes.saturating_add(entity.metadata_bytes()?);
+            if total_metadata_bytes > Self::MAX_TOTAL_METADATA_BYTES {
+                return Err("World total entity metadata exceeds 64 MiB".into());
+            }
         }
         Ok(())
     }
