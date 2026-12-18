@@ -440,3 +440,49 @@ say(call game_inventory_count(removed nm 1, [1]))
     assert_eq!(output.lines().collect::<Vec<_>>(), vec!["True", "13", "True", "True", "9"]);
     assert!(output.ends_with(char::from(10)));
 }
+
+
+#[test]
+fn game_item_definitions_support_tags_properties_and_custom_actions() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let tags = ["item.consumable", "custom.energy"]
+let properties = [["energy", 25], ["rarity", "rare"], ["portable", True]]
+let parameters = [["amount", 25], ["target", "self"]]
+let actions = [["restore_energy", parameters]]
+let item = call game_item_definition_new_full(5, "Energy Cell", True, 20, tags, properties, actions)
+say(call game_item_definition_valid(item))
+say(call game_item_definition_has_tag(item, "ITEM.CONSUMABLE"))
+let energy = call game_item_definition_find_property(item, "energy")
+say(energy nm 0)
+say(energy nm 1)
+let missing = call game_item_definition_find_property(item, "missing")
+say(missing nm 0)
+let action = call game_item_definition_find_action(item, "restore_energy")
+say(action nm 0)
+let action_definition = action nm 1
+say(action_definition nm 0)
+let registry = [item]
+let inventory = call game_inventory_new(2)
+let inserted = call game_inventory_insert_result(inventory, 5, 21, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, 5))
+say(call game_inventory_valid(inserted nm 1, registry))
+let invalid = call game_item_definition_new_full(6, "Invalid", True, 10, [""], [], [])
+say(len(invalid))
+let invalid_property = call game_item_definition_new_full(7, "Invalid Property", True, 10, [], [["value", [1]]], [])
+say(len(invalid_property))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("full item metadata and actions should execute through the Arqon Game library");
+    assert_eq!(
+        output.lines().collect::<Vec<_>>(),
+        vec!["True", "True", "True", "25", "False", "True", "restore_energy", "True", "21", "True", "0", "0"]
+    );
+    assert!(output.ends_with(char::from(10)));
+}
