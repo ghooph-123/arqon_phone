@@ -310,6 +310,10 @@ impl GameObjectStore {
         let dt = delta_seconds.min(0.25);
         let mut updates = Vec::new();
         for instance in self.instances.values().filter(|instance| instance.active) {
+            instance.transform.validate()?;
+            if !instance.velocity_x.is_finite() || !instance.velocity_y.is_finite() {
+                return Err("Object update found non-finite velocity".into());
+            }
             let x = instance.transform.x + instance.velocity_x * dt;
             let y = instance.transform.y + instance.velocity_y * dt;
             if !x.is_finite() || !y.is_finite() {
