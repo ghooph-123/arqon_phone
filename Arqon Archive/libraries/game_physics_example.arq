@@ -1,0 +1,29 @@
+// A falling circle, a static floor collider, and a short frame-stepped simulation.
+lib graphics
+lib game
+
+call game_window("Arqon 2D Physics", 800, 600)
+call game_physics_enable(0, 980)
+call game_runtime_scene("physics-demo")
+
+let floor = call game_runtime_entity("floor-collider")
+call game_runtime_entity_set_position(floor, 400, 520, 0)
+call game_runtime_entity_collider_aabb(floor, 400, 20, False)
+
+let floor_visual = call game_runtime_entity("floor-visual")
+call game_runtime_entity_set_position(floor_visual, 0, 500, 0)
+call game_runtime_entity_draw_line(floor_visual, 800, 0, 4, "#a8b8c8", 0)
+
+let ball = call game_runtime_entity("ball")
+call game_runtime_entity_set_position(ball, 400, 80, 0)
+call game_runtime_entity_collider_circle(ball, 20, False)
+call game_runtime_entity_rigidbody2d(ball, 1, 0, 0, 0.2, 0.5, 1, False)
+call game_runtime_entity_draw_circle(ball, 20, "#58a6ff", 1)
+
+call game_runtime_start()
+let frame = 0
+while frame < 120: {
+    call game_runtime_step(0.016, [], [], [], [])
+    ch frame = frame + 1
+}
+call game_runtime_render()
