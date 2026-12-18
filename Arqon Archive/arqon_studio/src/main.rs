@@ -615,6 +615,10 @@ fn open_file() -> Result<Option<String>, String> {
         return Ok(None);
     };
 
+    let metadata = std::fs::metadata(&path).map_err(|error| error.to_string())?;
+    if metadata.len() > MAX_INPUT_BYTES as u64 {
+        return Err("Opened text file exceeds the 16 MiB limit".into());
+    }
     std::fs::read_to_string(path)
         .map(Some)
         .map_err(|error| error.to_string())
