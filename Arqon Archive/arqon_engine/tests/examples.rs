@@ -470,3 +470,34 @@ call g_present()
         assert!(output.contains(expected), "missing Graphics command: {expected}");
     }
 }
+
+
+#[test]
+fn graphics_liquid_glass_api_emits_panel_blur_and_rounded_clip_commands() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+    ]);
+    let source = r##"lib graphics
+call g_window("Liquid Glass", 960, 640)
+call g_clear("#101820")
+call g_round_rect_outline(20, 20, 300, 180, 24, 2, "rgba(255,255,255,0.4)")
+call g_push_state()
+call g_clip_round_rect(30, 30, 280, 160, 20)
+call g_pop_state()
+call g_backdrop_blur(40, 40, 260, 140, 18, 16)
+call g_glass_panel(40, 40, 260, 140, 18, 16, "#ffffff", 0.12, "rgba(255,255,255,0.35)", 1)
+call g_present()
+"##;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("Liquid Glass Graphics API should execute");
+    for expected in [
+        "@ARQON_GFX|round_rect_outline|20|20|300|180|24|2|rgba(255,255,255,0.4)",
+        "@ARQON_GFX|clip_round_rect|30|30|280|160|20",
+        "@ARQON_GFX|backdrop_blur|40|40|260|140|18|16",
+        "@ARQON_GFX|glass_panel|40|40|260|140|18|16|#ffffff|0.12|rgba(255,255,255,0.35)|1",
+        "@ARQON_GFX|present",
+    ] {
+        assert!(output.contains(expected), "missing Liquid Glass command: {expected}");
+    }
+}
