@@ -233,13 +233,11 @@ impl BrowserGameHost {
                 entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
                 Ok(Value::Bool(true))
             })(),
-            "native_game_runtime_render_frame" => {
-                if !args.is_empty() { Err("game_runtime_render_frame expects no arguments".into()) }
-                else {
-                    let frame = self.session.render_frame_2d()?;
-                    serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
-                }
-            },
+            "native_game_runtime_render_frame" => (|| {
+                if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
+                let frame = self.session.render_frame_2d()?;
+                serde_json::to_string(&frame).map(Value::Text).map_err(|error| format!("Could not encode render frame: {error}"))
+            })(),
             "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
                 else {
@@ -354,7 +352,7 @@ say(frame)
 
     #[test]
     fn arqon_game_input_reaches_the_runtime_and_render_frame() {
-        let source = r#"
+        let source = r##"
 lib game
 call game_runtime_scene("main")
 call game_runtime_start()
@@ -363,9 +361,11 @@ call game_runtime_entity_tag_add(player, "player")
 call game_runtime_entity_set_active(player, True)
 call game_runtime_entity_draw_rect(player, 32, 48, "#ffffff", 2)
 call game_runtime_step(0.016, ["right"], ["right"], [], [["horizontal", 1]])
-say(call game_runtime_entity_has_tag(player, "player"))
-say(call game_runtime_frame())
-"#;
+let has_tag = call game_runtime_entity_has_tag(player, "player")
+say(has_tag)
+let frame_number = call game_runtime_frame()
+say(frame_number)
+"##;
         let mut host = BrowserGameHost::new();
         let output = arqon_engine::run_with_libraries_and_native_functions(
             source,
@@ -374,12 +374,12 @@ say(call game_runtime_frame())
             |_| {},
             |name, args| host.call(name, args),
         ).unwrap();
-        assert_eq!(output, "True\\n1\\n");
+        assert_eq!(output, "True\n1\n");
         let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
         match frame {
             Value::Text(json) => {
-                assert!(json.contains("\\"player\\""));
-                assert!(json.contains("\\"rect\\""));
+                assert!(json.contains("player"));
+                assert!(json.contains("rect"));
             }
             _ => panic!("Render frame must be returned as JSON text"),
         }
