@@ -1,0 +1,132 @@
+lib game
+
+// Arqon Game capability test
+// Run this file in the Arqon Web editor with Game/Graphics enabled.
+
+call game_window("Arqon Game Capability Test", 960, 640)
+call game_frame_clear("#101827")
+
+say("=== ARQON GAME CAPABILITY TEST ===")
+
+// 1. Scene lifecycle
+let scene_main = call game_runtime_scene("Capability Arena")
+let scene_menu = call game_runtime_scene("Secondary Scene")
+call game_runtime_scene_activate(scene_main)
+let scene_total = call game_runtime_scene_count()
+let active_scene = call game_runtime_scene_active()
+say("Scenes created: {scene_total}")
+say("Active scene ID: {active_scene}")
+
+// 2. Entities, transforms, tags and components
+let player = call game_runtime_entity("Player")
+let target = call game_runtime_entity("Target")
+let marker = call game_runtime_entity("Marker")
+
+call game_runtime_entity_set_transform(player, 170, 260, 0, 0, 0, 0, 1, 1, 1, 1)
+call game_runtime_entity_set_position(target, 520, 260, 0)
+call game_runtime_entity_set_position(marker, 350, 430, 0)
+
+call game_runtime_entity_tag_add(player, "actor")
+call game_runtime_entity_tag_add(target, "interactive")
+let player_tagged = call game_runtime_entity_has_tag(player, "actor")
+let entity_total = call game_runtime_entity_count()
+
+call game_runtime_entity_component_set(player, "health", 100)
+call game_runtime_entity_component_set(player, "display_name", "Pilot")
+call game_runtime_entity_component_set(player, "stats", [7, 12, 3])
+let health = call game_runtime_entity_component_get(player, "health")
+let display_name = call game_runtime_entity_component_get(player, "display_name")
+
+// 3. Render components: rectangle, circle, line and text
+call game_runtime_entity_draw_rect(player, 64, 64, "#35C6A0", 2)
+call game_runtime_entity_draw_circle(target, 34, "#FFB454", 3)
+call game_runtime_entity_draw_line(marker, 170, 260, 4, "#8AA4FF", 1)
+call game_runtime_entity_draw_text(marker, "RUNTIME RENDER", 20, "#FFFFFF", 4)
+
+say("Entities: {entity_total}")
+say("Player tag actor: {player_tagged}")
+say("Player component health: {health}")
+say("Player component name: {display_name}")
+
+// 4. Input action mapping and simulation step
+call game_input_context("gameplay", 10)
+call game_input_bind_button("gameplay", "key_right", "move_right")
+call game_input_bind_button("gameplay", "key_jump", "jump")
+call game_input_bind_axis("gameplay", "axis_horizontal", "move_x", 1, 0.15)
+call game_input_context_enable("gameplay", True)
+
+let step_ok = call game_runtime_step(0.016, ["key_right"], ["key_right"], [], [["axis_horizontal", 0.75]])
+let action_down = call game_input_down("move_right")
+let action_pressed = call game_input_pressed("move_right")
+let horizontal = call game_input_axis("move_x")
+let frame_number = call game_runtime_frame()
+let elapsed = call game_runtime_time()
+
+say("Simulation step: {step_ok}")
+say("Input move_right down: {action_down}")
+say("Input move_right pressed: {action_pressed}")
+say("Horizontal axis: {horizontal}")
+say("Runtime frame: {frame_number}")
+say("Runtime time: {elapsed}")
+
+// 5. Collision geometry and overlap query
+let box_a = call game_aabb2(200, 500, 30, 30)
+let circle_b = call game_circle2(245, 500, 20)
+let overlap_result = call game_collision_overlap_result(box_a, circle_b)
+let overlap_valid = overlap_result nm 0
+let overlap_value = overlap_result nm 1
+let box_3d = call game_aabb3(0, 0, 0, 10, 10, 10)
+let sphere_3d = call game_sphere3(8, 0, 0, 4)
+let overlap_3d = call game_collision_overlap_result(box_3d, sphere_3d)
+say("2D collision query valid: {overlap_valid}")
+say("2D shapes overlap: {overlap_value}")
+say("3D shapes overlap: {overlap_3d nm 1}")
+
+// 6. Camera transforms and visible tile bounds
+let camera = call game_camera_new(960, 640, 8)
+let followed_camera = call game_camera_follow(camera, 480, 320, 0.016)
+let screen_point = call game_camera_world_to_screen(followed_camera, 480, 320)
+let world_point = call game_camera_screen_to_world(followed_camera, screen_point nm 0, screen_point nm 1)
+let tile_bounds = call game_camera_visible_tile_bounds(followed_camera, 32, 1)
+say("Camera screen point: {screen_point}")
+say("Camera round-trip world point: {world_point}")
+say("Visible tile bounds: {tile_bounds}")
+
+// 7. Inventory and stack operations
+let potion = call game_item_definition_new(1, "Energy Cell", True, 10)
+let registry = [potion]
+let inventory = call game_inventory_new(4)
+let insert_result = call game_inventory_insert_result(inventory, 1, 13, registry)
+let inventory_after_insert = insert_result nm 1
+let item_count = call game_inventory_count(inventory_after_insert, 1)
+let remove_result = call game_inventory_remove_result(inventory_after_insert, 1, 3, registry)
+let remaining_items = call game_inventory_count(remove_result nm 1, 1)
+say("Inventory insert accepted: {insert_result nm 0}")
+say("Inventory count after insert: {item_count}")
+say("Inventory count after remove: {remaining_items}")
+
+// 8. Snapshot round-trip
+let snapshot = call game_runtime_snapshot()
+let snapshot_saved = call game_runtime_entity_set_position(player, 220, 260, 0)
+let restore_ok = call game_runtime_restore(snapshot)
+let restored_position = call game_runtime_entity_position(player)
+say("Snapshot restore: {restore_ok}")
+say("Player position after restore: {restored_position}")
+
+// 9. Multiple-scene activation and cleanup
+call game_runtime_scene_activate(scene_menu)
+let switched_scene = call game_runtime_scene_active()
+call game_runtime_scene_activate(scene_main)
+let returned_scene = call game_runtime_scene_active()
+say("Switched to second scene: {switched_scene}")
+say("Returned to arena: {returned_scene}")
+
+// Render the restored active scene to the browser canvas.
+call game_frame_clear("#101827")
+call game_draw_text(32, 42, 26, "#FFFFFF", "ARQON GAME")
+call game_draw_text(32, 72, 14, "#9FB3C8", "Runtime / entities / input / collision / camera / inventory / snapshots")
+call game_draw_line(32, 92, 928, 92, 2, "#34465E")
+call game_runtime_render()
+call game_frame_present()
+
+say("=== TEST PROGRAM FINISHED ===")
