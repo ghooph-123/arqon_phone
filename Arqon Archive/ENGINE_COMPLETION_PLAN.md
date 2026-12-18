@@ -255,3 +255,27 @@ For PR #9 branch revision 3e8c5e250d4f582afe7d2a978c142e0ddfa9f74b, Linux CI pas
 PR #9 was squash-merged into main at 4011bbd6094f5242e45721d346247f2857817db7. Main-branch verification then passed: browser build, Engine/Game/browser integration, WASM build/runtime, website preparation and deployment in run 50289243264; Windows Engine/Game/Studio checks in run 50289243265. The main deploy job completed successfully and published https://ghooph-123.github.io/arqon_project/. The latest documentation-only main commit is 01ab5f2881533b423e43f0e6cabc662dc4f7c27a.
 
 Passing CI verifies the tested scenarios and revision; it is not proof that no undiscovered defects remain.
+
+
+## 13. Runtime inventory and interaction bridge — 18 December 2026
+
+PR #10 was squash-merged into main at 8ab141bd7f0a7dea0a66f6d9d750db3df38c3f7f.
+
+### Added
+
+- BrowserGameHost now owns an ItemRegistry and exposes item registration to Arqon.
+- Entity inventories are stored as the arqon.inventory component. Arqon can create an inventory, atomically insert/remove complete amounts, query counts, and inspect slot contents.
+- Inventory components are part of scene snapshots. Item definitions remain host-level configuration and must be registered by game code before restoring inventory snapshots in a fresh host.
+- The browser host exposes Interactable components, InteractionSystem registration, and generic interaction request submission.
+- InteractionSystem validates source/target availability and the target's allowed action list, then emits game.interaction.accepted or game.interaction.rejected. It deliberately does not execute game-specific behavior.
+- Added libraries/game_inventory_interaction_example.arq and browser-host integration coverage for inventory atomicity, slot layout, snapshot restoration, and accepted/rejected interactions.
+
+Game library manifest version: 0.11.0. Browser WASM cache keys: v41.
+
+### Verification
+
+Main browser workflow 50290893957 completed successfully, including Engine tests, canonical examples, Game Runtime tests, browser-host integration, full user-program regression, WASM build/runtime, website preparation, and deployment. Main Windows workflow 50290894039 completed successfully, including Engine, Game Runtime, foundation example, and Desktop Studio integration.
+
+The deployed site is https://ghooph-123.github.io/arqon_project/.
+
+Passing CI verifies tested scenarios, not the absence of all possible defects.
