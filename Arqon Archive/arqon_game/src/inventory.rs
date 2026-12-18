@@ -42,7 +42,9 @@ impl Inventory {
     /// Inserts the entire amount or leaves the inventory unchanged.
     pub fn insert(&mut self, item: ItemId, amount: u32, registry: &ItemRegistry) -> Result<(), String> {
         if amount == 0 { return Err("Item amount must be greater than zero".into()); }
+        self.validate(registry)?;
         let definition = registry.get(item).ok_or_else(|| "Item is not registered".to_string())?;
+        definition.validate()?;
         let mut next = self.slots.clone();
         let stack_limit = if definition.stackable { definition.max_stack } else { 1 };
         let mut remaining = amount;
@@ -79,7 +81,9 @@ impl Inventory {
     /// Removes the entire amount or leaves the inventory unchanged.
     pub fn remove(&mut self, item: ItemId, amount: u32, registry: &ItemRegistry) -> Result<(), String> {
         if amount == 0 { return Err("Item amount must be greater than zero".into()); }
-        if registry.get(item).is_none() { return Err("Item is not registered".into()); }
+        self.validate(registry)?;
+        let definition = registry.get(item).ok_or_else(|| "Item is not registered".to_string())?;
+        definition.validate()?;
         if self.count(item) < amount as u64 { return Err("Not enough items in inventory".into()); }
 
         let mut remaining = amount;
@@ -104,6 +108,7 @@ impl Inventory {
         for stack in self.slots.iter().flatten() {
             let definition = registry.get(stack.item)
                 .ok_or_else(|| "Inventory contains an unregistered item".to_string())?;
+            definition.validate()?;
             let limit = if definition.stackable { definition.max_stack } else { 1 };
             if stack.count == 0 || stack.count > limit {
                 return Err(format!(
@@ -181,5 +186,29 @@ mod tests {
         inventory.insert(ItemId(2), 2, &registry).unwrap();
         assert_eq!(inventory.slots.iter().flatten().count(), 2);
         assert!(inventory.slots.iter().flatten().all(|stack| stack.count == 1));
+    }
+}
+
+
+#[cfg(test)]
+mod audit_integrity_tests {
+    use super::*;
+    use crate::ItemDefinition;
+
+    #[test]
+    fn mutations_reject_previously_corrupted_inventory_without_changing_it() {
+        let mut registry = ItemRegistry::new();
+        let mut item = ItemDefinition::new(ItemId(9), "Valid item");
+        item.stackable = true;
+        item.max_stack = 10;
+        registry.register(item).unwrap();
+        let mut inventory = Inventory::new(2).unwrap();
+        inventory.insert(ItemId(9), 2, &registry).unwrap();
+        inventory.slots[0] = Some(ItemStack { item: ItemId(9), count: 0 });
+        let before = inventory.clone();
+        assert!(inventory.insert(ItemId(9), 1, &registry).is_err());
+        assert_eq!(inventory, before);
+        assert!(inventory.remove(ItemId(9), 1, &registry).is_err());
+        assert_eq!(inventory, before);
     }
 }
