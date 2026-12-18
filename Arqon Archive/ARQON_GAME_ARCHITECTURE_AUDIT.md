@@ -23,7 +23,7 @@
 - `snapshot`: versioned snapshot validation, bounded encoding, decoding, and restore.
 - `input`: named contexts, priority, button/axis bindings, and resolved action frames.
 - `collision` and `physics`: validated 2D/3D shape queries, transform-aware colliders, and bounded discrete overlap detection.
-- `render`: renderer-neutral 2D primitives and deterministic scene render extraction.
+- `render`: renderer-neutral 2D primitives, image/sprite assets, and deterministic scene render extraction.
 - `inventory`, `objects`, `interactions`, and `camera`: optional reusable helpers; none is required by every game.
 
 ### Arqon-authored API: `libraries/game.arq`
@@ -34,7 +34,7 @@ The library uses ordinary Arqon syntax. The Rust runtime and host bridge provide
 
 ### Browser host: `arqon_web`
 
-The browser host supplies the `native_game_runtime_*`, `native_game_input_*`, item registry, inventory, and interaction operations to the Engine. It owns the browser-side GameSession and translates renderer-neutral scene data into the Graphics command protocol.
+The browser host supplies the `native_game_runtime_*`, `native_game_input_*`, item registry, inventory, and interaction operations to the Engine. It owns the browser-side GameSession and translates renderer-neutral scene data, including image and sprite-atlas commands, into the Graphics command protocol.
 
 ### Graphics integration
 
@@ -101,7 +101,7 @@ These are known scope limitations, not defects in the generic runtime contract:
 
 1. **Game maturity:** the package remains experimental; it is not a complete production game engine.
 2. **Desktop Game host:** Game currently targets Web. Desktop Studio is an editor/runtime shell, not a native game-window backend.
-3. **Rendering:** Graphics is 2D. Game renders 2D primitives with entity translation, rotation, scale, and an explicit camera state through `game_runtime_render_camera`; 3D rendering and a full autonomous Studio game loop are not implemented.
+3. **Rendering:** Graphics is 2D. Game renders 2D primitives, images, and sprite-atlas regions with entity translation, rotation, scale, and an explicit camera state through `game_runtime_render_camera`; 3D rendering and a full autonomous Studio game loop are not implemented.
 4. **Physics:** the optional fixed-step 2D rigid-body system integrates velocity, acceleration, and gravity and resolves discrete AABB/circle contacts; overlap events can be drained from Arqon. Constraints, continuous collision detection, angular dynamics, rotated box colliders, and a built-in character controller are not implemented.
 5. **Scene loading:** scene activation is explicit. Async streaming, transition effects, additive scene layers, and asset lifecycle management are not implemented.
 6. **Input devices:** Game receives normalized host input. Studio does not yet provide a full device-mapping UI.

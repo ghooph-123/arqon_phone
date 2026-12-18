@@ -654,6 +654,44 @@ impl BrowserGameHost {
                 entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_runtime_entity_draw_image" => (|| {
+                if args.len() != 5 { return Err("entity_draw_image expects ID, width, height, URL, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let width = Self::number(&args, 1)?;
+                let height = Self::number(&args, 2)?;
+                let url = Self::text(&args, 3)?;
+                let layer = Self::number(&args, 4)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D::new(RenderPrimitive2D::Image { url, width, height });
+                let renderable = Renderable2D { layer: layer as i32, ..renderable };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_draw_sprite" => (|| {
+                if args.len() != 9 { return Err("entity_draw_sprite expects ID, source rectangle, destination size, URL, and layer".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let source_x = Self::number(&args, 1)?;
+                let source_y = Self::number(&args, 2)?;
+                let source_width = Self::number(&args, 3)?;
+                let source_height = Self::number(&args, 4)?;
+                let width = Self::number(&args, 5)?;
+                let height = Self::number(&args, 6)?;
+                let url = Self::text(&args, 7)?;
+                let layer = Self::number(&args, 8)?;
+                if layer.fract() != 0.0 || layer < i32::MIN as f64 || layer > i32::MAX as f64 { return Err("Render layer must be a 32-bit integer".into()); }
+                let renderable = Renderable2D::new(RenderPrimitive2D::Sprite {
+                    url, source_x, source_y, source_width, source_height, width, height,
+                });
+                let renderable = Renderable2D { layer: layer as i32, ..renderable };
+                renderable.validate()?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity_mut(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                entity.set_component(RENDERABLE_2D_COMPONENT, &renderable)?;
+                Ok(Value::Bool(true))
+            })(),
             "native_game_runtime_render_frame" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_frame expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
@@ -723,6 +761,14 @@ impl BrowserGameHost {
                 RenderPrimitive2D::Text { value, size, color } => {
                     let safe_text = value.replace('\n', " ").replace('\r', " ");
                     commands.push_str(&format!("@ARQON_GFX|text|0|0|{size}|{color}|{safe_text}\n"));
+                }
+                RenderPrimitive2D::Image { url, width, height } => {
+                    commands.push_str(&format!("@ARQON_GFX|image|0|0|{width}|{height}|{url}\n"));
+                }
+                RenderPrimitive2D::Sprite {
+                    url, source_x, source_y, source_width, source_height, width, height,
+                } => {
+                    commands.push_str(&format!("@ARQON_GFX|sprite|{source_x}|{source_y}|{source_width}|{source_height}|0|0|{width}|{height}|{url}\n"));
                 }
             }
             commands.push_str("@ARQON_GFX|pop_state\n");
@@ -997,6 +1043,20 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|text|0|0|18|#ffeeaa|Hello"));
         assert!(output.contains("@ARQON_GFX|push_state"));
         assert!(output.contains("@ARQON_GFX|pop_state"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn documented_game_sprite_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_sprite_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|image|0|0|256|64|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|sprite|0|0|16|16|0|0|64|64|./assets/game_sprite_sheet.svg"));
+        assert!(output.contains("@ARQON_GFX|sprite|32|0|16|16|0|0|48|48|./assets/game_sprite_sheet.svg"));
         assert!(output.contains("@ARQON_GFX|present"));
     }
 

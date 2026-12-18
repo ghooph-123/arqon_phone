@@ -15,6 +15,16 @@ pub enum RenderPrimitive2D {
     Circle { radius: f64, color: String },
     Line { to: [f64; 2], width: f64, color: String },
     Text { value: String, size: f64, color: String },
+    Image { url: String, width: f64, height: f64 },
+    Sprite {
+        url: String,
+        source_x: f64,
+        source_y: f64,
+        source_width: f64,
+        source_height: f64,
+        width: f64,
+        height: f64,
+    },
 }
 
 /// Opt-in visual component for an entity. Entities without this component are
@@ -64,6 +74,22 @@ impl Renderable2D {
                 }
                 validate_color(color)?;
             }
+            RenderPrimitive2D::Image { url, width, height } => {
+                validate_asset_url(url)?;
+                positive(*width, "image width")?;
+                positive(*height, "image height")?;
+            }
+            RenderPrimitive2D::Sprite {
+                url, source_x, source_y, source_width, source_height, width, height,
+            } => {
+                validate_asset_url(url)?;
+                non_negative(*source_x, "sprite source X")?;
+                non_negative(*source_y, "sprite source Y")?;
+                positive(*source_width, "sprite source width")?;
+                positive(*source_height, "sprite source height")?;
+                positive(*width, "sprite width")?;
+                positive(*height, "sprite height")?;
+            }
         }
         Ok(())
     }
@@ -79,6 +105,26 @@ fn positive(value: f64, label: &str) -> Result<(), String> {
 fn validate_color(color: &str) -> Result<(), String> {
     if color.trim().is_empty() || color.len() > 128 || color.contains('|') || color.chars().any(|character| character == '\n' || character == '\r') {
         return Err("Render color must contain 1 to 128 characters on one line".into());
+    }
+    Ok(())
+}
+
+fn non_negative(value: f64, label: &str) -> Result<(), String> {
+    if !value.is_finite() || value < 0.0 || value > 65_536.0 {
+        return Err(format!("{label} must be finite and between 0 and 65,536"));
+    }
+    Ok(())
+}
+
+fn validate_asset_url(url: &str) -> Result<(), String> {
+    let allowed_scheme = url.starts_with("https://") || url.starts_with("http://");
+    let allowed_relative = url.starts_with("./") || url.starts_with("assets/")
+        || (url.starts_with('/') && !url.starts_with("//"));
+    let has_unsafe_character = url.contains('|') || url.contains('\\')
+        || url.chars().any(|character| character.is_control() || character.is_whitespace());
+    if url.trim().is_empty() || url.len() > 2048 || has_unsafe_character
+        || !(allowed_scheme || allowed_relative) {
+        return Err("Image URL must be a valid HTTP(S) or local asset path of at most 2048 characters".into());
     }
     Ok(())
 }
@@ -316,6 +362,56 @@ mod tests {
             smoothing: 0.0,
         };
         assert!(RenderFrame2D::from_scene_with_camera(&scene, camera).is_err());
+    }
+
+    #[test]
+    fn image_and_sprite_renderables_validate_asset_paths_and_dimensions() {
+        let image = Renderable2D::new(RenderPrimitive2D::Image {
+            url: "./assets/hero.png".into(), width: 64.0, height: 64.0,
+        });
+        assert!(image.validate().is_ok());
+
+        let sprite = Renderable2D::new(RenderPrimitive2D::Sprite {
+            url: "https://cdn.example.test/tiles.png".into(),
+            source_x: 16.0, source_y: 32.0, source_width: 16.0, source_height: 16.0,
+            width: 32.0, height: 32.0,
+        });
+        assert!(sprite.validate().is_ok());
+
+        let invalid_url = Renderable2D::new(RenderPrimitive2D::Image {
+            url: "javascript:alert(1)".into(), width: 64.0, height: 64.0,
+        });
+        assert!(invalid_url.validate().is_err());
+        let protocol_relative = Renderable2D::new(RenderPrimitive2D::Image {
+            url: "//example.test/image.png".into(), width: 64.0, height: 64.0,
+        });
+        assert!(protocol_relative.validate().is_err());
+
+        let invalid_source = Renderable2D::new(RenderPrimitive2D::Sprite {
+            url: "./assets/tiles.png".into(),
+            source_x: -1.0, source_y: 0.0, source_width: 16.0, source_height: 16.0,
+            width: 16.0, height: 16.0,
+        });
+        assert!(invalid_source.validate().is_err());
+    }
+
+    #[test]
+    fn render_frame_extracts_image_and_sprite_components() {
+        let mut scene = scene();
+        let image_id = add_renderable(&mut scene, "background", -1, RenderPrimitive2D::Image {
+            url: "./assets/background.png".into(), width: 640.0, height: 360.0,
+        });
+        let sprite_id = add_renderable(&mut scene, "hero", 1, RenderPrimitive2D::Sprite {
+            url: "./assets/atlas.png".into(),
+            source_x: 16.0, source_y: 0.0, source_width: 16.0, source_height: 16.0,
+            width: 32.0, height: 32.0,
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 2);
+        assert_eq!(frame.items[0].entity_id, image_id);
+        assert_eq!(frame.items[1].entity_id, sprite_id);
+        assert!(matches!(frame.items[0].primitive, RenderPrimitive2D::Image { .. }));
+        assert!(matches!(frame.items[1].primitive, RenderPrimitive2D::Sprite { .. }));
     }
 
     #[test]

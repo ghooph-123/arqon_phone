@@ -22,7 +22,7 @@
 - `snapshot.rs`: versioned generic scene/world snapshot encoding and validation.
 - `interactions.rs`: generic interaction requests and acceptance/rejection events; game-authored systems define behavior.
 - `physics.rs` and `collision.rs`: generic 2D/3D collider geometry and discrete overlap detection.
-- `render.rs`: renderer-neutral extraction of generic 2D render components from the active scene, with deterministic layer/entity ordering.
+- `render.rs`: renderer-neutral extraction of 2D rectangles, circles, lines, text, full images, and source-rectangle sprites from the active scene, with deterministic layer/entity ordering.
 - `inventory.rs` and the item definitions: generic developer-defined item data and stack operations, without built-in item categories or action meanings. The browser host exposes item registration and entity inventory create/insert/remove/count/slot queries; inventory components are included in snapshots, while item definitions must be registered again in a fresh host before restore.
 - `objects.rs`: reusable generic object-definition and instance data structures.
 - `camera.rs`: validated 2D camera follow and world/screen/tile-bound helpers.
@@ -39,7 +39,7 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 - Game session execution is currently driven by explicit `game_runtime_step(...)` calls; Studio does not yet own an autonomous fixed-step loop or device-input mapping UI.
 - Scene creation returns a stable scene ID; `game_runtime_scene_activate`, `game_runtime_scene_remove`, `game_runtime_scene_count`, and `game_runtime_scene_active` manage multiple scenes.
 - `game_runtime_entity_set_transform` and `game_runtime_entity_transform` expose validated 3D position, quaternion rotation, and scale.
-- `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
+- `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, text, images, and sprites. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
 - `game_runtime_render_camera(camera)` uses a five-value camera state from `game_camera_new` / `game_camera_follow` and applies its world-to-viewport offset before emitting Graphics commands.
 - Scene rendering applies entity translation, quaternion-derived 2D rotation, scale, depth, and layer. Camera following remains explicitly controlled by game code; a full automatic Studio game loop remains future work.
 - The browser host registers `FixedStepPhysicsSystem2D` through `game_physics_enable`: a 1/60-second fixed step, at most 8 substeps per host frame, and a bounded 2-second accumulator. The solver integrates velocity, acceleration, and gravity, and resolves discrete AABB/circle contacts with restitution, friction, and positional correction. Continuous collision detection, constraints, angular dynamics, and rotated box colliders are not implemented.
