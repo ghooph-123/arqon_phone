@@ -1079,6 +1079,18 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_game_animated_sprite_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_animated_sprite_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|animated_sprite|16|16|4|8|0|0|96|96|./assets/game_walk_cycle.svg"));
+        assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
     fn documented_game_sprite_example_executes_through_browser_host() {
         let source = include_str!("../../libraries/game_sprite_example.arq");
         let mut host = BrowserGameHost::new();
