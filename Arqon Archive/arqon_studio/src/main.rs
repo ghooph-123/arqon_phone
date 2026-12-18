@@ -5,7 +5,7 @@ use std::sync::{mpsc, Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
-const MAX_GRAPHICS_RUNS: usize = 8;
+const MAX_GRAPHICS_RUNS: usize = 4;
 const MAX_GRAPHICS_COMMANDS: usize = 65_536;
 const MAX_GRAPHICS_COMMAND_BYTES: usize = 16 * 1024 * 1024;
 
