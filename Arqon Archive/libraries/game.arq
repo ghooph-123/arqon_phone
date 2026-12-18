@@ -540,9 +540,9 @@ fn game_inventory_insert_result(inventory, target_item_id, amount, registry): {
     let moved = 0
     lp inventory as slot: {
         ch merged_slot = slot
-        if (slot nm 0) == target_item_id and (slot nm 1) < limit: {
+        if (slot nm 0) == target_target_item_id and (slot nm 1) < limit: {
             ch moved = min(remaining, limit - (slot nm 1))
-            ch merged_slot = [target_item_id, (slot nm 1) + moved]
+            ch merged_slot = [target_target_item_id, (slot nm 1) + moved]
             ch remaining = remaining - moved
         }
         add merged merged_slot
@@ -554,7 +554,7 @@ fn game_inventory_insert_result(inventory, target_item_id, amount, registry): {
         ch filled_slot = slot
         if remaining > 0 and (slot nm 0) == 0: {
             ch moved_empty = min(remaining, limit)
-            ch filled_slot = [target_item_id, moved_empty]
+            ch filled_slot = [target_target_item_id, moved_empty]
             ch remaining = remaining - moved_empty
         }
         add filled filled_slot
