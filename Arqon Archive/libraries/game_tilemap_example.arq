@@ -1,0 +1,25 @@
+// Draw a compact tilemap using a row-major atlas tile list.
+// Tile ID 0 is transparent; IDs 1..N are one-based atlas entries.
+lib graphics
+lib game
+
+call game_window("Arqon Tilemap Demo", 800, 600)
+call game_runtime_scene("tilemap-demo")
+
+let map_entity = call game_runtime_entity("world-map")
+call game_runtime_entity_set_position(map_entity, 120, 120, 0)
+let tiles = [
+    0,0,0,0,0,0,0,0,
+    0,0,0,0,0,0,0,0,
+    1,1,1,1,1,1,1,1,
+    1,2,2,1,1,2,2,1,
+    1,1,1,1,1,1,1,1
+]
+call game_runtime_entity_draw_tilemap(map_entity, 8, 5, 32, 16, 4, tiles, "./assets/game_sprite_sheet.svg", 0)
+
+let player = call game_runtime_entity("player")
+call game_runtime_entity_set_position(player, 220, 184, 1)
+call game_runtime_entity_draw_sprite(player, 32, 0, 16, 16, 32, 32, "./assets/game_sprite_sheet.svg", 1)
+
+call game_runtime_start()
+call game_runtime_render()
