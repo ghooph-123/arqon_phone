@@ -881,6 +881,7 @@ call game_runtime_render()
         ).unwrap();
         assert!(output.contains("@ARQON_GFX|circle|0|0|20|#58a6ff"));
         assert!(output.contains("@ARQON_GFX|line|0|0|800|0|4|#a8b8c8"));
+        assert!(output.contains("game.collision.overlap"));
         assert!(output.contains("@ARQON_GFX|present"));
     }
 
