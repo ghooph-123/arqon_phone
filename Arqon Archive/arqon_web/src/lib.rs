@@ -854,6 +854,43 @@ call game_runtime_render()
     }
 
     #[test]
+    fn arqon_physics_api_integrates_and_resolves_aabb_body_against_static_floor() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_physics_enable", vec![
+            Value::Number(0.0), Value::Number(100.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_scene", vec![Value::Text("physics".into())]).unwrap().unwrap();
+
+        let floor = host.call("native_game_runtime_entity", vec![Value::Text("floor".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_set_position", vec![
+            floor.clone(), Value::Number(0.0), Value::Number(2.0), Value::Number(0.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_collider_aabb", vec![
+            floor, Value::Number(100.0), Value::Number(1.0), Value::Bool(false),
+        ]).unwrap().unwrap();
+
+        let body = host.call("native_game_runtime_entity", vec![Value::Text("body".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_collider_aabb", vec![
+            body.clone(), Value::Number(1.0), Value::Number(1.0), Value::Bool(false),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_rigidbody2d", vec![
+            body.clone(), Value::Number(1.0), Value::Number(0.0), Value::Number(0.0),
+            Value::Number(0.0), Value::Number(0.5), Value::Number(1.0), Value::Bool(false),
+        ]).unwrap().unwrap();
+
+        host.call("native_game_runtime_start", vec![]).unwrap().unwrap();
+        host.call("native_game_runtime_step", vec![
+            Value::Number(0.1), Value::List(vec![]), Value::List(vec![]),
+            Value::List(vec![]), Value::List(vec![]),
+        ]).unwrap().unwrap();
+
+        let position = host.call("native_game_runtime_entity_position", vec![body]).unwrap().unwrap();
+        let Value::List(position) = position else { panic!("expected entity position list") };
+        let Value::Number(y) = position[1] else { panic!("expected numeric Y position") };
+        assert!(y > 0.0 && y < 0.3, "expected resolved body near floor, got y={y}");
+    }
+
+    #[test]
     fn camera_render_bridge_projects_world_positions_into_viewport_space() {
         let source = r##"
 lib game
