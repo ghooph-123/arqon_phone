@@ -252,6 +252,7 @@ impl GameObjectStore {
         transform.validate()?;
         let definition_data = registry.get(definition)
             .ok_or_else(|| "Cannot spawn an unregistered game object definition".to_string())?;
+        definition_data.validate()?;
         let id = GameObjectInstanceId(self.next_id);
         if id.0 == 0 || self.instances.contains_key(&id)
             || self.instances.keys().next_back().is_some_and(|last| last.0 >= id.0) {
