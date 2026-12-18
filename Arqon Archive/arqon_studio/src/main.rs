@@ -5,6 +5,9 @@ use std::sync::{mpsc, Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
+const MAX_GRAPHICS_RUNS: usize = 8;
+const MAX_GRAPHICS_COMMANDS: usize = 65_536;
+const MAX_GRAPHICS_COMMAND_BYTES: usize = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct StudioState {
@@ -44,6 +47,7 @@ struct GraphicsRun {
     width: u32,
     height: u32,
     commands: Vec<GraphicsCommand>,
+    command_bytes: usize,
 }
 
 fn parse_graphics_command(text: &str) -> Option<(String, Vec<String>)> {
@@ -154,12 +158,25 @@ fn route_graphics_output(
         ("Arqon Graphics".to_string(), 800, 600)
     };
 
+    // Drop state for windows the user has already closed and bound the number of
+    // simultaneously retained Graphics windows/runs.
+    if let Ok(mut runs) = state.runs.lock() {
+        runs.retain(|_, run| app.get_webview_window(&run.label).is_some());
+        if !runs.contains_key(run_id) && runs.len() >= MAX_GRAPHICS_RUNS {
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: format!("Graphics window limit reached ({} open windows). Close one and try again.\\n", MAX_GRAPHICS_RUNS),
+            });
+            return true;
+        }
+    }
+
     let label = match ensure_graphics_window(app, run_id, &title, width, height) {
         Ok(label) => label,
         Err(error) => {
             let _ = app.emit("arqon-output", OutputChunk {
                 run_id: run_id.to_string(),
-                text: format!("{error}\n"),
+                text: format!("{error}\\n"),
             });
             return true;
         }
@@ -169,24 +186,46 @@ fn route_graphics_output(
         let Ok(mut runs) = state.runs.lock() else {
             return true;
         };
+        if !runs.contains_key(run_id) && runs.len() >= MAX_GRAPHICS_RUNS {
+            let _ = app.get_webview_window(&label).map(|window| window.close());
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: format!("Graphics window limit reached ({} open windows).\\n", MAX_GRAPHICS_RUNS),
+            });
+            return true;
+        }
         let run = runs.entry(run_id.to_string()).or_insert_with(|| GraphicsRun {
             label: label.clone(),
             title: title.clone(),
             width,
             height,
             commands: Vec::new(),
+            command_bytes: 0,
         });
         run.label = label.clone();
         if kind == "window" {
             run.title = title.clone();
             run.width = width;
-            run.height = height;
+        }
+        if kind == "window" || kind == "clear" {
+            run.commands.clear();
+            run.command_bytes = 0;
+        }
+        let command_bytes = kind.len().saturating_add(args.iter().map(String::len).sum::<usize>()).saturating_add(16);
+        if run.commands.len() >= MAX_GRAPHICS_COMMANDS
+            || run.command_bytes.saturating_add(command_bytes) > MAX_GRAPHICS_COMMAND_BYTES {
+            let _ = app.emit("arqon-output", OutputChunk {
+                run_id: run_id.to_string(),
+                text: "Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().\\n".to_string(),
+            });
+            return true;
         }
         let command = GraphicsCommand {
             sequence: run.commands.len(),
             kind,
             args,
         };
+        run.command_bytes += command_bytes;
         run.commands.push(command.clone());
         GraphicsEvent {
             run_id: run_id.to_string(),
