@@ -773,3 +773,10 @@ fn game_runtime_snapshot(): {
 fn game_runtime_restore(encoded_snapshot): {
     ret call native_game_runtime_restore(encoded_snapshot)
 }
+
+fn game_runtime_entity_draw_line(entity_id, to_x, to_y, width, color, layer): {
+    ret call native_game_runtime_entity_draw_line(entity_id, to_x, to_y, width, color, layer)
+}
+fn game_runtime_entity_draw_text(entity_id, value, size, color, layer): {
+    ret call native_game_runtime_entity_draw_text(entity_id, value, size, color, layer)
+}
