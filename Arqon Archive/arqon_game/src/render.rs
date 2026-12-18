@@ -95,7 +95,7 @@ pub struct RenderTransform2D {
 impl RenderTransform2D {
     pub fn from_transform(transform: Transform3D) -> Result<Self, String> {
         transform.validate()?;
-        let norm = transform.rotation.iter().map(|value| value * value).sum::<f64>().sqrt();
+        let norm = transform.rotation.iter().fold(0.0_f64, |length, value| length.hypot(*value));
         let [x, y, z, w] = transform.rotation.map(|value| value / norm);
         let rotation_radians = (2.0 * (w * z + x * y))
             .atan2(1.0 - 2.0 * (y * y + z * z));
