@@ -532,11 +532,17 @@ impl GameSystem for FixedStepPhysicsSystem2D {
             return Err("Fixed-step physics backlog exceeded 2 seconds".into());
         }
 
+        let available_steps = ((accumulated + 1e-12) / self.fixed_delta_seconds).floor() as usize;
+        let steps_to_run = available_steps.min(self.max_substeps);
+        if steps_to_run == 0 {
+            self.accumulator = accumulated;
+            return Ok(());
+        }
+
         let mut remaining = accumulated;
         let mut staged_world = world.clone();
         let mut staged_events = events.clone();
-        let mut steps = 0usize;
-        while remaining + 1e-12 >= self.fixed_delta_seconds && steps < self.max_substeps {
+        for _ in 0..steps_to_run {
             let subframe = FrameContext {
                 frame: frame.frame,
                 delta_seconds: self.fixed_delta_seconds,
@@ -546,7 +552,6 @@ impl GameSystem for FixedStepPhysicsSystem2D {
             };
             self.solver.update(&mut staged_world, &subframe, &mut staged_events)?;
             remaining = (remaining - self.fixed_delta_seconds).max(0.0);
-            steps += 1;
         }
 
         *world = staged_world;
@@ -621,6 +626,25 @@ mod tests {
         system.update(&mut world, &catch_up, &mut events).unwrap();
         assert!((world.entity(id).unwrap().transform.position[0] - 0.4).abs() < 1e-10);
         assert!((system.pending_time() - 0.1).abs() < 1e-10);
+    }
+
+    #[test]
+    fn fixed_step_physics_reset_and_restore_clear_accumulated_time() {
+        let mut system = FixedStepPhysicsSystem2D::with_timing([0.0, 0.0], 0.1, 4).unwrap();
+        let world = RuntimeWorld::new("accumulator-reset").unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.05, elapsed_seconds: 0.05,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
+        assert!((system.pending_time() - 0.05).abs() < 1e-10);
+        system.on_reset();
+        assert_eq!(system.pending_time(), 0.0);
+        system.update(&mut world.clone(), &frame, &mut EventQueue::default()).unwrap();
+        system.on_restore(10);
+        assert_eq!(system.pending_time(), 0.0);
     }
 
     #[test]
