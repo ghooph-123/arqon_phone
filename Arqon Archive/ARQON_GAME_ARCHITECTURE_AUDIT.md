@@ -227,7 +227,7 @@ The generic runtime now has an opt-in interaction contract:
 - Valid requests become `game.interaction.accepted` events; invalid requests become `game.interaction.rejected` events.
 - Game-authored systems consume accepted events and implement the actual behavior. The core does not decide what "open", "talk", "use", "inspect", or any other action means.
 
-This deliberately does not impose a player model, tile grid, inventory, camera, input device, interaction distance, UI prompt or genre. Target selection and range/visibility checks belong to the game or a separately selected query/physics capability. The new Rust module is still temporary bootstrap code: it must be exposed through an Arqon-authored `.arq` API before it is considered part of the finished developer experience.
+This deliberately does not impose a player model, tile grid, inventory, camera, input device, interaction distance, UI prompt or genre. Target selection and range/visibility checks belong to the game or a separately selected query/physics capability. The Rust module remains temporary bootstrap code. The Arqon-authored `.arq` item API now exposes compact and extended definitions, tags, scalar properties, named actions and action parameters; the Rust registry remains a separate bootstrap implementation and is not the public Arqon data model.
 
 
 ## Generic item actions
