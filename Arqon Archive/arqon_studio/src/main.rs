@@ -7,6 +7,10 @@ use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder
 
 static NEXT_RUN_ID: AtomicU64 = AtomicU64::new(1);
 
+type PendingInputs = Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>;
+type ActiveRuns = Arc<Mutex<HashSet<String>>>;
+type GraphicsRuns = Arc<Mutex<HashMap<String, GraphicsRun>>>;
+
 const MAX_PROGRAM_BYTES: usize = 1_000_000;
 const MAX_LIBRARY_MANIFEST_BYTES: u64 = 1_000_000;
 const MAX_LIBRARY_SOURCE_BYTES: usize = 1_000_000;
@@ -20,13 +24,13 @@ const INPUT_WAIT_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Default)]
 struct StudioState {
-    pending_inputs: Arc<Mutex<HashMap<String, mpsc::Sender<String>>>>,
-    active_runs: Arc<Mutex<HashSet<String>>>,
+    pending_inputs: PendingInputs,
+    active_runs: ActiveRuns,
 }
 
 #[derive(Clone, Default)]
 struct GraphicsState {
-    runs: Arc<Mutex<HashMap<String, GraphicsRun>>>,
+    runs: GraphicsRuns,
 }
 
 #[derive(Clone, Serialize)]
@@ -807,5 +811,65 @@ mod graphics_protocol_tests {
         ] {
             assert!(parse_graphics_command(raw).is_none(), "incomplete command was accepted: {raw}");
         }
+    }
+}
+
+
+#[cfg(test)]
+mod studio_validation_tests {
+    use super::*;
+
+    fn library(name: &str, entry: &str, targets: &[&str], dependencies: &[&str]) -> LibraryMetadata {
+        LibraryMetadata {
+            name: name.to_string(),
+            version: "1.0.0".to_string(),
+            api_version: "1".to_string(),
+            entry: entry.to_string(),
+            description: "test library".to_string(),
+            dependencies: dependencies.iter().map(|value| value.to_string()).collect(),
+            targets: targets.iter().map(|value| value.to_string()).collect(),
+            status: "stable".to_string(),
+            capabilities: vec!["test".to_string()],
+        }
+    }
+
+    #[test]
+    fn graphics_window_parser_preserves_pipe_characters_in_titles() {
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|window|My|Game|640|480").unwrap();
+        assert_eq!(kind, "window");
+        assert_eq!(args, vec!["My|Game", "640", "480"]);
+    }
+
+    #[test]
+    fn graphics_parser_rejects_unknown_and_incomplete_commands() {
+        assert!(parse_graphics_command("@ARQON_GFX|unknown|1").is_none());
+        assert!(parse_graphics_command("@ARQON_GFX|rect|1|2").is_none());
+    }
+
+    #[test]
+    fn graphics_parser_preserves_the_final_text_argument() {
+        let (kind, args) = parse_graphics_command("@ARQON_GFX|text|1|2|hello|14|white|world").unwrap();
+        assert_eq!(kind, "text");
+        assert_eq!(args, vec!["1", "2", "hello", "14", "white|world"]);
+    }
+
+    #[test]
+    fn library_manifest_rejects_path_traversal_and_unknown_targets() {
+        assert!(validate_library_metadata(&[library("graphics", "../outside.arq", &["desktop"], &[])]).is_err());
+        assert!(validate_library_metadata(&[library("graphics", "graphics.arq", &["mobile"], &[])]).is_err());
+    }
+
+    #[test]
+    fn desktop_libraries_cannot_depend_on_web_only_libraries() {
+        let desktop = library("desktop", "desktop.arq", &["desktop"], &["webonly"]);
+        let web_only = library("webonly", "webonly.arq", &["web"], &[]);
+        assert!(validate_library_metadata(&[desktop, web_only]).is_err());
+    }
+
+    #[test]
+    fn game_can_depend_on_graphics_without_making_graphics_mandatory() {
+        let graphics = library("graphics", "graphics.arq", &["web", "desktop"], &[]);
+        let game = library("game", "game.arq", &["web"], &["graphics"]);
+        assert!(validate_library_metadata(&[graphics, game]).is_ok());
     }
 }
