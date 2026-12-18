@@ -444,6 +444,20 @@ mod tests {
     }
 
     #[test]
+    fn render_frame_extracts_animated_sprite_components() {
+        let mut scene = scene();
+        let entity_id = add_renderable(&mut scene, "animated", 0, RenderPrimitive2D::AnimatedSprite {
+            url: "./assets/walk-cycle.png".into(),
+            frame_width: 16.0, frame_height: 16.0, frame_count: 4, fps: 8.0,
+            width: 64.0, height: 64.0,
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 1);
+        assert_eq!(frame.items[0].entity_id, entity_id);
+        assert!(matches!(frame.items[0].primitive, RenderPrimitive2D::AnimatedSprite { frame_count: 4, .. }));
+    }
+
+    #[test]
     fn render_frame_extracts_image_and_sprite_components() {
         let mut scene = scene();
         let image_id = add_renderable(&mut scene, "background", -1, RenderPrimitive2D::Image {
