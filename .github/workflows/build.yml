@@ -1,3 +1,4 @@
+# Trigger a Pages deployment from the main branch.
 name: Build Arqon for browser
 
 on:
