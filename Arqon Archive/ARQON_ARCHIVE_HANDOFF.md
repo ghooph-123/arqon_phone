@@ -482,7 +482,7 @@ CI не заменяет ручную проверку на физическом
 
 ---
 
-# 13. Быстрый старт после возвращения
+# 13. Быстрый старт после возвращения — историческая заметка, заменена разделом 14
 
 Открой сначала:
 1. этот файл;
@@ -509,3 +509,71 @@ call g_platformer_start("Arqon: Большой мир", 20261216)
 Этот пример запускает начальную платформерную сессию через native host API. Он не демонстрирует добычу блоков, инвентарь, крафт или полноценный sandbox gameplay.
 
 **Точка остановки:** Arqon Core v1.0 заморожен; Engine и library loader работают; Game Runtime имеет расширяемые реестры, чанки, процедурную базовую местность, физику, камеру и первый WASM/browser platformer session. Следующий крупный шаг при возвращении — превратить эту сессию в настоящий интерактивный sandbox-runtime с добычей/размещением тайлов, предметами и сохранениями, не ломая Core.
+
+
+# 14. Текущее состояние проекта — 18.12.2026
+
+Этот раздел — актуальная точка входа. Устаревшие платформерные инструкции в разделах 10–13 являются историческими и не описывают текущую архитектуру Game Runtime.
+
+## Каноническое состояние
+
+- Репозиторий: ghooph-123/arqon_project.
+- Рабочая ветка: main.
+- Последний кодовый merge: PR #9, commit 4011bbd6094f5242e45721d346247f2857817db7.
+- Последнее обновление completion plan: commit 37fd00103f2f9e88f13e71c92820a30869db5271.
+- Core v1.0 остаётся замороженным; изменения Game Runtime не должны менять синтаксис или семантику языка.
+- Game library manifest: версия 0.10.0.
+- Browser WASM cache keys: v40.
+
+## Что уже реализовано
+
+1. Общий Game Runtime: сцены, сущности, компоненты, системы, ввод, снимки состояния, render extraction.
+2. Camera-aware rendering через game_runtime_render_camera(camera).
+3. Опциональная 2D-физика: AABB и круговые коллайдеры, масса, скорость, ускорение, гравитация, упругость, трение, сенсоры и коррекция проникновения.
+4. Fixed-step physics в browser host: 1/60 секунды, максимум 8 подшагов за кадр, накопитель с лимитом 2 секунды, сброс накопителя при reset/restore.
+5. События столкновений: game_collision_enable() и game_runtime_events(); события возвращаются как [kind, payload_json, frame].
+6. Исполняемый пример: libraries/game_physics_example.arq.
+
+## Что остаётся вне реализации
+
+- Continuous collision detection.
+- Constraints и angular rigid-body dynamics.
+- Поворачиваемые box colliders.
+- 3D rendering/physics.
+- Native Desktop game windows и автономный Studio game loop.
+- Async scene streaming и Network transport.
+- Полноценный asset pipeline, звук, анимации и редактор игровых ресурсов.
+- Ручная проверка игры пользователем на физическом ПК/телефоне.
+
+Не называть Game завершённым универсальным игровым движком. Текущий результат — расширяемый 2D frame-stepped browser runtime с ограниченной физикой и событиями.
+
+## Последние проверки
+
+Для PR #9 Linux CI прошёл Engine unit tests, canonical examples, Game Runtime tests, browser-host integration, full user-program regression, WASM build/runtime, website preparation и JavaScript syntax checks. Windows CI прошёл Engine tests, Game Runtime tests, Game foundation example и Desktop Studio integration. PR #9 merged в main.
+
+После merge были запущены main-branch CI jobs. Проверить их статус перед утверждением, что main deployment завершён:
+- Browser workflow run: 50289243264.
+- Windows workflow run: 50289243265.
+
+## Файлы, с которых начинать следующий сеанс
+
+1. ENGINE_COMPLETION_PLAN.md — актуальный статус и ограничения.
+2. ARQON_SPEC.md — замороженная спецификация языка.
+3. ARQON_GAME_RUNTIME.md — API и поведение Game Runtime.
+4. ARQON_GAME_ARCHITECTURE_AUDIT.md — архитектурные ограничения.
+5. libraries/GAME.md — публичная документация Game API.
+6. libraries/manifest.json — версии и capabilities.
+7. libraries/game.arq — Arqon API-обёртки.
+8. libraries/game_physics_example.arq — исполняемый пример физики и событий.
+9. arqon_game/src/physics.rs — коллизии, rigid bodies и fixed-step wrapper.
+10. arqon_web/src/lib.rs — browser host и native Game API.
+
+## Правила следующего этапа
+
+- Работать блоками по 2–3 законченных изменения.
+- Сначала изучать текущий main и тесты; не продолжать старые platformer-файлы из исторического раздела.
+- Не менять замороженный Core v1.0.
+- Для каждой новой функции добавлять Rust unit tests и тест реального Arqon-примера.
+- При изменении browser WASM обновлять обе cache keys в site/index.html.
+- Перед merge требовать зелёные Linux/WASM и Windows проверки.
+- Отдельно указывать, что прошло автоматически и что не проверено вручную.
