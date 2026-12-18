@@ -20,7 +20,7 @@
     },
     {
       "name": "game",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "api_version": "1",
       "entry": "game.arq",
       "description": "Genre-neutral game session lifecycle, scenes, entities, simulation clock, 2D/3D collision queries, camera utilities, and Graphics integration.",
@@ -41,6 +41,10 @@
         "scene-management",
         "entity-management",
         "simulation-clock",
+        "input-action-mapping",
+        "entity-components",
+        "snapshot-save-restore",
+        "2d-render-primitives",
         "wasm-host-bridge"
       ]
     }
