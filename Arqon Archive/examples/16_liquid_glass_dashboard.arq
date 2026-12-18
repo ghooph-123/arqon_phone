@@ -1,0 +1,134 @@
+// Arqon Liquid Glass dashboard — rounded translucent UI surfaces.
+lib graphics
+
+call g_window("Arqon — Liquid Glass", 1180, 760)
+call g_clear("#090C12")
+
+// Soft monochrome background layers.
+call g_gradient_rect(0, 0, 1180, 760, "#0A0D13", "#171D27")
+call g_alpha(0.28)
+call g_circle(930, 150, 220, "#64748B")
+call g_circle(230, 690, 190, "#475569")
+call g_circle(650, 390, 260, "#334155")
+call g_alpha(1)
+
+// Background grid accents.
+call g_alpha(0.12)
+call g_line(270, 0, 270, 760, 1, "#CBD5E1")
+call g_line(0, 112, 1180, 112, 1, "#CBD5E1")
+call g_alpha(1)
+
+// Sidebar glass surface.
+call g_shadow("rgba(0,0,0,0.42)", 24, 0, 10)
+call g_glass_panel(22, 22, 220, 716, 26, 18, "#FFFFFF", 0.075, "rgba(255,255,255,0.20)", 1)
+call g_shadow("rgba(0,0,0,0)", 0, 0, 0)
+
+call g_font("Inter, sans-serif", "700")
+call g_text(52, 70, 23, "#F8FAFC", "ARQON")
+call g_font("Inter, sans-serif", "400")
+call g_text(52, 91, 9, "#94A3B8", "CREATIVE ENVIRONMENT")
+call g_text(48, 148, 10, "#718096", "WORKSPACE")
+
+call g_glass_panel(38, 166, 188, 44, 14, 12, "#FFFFFF", 0.12, "rgba(255,255,255,0.24)", 1)
+call g_round_rect(38, 166, 3, 44, 2, "#E2E8F0")
+call g_text(60, 194, 14, "#FFFFFF", "Overview")
+call g_text(60, 245, 14, "#AAB6C5", "Projects")
+call g_text(60, 290, 14, "#AAB6C5", "Analytics")
+call g_text(60, 335, 14, "#AAB6C5", "Library")
+call g_line(48, 378, 216, 378, 1, "rgba(255,255,255,0.12)")
+call g_text(48, 415, 10, "#718096", "PREFERENCES")
+call g_text(60, 458, 14, "#AAB6C5", "Appearance")
+call g_text(60, 503, 14, "#AAB6C5", "Settings")
+
+call g_circle(66, 700, 17, "#475569")
+call g_text(61, 705, 12, "#FFFFFF", "A")
+call g_text(94, 696, 12, "#E2E8F0", "Alex Morgan")
+call g_text(94, 715, 9, "#8795A8", "Personal workspace")
+
+// Main heading.
+call g_font("Inter, sans-serif", "600")
+call g_text(282, 57, 25, "#F8FAFC", "Good morning, Alex")
+call g_font("Inter, sans-serif", "400")
+call g_text(282, 84, 12, "#94A3B8", "Your workspace, quietly in focus.")
+call g_glass_panel(1080, 34, 44, 44, 22, 12, "#FFFFFF", 0.09, "rgba(255,255,255,0.22)", 1)
+call g_circle(1102, 56, 6, "#E2E8F0")
+
+// Large hero glass panel.
+call g_shadow("rgba(0,0,0,0.36)", 28, 0, 12)
+call g_glass_panel(278, 118, 870, 190, 28, 24, "#FFFFFF", 0.095, "rgba(255,255,255,0.28)", 1)
+call g_shadow("rgba(0,0,0,0)", 0, 0, 0)
+call g_text(316, 157, 10, "#AAB8CA", "YOUR WORKSPACE")
+call g_font("Inter, sans-serif", "600")
+call g_text(316, 207, 32, "#F8FAFC", "Everything in one place.")
+call g_font("Inter, sans-serif", "400")
+call g_text(316, 235, 13, "#B7C2D0", "A calm space to build, explore and create.")
+call g_glass_panel(316, 258, 148, 34, 17, 10, "#FFFFFF", 0.88, "rgba(255,255,255,0.65)", 1)
+call g_text(338, 280, 11, "#111827", "Explore projects")
+
+// Three compact glass statistic cards.
+call g_glass_panel(278, 330, 274, 126, 22, 16, "#FFFFFF", 0.075, "rgba(255,255,255,0.20)", 1)
+call g_glass_panel(576, 330, 274, 126, 22, 16, "#FFFFFF", 0.075, "rgba(255,255,255,0.20)", 1)
+call g_glass_panel(874, 330, 274, 126, 22, 16, "#FFFFFF", 0.075, "rgba(255,255,255,0.20)", 1)
+
+call g_text(302, 365, 10, "#91A0B3", "TOTAL PROJECTS")
+call g_font("Inter, sans-serif", "600")
+call g_text(302, 411, 32, "#F8FAFC", "24")
+call g_font("Inter, sans-serif", "400")
+call g_text(302, 436, 10, "#91A0B3", "+ 3 this month")
+
+call g_text(600, 365, 10, "#91A0B3", "ACTIVE SESSIONS")
+call g_font("Inter, sans-serif", "600")
+call g_text(600, 411, 32, "#F8FAFC", "08")
+call g_font("Inter, sans-serif", "400")
+call g_text(600, 436, 10, "#91A0B3", "Across 4 projects")
+
+call g_text(898, 365, 10, "#91A0B3", "STORAGE USED")
+call g_font("Inter, sans-serif", "600")
+call g_text(898, 411, 32, "#F8FAFC", "68%")
+call g_font("Inter, sans-serif", "400")
+call g_round_rect(898, 431, 220, 5, 3, "rgba(255,255,255,0.12)")
+call g_round_rect(898, 431, 150, 5, 3, "#DCE4EF")
+
+// Lower activity and chart panels.
+call g_glass_panel(278, 478, 510, 238, 22, 18, "#FFFFFF", 0.07, "rgba(255,255,255,0.20)", 1)
+call g_glass_panel(812, 478, 336, 238, 22, 18, "#FFFFFF", 0.07, "rgba(255,255,255,0.20)", 1)
+
+call g_font("Inter, sans-serif", "600")
+call g_text(304, 516, 16, "#F1F5F9", "Recent activity")
+call g_font("Inter, sans-serif", "400")
+call g_text(304, 537, 9, "#8190A3", "YOUR LATEST WORKSPACE EVENTS")
+call g_line(304, 552, 762, 552, 1, "rgba(255,255,255,0.12)")
+call g_circle(314, 580, 4, "#E2E8F0")
+call g_text(332, 584, 11, "#E2E8F0", "Project Aurora updated")
+call g_text(332, 601, 9, "#8190A3", "Today, 10:42 AM")
+call g_line(304, 618, 762, 618, 1, "rgba(255,255,255,0.10)")
+call g_circle(314, 646, 4, "#AAB7C7")
+call g_text(332, 650, 11, "#E2E8F0", "New workspace created")
+call g_text(332, 667, 9, "#8190A3", "Yesterday, 4:18 PM")
+
+call g_font("Inter, sans-serif", "600")
+call g_text(838, 516, 16, "#F1F5F9", "Weekly overview")
+call g_font("Inter, sans-serif", "400")
+call g_text(838, 537, 9, "#8190A3", "ACTIVITY THIS WEEK")
+call g_line(840, 576, 1120, 576, 1, "rgba(255,255,255,0.10)")
+call g_line(840, 620, 1120, 620, 1, "rgba(255,255,255,0.10)")
+call g_line(840, 664, 1120, 664, 1, "rgba(255,255,255,0.10)")
+call g_line(850, 642, 895, 615, 3, "#E2E8F0")
+call g_line(895, 615, 940, 630, 3, "#E2E8F0")
+call g_line(940, 630, 985, 588, 3, "#E2E8F0")
+call g_line(985, 588, 1030, 605, 3, "#E2E8F0")
+call g_line(1030, 605, 1075, 570, 3, "#E2E8F0")
+call g_circle(850, 642, 3, "#FFFFFF")
+call g_circle(895, 615, 3, "#FFFFFF")
+call g_circle(940, 630, 3, "#FFFFFF")
+call g_circle(985, 588, 3, "#FFFFFF")
+call g_circle(1030, 605, 3, "#FFFFFF")
+call g_circle(1075, 570, 3, "#FFFFFF")
+call g_text(840, 694, 9, "#8190A3", "MON")
+call g_text(885, 694, 9, "#8190A3", "TUE")
+call g_text(930, 694, 9, "#8190A3", "WED")
+call g_text(975, 694, 9, "#8190A3", "THU")
+call g_text(1020, 694, 9, "#8190A3", "FRI")
+call g_text(1065, 694, 9, "#8190A3", "SAT")
+
+call g_present()
