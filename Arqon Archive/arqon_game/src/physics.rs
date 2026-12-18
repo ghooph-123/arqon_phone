@@ -143,6 +143,7 @@ impl GameSystem for CollisionDetectionSystem {
         }
 
         let candidate_pairs = colliders.len().saturating_mul(colliders.len().saturating_sub(1)) / 2;
+        if colliders.len() < 2 { return Ok(()); }
         if candidate_pairs > Self::MAX_PAIR_CHECKS_PER_FRAME {
             return Err(format!(
                 "Collision broad-phase requires {} pair checks; per-frame limit is {}",
@@ -150,7 +151,7 @@ impl GameSystem for CollisionDetectionSystem {
             ));
         }
 
-        let mut pending_events = events.clone();
+        let mut pending_events: Option<EventQueue> = None;
         let mut emitted = 0usize;
         for left in 0..colliders.len() {
             for right in (left + 1)..colliders.len() {
@@ -161,7 +162,7 @@ impl GameSystem for CollisionDetectionSystem {
                     if emitted > self.max_pairs_per_frame {
                         return Err("Collision pair limit exceeded for this frame".into());
                     }
-                    pending_events.publish(RuntimeEvent::new(
+                    pending_events.get_or_insert_with(|| events.clone()).publish(RuntimeEvent::new(
                         "game.collision.overlap",
                         json!({
                             "a": left_id.0,
@@ -173,7 +174,7 @@ impl GameSystem for CollisionDetectionSystem {
                 }
             }
         }
-        *events = pending_events;
+        if let Some(pending_events) = pending_events { *events = pending_events; }
         Ok(())
     }
 }
