@@ -19,7 +19,8 @@ const backbuffer=document.getElementById("backbuffer"),draw=backbuffer.getContex
 const blurCanvas=document.createElement("canvas"),blurDraw=blurCanvas.getContext("2d");
 const commands=new Map(),images=new Map();
 const rejectedImage={image:null,loaded:false,failed:true};
-const MAX_IMAGES=256;
+const MAX_IMAGES=16;
+const MAX_IMAGE_PIXELS=4000000;
 let imageLimitWarned=false;
 let ready=false,framePending=false,pixelRatio=1,logicalWidth=800,logicalHeight=600;
 const num=(v,d=0)=>Number.isFinite(Number(v))?Number(v):d;
@@ -56,9 +57,9 @@ const cssFontWeight=value=>{
 function imageFor(url){
  if(typeof url!=="string"||url.length>4096)return rejectedImage;
  if(!images.has(url)){
-  if(images.size>=MAX_IMAGES){if(!imageLimitWarned){console.warn("Arqon Graphics: image cache limit reached (256 unique URLs)");imageLimitWarned=true;}return rejectedImage;}
+  if(images.size>=MAX_IMAGES){if(!imageLimitWarned){console.warn("Arqon Graphics: image cache limit reached (16 unique URLs)");imageLimitWarned=true;}return rejectedImage;}
   const image=new Image(),entry={image,loaded:false};
-  image.onload=()=>{if(image.width*image.height>16000000){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleRender()};
+  image.onload=()=>{if(image.width*image.height>MAX_IMAGE_PIXELS){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleRender()};
   image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
   images.set(url,entry);image.src=url;
  }
