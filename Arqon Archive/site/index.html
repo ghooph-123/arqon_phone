@@ -446,8 +446,13 @@
         } else audioReport("Не удалось запустить аудиофайл.");
         return;
       }
-      if (result && typeof result.catch === "function") {
-        result.catch(error => {
+      if (result && typeof result.then === "function") {
+        result.then(() => {
+          if (!pendingAudio.size) {
+            audioEnableButton.hidden = true;
+            audioUnlockNoticeShown = false;
+          }
+        }).catch(error => {
           if (error?.name === "NotAllowedError") {
             if (!audio.ended && audio.src) {
               pendingAudio.add(audio);
@@ -506,6 +511,10 @@
       audio.volume = Math.max(0, Math.min(1, Number(volume) || 0));
       audio.loop = loop === "True" || loop === "true" || loop === "1";
       audio.addEventListener("error", () => audioReport("Ошибка воспроизведения аудиофайла."));
+      audio.addEventListener("ended", () => {
+        pendingAudio.delete(audio);
+        if (audioVoices.get(id) === audio) audioVoices.delete(id);
+      });
       audioVoices.set(id, audio);
       tryPlayAudio(audio);
     }
