@@ -73,20 +73,21 @@ The manifest's `dependencies` list documents and validates package relationships
 
 ## 4. Current packages
 
-### `graphics` — v1.0.0, API 1, stable
+### `graphics` — v1.1.0, API 1, stable
 
-The cross-platform 2D drawing API provides 32 commands across both Web and Desktop renderers:
+The cross-platform 2D drawing API provides 36 commands across both Web and Desktop renderers:
 
 - Scene and frame: `g_window`, `g_clear`, `g_present`.
 - Shapes and paths: `g_rect`, `g_rect_outline`, `g_round_rect`, `g_circle`, `g_circle_outline`, `g_ellipse`, `g_ellipse_outline`, `g_triangle`, `g_arc`, `g_line`, `g_quadratic`, `g_bezier`, `g_gradient_rect`.
 - Text: `g_text`, `g_text_align`, `g_font`.
-- State and effects: `g_alpha`, `g_shadow`, `g_push_state`, `g_pop_state`, `g_clip_rect`.
+- State and effects: `g_alpha`, `g_shadow`, `g_push_state`, `g_pop_state`, `g_clip_rect`, `g_clip_round_rect`, `g_backdrop_blur`, `g_glass_panel`.
+- Rounded surfaces: `g_round_rect_outline`.
 - Transforms and camera: `g_translate`, `g_rotate`, `g_scale`, `g_reset_transform`, `g_camera`.
 - Images and animation: `g_image`, `g_sprite`, `g_animated_sprite`.
 
 Both renderers use logical-pixel coordinates and high-density canvas backing stores. Images load asynchronously and are cached by URL. Sprite sheets support row-major frame animation; an animated sprite is continuously redrawn after it is included in a presented frame. The full API and argument order are documented in `libraries/GRAPHICS.md`.
 
-Audio and a general-purpose animation/timing API are not part of Graphics 1.0.0.
+Audio and a general-purpose animation/timing API are not part of Graphics 1.1.0.
 
 ### `game` — v0.1.0, API 1
 
@@ -120,7 +121,7 @@ The Engine preserves original source line numbers after removing `lib` directive
 
 ### Desktop Studio
 
-Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive. Current graphics/game packages target the Web host; desktop graphics rendering is not implemented yet.
+Desktop Studio reads `libraries/manifest.json`, validates the catalogue, and loads the registered `.arq` sources from the library resource directory (or the development `libraries/` directory). The **Библиотеки** panel lists available packages and inserts the appropriate `lib name` directive. The `graphics` package targets both Web and Desktop. Desktop Studio opens a dedicated graphics window and uses the same ordered command protocol as the browser renderer.
 
 ### Web Studio
 
