@@ -61,16 +61,27 @@ impl RuntimeEvent {
 #[derive(Debug, Clone, Default)]
 pub struct EventQueue {
     events: Vec<RuntimeEvent>,
+    total_bytes: usize,
 }
 
 impl EventQueue {
     pub const MAX_EVENTS: usize = 65_536;
+    pub const MAX_TOTAL_BYTES: usize = 16 * 1024 * 1024;
+
+    fn event_size(event: &RuntimeEvent) -> usize {
+        event.kind.len().saturating_add(event.payload.to_string().len()).saturating_add(24)
+    }
 
     pub fn publish(&mut self, event: RuntimeEvent) -> Result<(), String> {
         event.validate()?;
         if self.events.len() >= Self::MAX_EVENTS {
             return Err("Runtime event queue safety limit reached".into());
         }
+        let event_bytes = Self::event_size(&event);
+        if self.total_bytes.saturating_add(event_bytes) > Self::MAX_TOTAL_BYTES {
+            return Err("Runtime event queue exceeds the 16 MiB total payload limit".into());
+        }
+        self.total_bytes += event_bytes;
         self.events.push(event);
         Ok(())
     }
@@ -82,14 +93,21 @@ impl EventQueue {
     pub fn drain_kind(&mut self, kind: &str) -> Vec<RuntimeEvent> {
         let mut matched = Vec::new();
         let mut remaining = Vec::with_capacity(self.events.len());
+        let mut remaining_bytes = 0usize;
         for event in self.events.drain(..) {
-            if event.kind == kind { matched.push(event); } else { remaining.push(event); }
+            if event.kind == kind { matched.push(event); }
+            else {
+                remaining_bytes = remaining_bytes.saturating_add(Self::event_size(&event));
+                remaining.push(event);
+            }
         }
         self.events = remaining;
+        self.total_bytes = remaining_bytes;
         matched
     }
 
     pub fn drain_all(&mut self) -> Vec<RuntimeEvent> {
+        self.total_bytes = 0;
         std::mem::take(&mut self.events)
     }
 }
@@ -251,6 +269,20 @@ mod tests {
         assert_eq!(*output.lock().unwrap(), vec!["pre", "update-a", "update-b", "late"]);
         assert_eq!(events.len(), 4);
         assert_eq!(scheduler.tick(), 1);
+    }
+
+    #[test]
+    fn event_queue_enforces_aggregate_payload_budget() {
+        let mut events = EventQueue::default();
+        let payload = serde_json::json!({"data": "x".repeat(900_000)});
+        for index in 0..18 {
+            let event = RuntimeEvent::new(format!("event.{index}"), payload.clone(), index).unwrap();
+            let result = events.publish(event);
+            if index < 18 { assert!(result.is_ok()); }
+        }
+        assert!(events.len() < 18);
+        assert!(events.drain_all().len() > 0);
+        assert!(events.publish(RuntimeEvent::new("after-drain", serde_json::json!({}), 1).unwrap()).is_ok());
     }
 
     #[test]
