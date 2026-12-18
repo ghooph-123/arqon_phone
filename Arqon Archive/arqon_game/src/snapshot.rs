@@ -1,9 +1,10 @@
 use crate::scenes::SceneManager;
 use serde::{Deserialize, Serialize};
+use std::io::{self, Write};
 
 pub const GAME_SNAPSHOT_FORMAT: &str = "arqon.game";
 pub const GAME_SNAPSHOT_VERSION: u32 = 1;
-pub const MAX_GAME_SNAPSHOT_BYTES: usize = 64 * 1024 * 1024;
+pub const MAX_GAME_SNAPSHOT_BYTES: usize = 16 * 1024 * 1024;
 
 /// Serializable generic world/scene state. Systems and host input devices are
 /// runtime extensions and are deliberately not serialized into this snapshot.
@@ -14,6 +15,22 @@ pub struct GameSnapshot {
     pub scenes: SceneManager,
     pub elapsed_seconds: f64,
     pub frame: u64,
+}
+
+struct SnapshotWriter { bytes: Vec<u8> }
+
+impl Write for SnapshotWriter {
+    fn write(&mut self, buffer: &[u8]) -> io::Result<usize> {
+        let next_len = self.bytes.len().checked_add(buffer.len())
+            .ok_or_else(|| io::Error::new(io::ErrorKind::Other, "snapshot size overflow"))?;
+        if next_len > MAX_GAME_SNAPSHOT_BYTES {
+            return Err(io::Error::new(io::ErrorKind::Other, "snapshot size limit exceeded"));
+        }
+        self.bytes.extend_from_slice(buffer);
+        Ok(buffer.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> { Ok(()) }
 }
 
 impl GameSnapshot {
@@ -31,17 +48,16 @@ impl GameSnapshot {
 
     pub fn encode(&self) -> Result<String, String> {
         self.validate()?;
-        let encoded = serde_json::to_string(self)
-            .map_err(|error| format!("Could not encode game snapshot: {error}"))?;
-        if encoded.len() > MAX_GAME_SNAPSHOT_BYTES {
-            return Err("Game snapshot exceeds the 64 MiB size limit".into());
-        }
-        Ok(encoded)
+        let mut writer = SnapshotWriter { bytes: Vec::new() };
+        serde_json::to_writer(&mut writer, self)
+            .map_err(|error| format!("Could not encode game snapshot within the 16 MiB limit: {error}"))?;
+        String::from_utf8(writer.bytes)
+            .map_err(|error| format!("Encoded game snapshot was not valid UTF-8: {error}"))
     }
 
     pub fn decode(encoded: &str) -> Result<Self, String> {
         if encoded.len() > MAX_GAME_SNAPSHOT_BYTES {
-            return Err("Game snapshot exceeds the 64 MiB size limit".into());
+            return Err("Game snapshot exceeds the 16 MiB size limit".into());
         }
         let snapshot: Self = serde_json::from_str(encoded)
             .map_err(|error| format!("Invalid game snapshot: {error}"))?;
