@@ -1107,3 +1107,7 @@ fn game_runtime_entity_draw_sprite(entity_id, source_x, source_y, source_width, 
 fn game_runtime_entity_draw_animated_sprite(entity_id, frame_width, frame_height, frame_count, fps, width, height, url, layer): {
     ret call native_game_runtime_entity_draw_animated_sprite(entity_id, frame_width, frame_height, frame_count, fps, width, height, url, layer)
 }
+
+fn game_runtime_entity_draw_tilemap(entity_id, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles, url, layer): {
+    ret call native_game_runtime_entity_draw_tilemap(entity_id, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles, url, layer)
+}

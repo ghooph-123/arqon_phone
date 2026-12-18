@@ -34,6 +34,15 @@ pub enum RenderPrimitive2D {
         width: f64,
         height: f64,
     },
+    Tilemap {
+        url: String,
+        columns: u32,
+        rows: u32,
+        tile_size: f64,
+        atlas_tile_size: u32,
+        atlas_columns: u32,
+        tiles: Vec<u32>,
+    },
 }
 
 /// Opt-in visual component for an entity. Entities without this component are
@@ -113,6 +122,31 @@ impl Renderable2D {
                 }
                 positive(*width, "animated sprite width")?;
                 positive(*height, "animated sprite height")?;
+            }
+            RenderPrimitive2D::Tilemap {
+                url, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles,
+            } => {
+                validate_asset_url(url)?;
+                if *columns == 0 || *rows == 0 || *columns > 256 || *rows > 256
+                    || columns.saturating_mul(*rows) > 10_000 {
+                    return Err("Tilemap dimensions must be 1..256 per axis and at most 10,000 cells".into());
+                }
+                if tiles.len() != (*columns as usize) * (*rows as usize) {
+                    return Err("Tilemap data length must equal columns multiplied by rows".into());
+                }
+                positive(*tile_size, "tilemap tile size")?;
+                if *atlas_tile_size == 0 || *atlas_tile_size > 65_536 || *atlas_columns == 0 || *atlas_columns > 4096 {
+                    return Err("Tile atlas dimensions are outside the supported range".into());
+                }
+                for tile in tiles.iter().copied().filter(|tile| *tile != 0) {
+                    let index = tile - 1;
+                    let source_x = (index % *atlas_columns) as u64 * *atlas_tile_size as u64;
+                    let source_y = (index / *atlas_columns) as u64 * *atlas_tile_size as u64;
+                    if source_x + *atlas_tile_size as u64 > 65_536
+                        || source_y + *atlas_tile_size as u64 > 65_536 {
+                        return Err("Tilemap atlas source rectangle exceeds 65,536 pixels".into());
+                    }
+                }
             }
         }
         Ok(())
@@ -417,6 +451,41 @@ mod tests {
             width: 16.0, height: 16.0,
         });
         assert!(invalid_source.validate().is_err());
+    }
+
+    #[test]
+    fn render_frame_extracts_tilemap_component() {
+        let mut scene = scene();
+        let entity_id = add_renderable(&mut scene, "map", -1, RenderPrimitive2D::Tilemap {
+            url: "./assets/tiles.png".into(), columns: 2, rows: 2, tile_size: 32.0,
+            atlas_tile_size: 16, atlas_columns: 4, tiles: vec![1, 0, 2, 3],
+        });
+        let frame = RenderFrame2D::from_scene(&scene).unwrap();
+        assert_eq!(frame.items.len(), 1);
+        assert_eq!(frame.items[0].entity_id, entity_id);
+        assert!(matches!(frame.items[0].primitive, RenderPrimitive2D::Tilemap { columns: 2, rows: 2, .. }));
+    }
+
+    #[test]
+    fn tilemap_renderables_validate_grid_and_atlas_references() {
+        let valid = Renderable2D::new(RenderPrimitive2D::Tilemap {
+            url: "./assets/tiles.png".into(), columns: 3, rows: 2, tile_size: 32.0,
+            atlas_tile_size: 16, atlas_columns: 4,
+            tiles: vec![1, 2, 0, 3, 4, 1],
+        });
+        assert!(valid.validate().is_ok());
+
+        let invalid_length = Renderable2D::new(RenderPrimitive2D::Tilemap {
+            url: "./assets/tiles.png".into(), columns: 3, rows: 2, tile_size: 32.0,
+            atlas_tile_size: 16, atlas_columns: 4, tiles: vec![1, 2, 3],
+        });
+        assert!(invalid_length.validate().is_err());
+
+        let invalid_atlas_index = Renderable2D::new(RenderPrimitive2D::Tilemap {
+            url: "./assets/tiles.png".into(), columns: 1, rows: 1, tile_size: 32.0,
+            atlas_tile_size: 16, atlas_columns: 1, tiles: vec![5000],
+        });
+        assert!(invalid_atlas_index.validate().is_err());
     }
 
     #[test]
