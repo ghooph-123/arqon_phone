@@ -23,10 +23,8 @@
       "version": "0.7.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, and 2D Graphics rendering.",
-      "dependencies": [
-        "graphics"
-      ],
+      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, and optional 2D Graphics integration.",
+      "dependencies": [],
       "targets": [
         "web"
       ],
