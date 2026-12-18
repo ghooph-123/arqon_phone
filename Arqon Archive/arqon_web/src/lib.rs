@@ -134,7 +134,7 @@ impl BrowserGameHost {
         }
     }
 
-    fn render_commands(frame: &crate::render::RenderFrame2D) -> Result<String, String> {
+    fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
         let mut commands = String::new();
         for item in &frame.items {
             let x = item.transform.position[0];
