@@ -336,7 +336,15 @@ impl GameObjectStore {
         }
         let dt = delta_seconds.min(0.25);
         let mut updates = Vec::new();
-        for instance in self.instances.values().filter(|instance| instance.active) {
+        for (id, instance) in &self.instances {
+            if id.0 == 0 || *id != instance.id {
+                return Err("Game object store contains an inconsistent instance ID".into());
+            }
+            instance.transform.validate()?;
+            if !instance.velocity_x.is_finite() || !instance.velocity_y.is_finite() {
+                return Err("Game object instance velocity must be finite".into());
+            }
+            if !instance.active { continue; }
             let x = instance.transform.x + instance.velocity_x * dt;
             let y = instance.transform.y + instance.velocity_y * dt;
             if !x.is_finite() || !y.is_finite() {
