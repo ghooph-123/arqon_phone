@@ -234,6 +234,48 @@ mod tests {
     }
 
     #[test]
+    fn system_owned_state_is_reconciled_on_reset_and_snapshot_restore() {
+        struct StatefulSystem { ticks: u64 }
+        impl GameSystem for StatefulSystem {
+            fn name(&self) -> &str { "stateful" }
+            fn on_reset(&mut self) { self.ticks = 0; }
+            fn on_restore(&mut self, restored_frame: u64) { self.ticks = restored_frame; }
+            fn update(
+                &mut self,
+                world: &mut RuntimeWorld,
+                _frame: &FrameContext<'_>,
+                _events: &mut EventQueue,
+            ) -> Result<(), String> {
+                self.ticks += 1;
+                if let Some(entity) = world.entities().next().map(|entity| entity.id) {
+                    world.entity_mut(entity).unwrap().components.insert("system.ticks".into(), json!(self.ticks));
+                }
+                Ok(())
+            }
+        }
+
+        let mut session = GameSession::new();
+        session.create_scene("main").unwrap();
+        session.scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "state")).unwrap();
+        session.register_system(StatefulSystem { ticks: 0 }).unwrap();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        let snapshot = session.snapshot().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 2);
+
+        session.restore_snapshot(snapshot).unwrap();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 2);
+
+        session.reset();
+        session.start().unwrap();
+        session.advance(0.01, &InputFrame::default()).unwrap();
+        assert_eq!(session.scenes.active_world().unwrap().entities().next().unwrap().components["system.ticks"], 1);
+    }
+
+    #[test]
     fn session_requires_a_scene_and_rejects_invalid_time() {
         let mut session = GameSession::new();
         assert!(session.start().is_err());
