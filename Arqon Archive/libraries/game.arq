@@ -503,10 +503,17 @@ fn game_inventory_valid(inventory, registry): {
 }
 fn game_inventory_count(inventory, item_id): {
     if type(inventory) != "List": { ret 0 }
+    let target_item_id = item_id
+    if type(target_item_id) == "List" and len(target_item_id) == 1: {
+        ch target_item_id = target_item_id nm 0
+    }
+    if type(target_item_id) == "List": { ret 0 }
     let total = 0
     lp inventory as slot: {
         if type(slot) == "List" and len(slot) == 2: {
-            if (slot nm 0) == item_id: { ch total = total + (slot nm 1) }
+            if type(slot nm 0) == type(target_item_id) and (slot nm 0) == target_item_id: {
+                ch total = total + (slot nm 1)
+            }
         }
     }
     ret total
@@ -548,8 +555,13 @@ fn game_inventory_insert_result(inventory, item_id, amount, registry): {
 fn game_inventory_remove_result(inventory, item_id, amount, registry): {
     if call game_inventory_valid(inventory, registry) == False: { ret [False, inventory, "Invalid inventory or item registry"] }
     if type(amount) != "Number" or amount < 1 or flr(amount) != amount: { ret [False, inventory, "Item amount must be a positive integer"] }
-    if len(call game_item_definition_find(registry, item_id)) != 4: { ret [False, inventory, "Item is not registered"] }
-    if call game_inventory_count(inventory, item_id) < amount: { ret [False, inventory, "Not enough items in inventory"] }
+    let target_item_id = item_id
+    if type(target_item_id) == "List" and len(target_item_id) == 1: {
+        ch target_item_id = target_item_id nm 0
+    }
+    if type(target_item_id) == "List": { ret [False, inventory, "Item ID must be a single value"] }
+    if len(call game_item_definition_find(registry, target_item_id)) != 4: { ret [False, inventory, "Item is not registered"] }
+    if call game_inventory_count(inventory, target_item_id) < amount: { ret [False, inventory, "Not enough items in inventory"] }
     let remaining = amount
     let result = []
     let next_slot = []
@@ -557,12 +569,12 @@ fn game_inventory_remove_result(inventory, item_id, amount, registry): {
     let count = 0
     lp inventory as slot: {
         ch next_slot = slot
-        if (slot nm 0) == item_id: {
+        if type(slot nm 0) == type(target_item_id) and (slot nm 0) == target_item_id: {
             ch taken = min(remaining, slot nm 1)
             ch count = (slot nm 1) - taken
             ch remaining = remaining - taken
             if count == 0: { ch next_slot = [0, 0] }
-            if count > 0: { ch next_slot = [item_id, count] }
+            if count > 0: { ch next_slot = [target_item_id, count] }
         }
         add result next_slot
     }
