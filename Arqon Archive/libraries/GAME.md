@@ -42,6 +42,10 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 | `game_runtime_entity_draw_rect/circle/line/text` | Attach renderer-neutral 2D primitives to entities |
 | `game_runtime_render_frame()` | Extract the active scene's sorted renderer-neutral draw list as JSON text |
 | `game_runtime_render_camera(camera)` | Render the active scene through a camera state returned by `game_camera_new` / `game_camera_follow` |
+| `game_physics_enable(gravity_x, gravity_y)` | Register the optional 2D rigid-body solver before starting the session |
+| `game_runtime_entity_collider_aabb/circle(...)` | Attach an axis-aligned box or circle collider; a collider without a body is static |
+| `game_runtime_entity_rigidbody2d(...)` | Attach mass, velocity, restitution, friction, gravity scale, and static/dynamic state |
+| `game_runtime_entity_body_acceleration(id, x, y)` | Set persistent per-body acceleration |
 | `game_runtime_snapshot()` / `game_runtime_restore(snapshot)` | Save and restore scenes, entities, components, and simulation timing |
 
 Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
@@ -54,7 +58,7 @@ The browser host now connects Arqon-authored scene and entity calls to `GameSess
 
 The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The browser bridge applies entity translation, quaternion-derived 2D rotation, and scale as a scoped Graphics transform. `game_runtime_render_camera(camera)` additionally projects world positions into viewport coordinates; pass the five-value camera state returned by `game_camera_new` or `game_camera_follow`. The camera viewport dimensions and smoothing are validated by the host. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
 
-The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, a complete rigid-body solver, or genre templates. Collision overlap detection is available in the Rust runtime and Arqon-authored collision helpers; it does not resolve motion or forces.
+The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, continuous collision detection, constraints, or angular rigid-body dynamics. The optional 2D solver uses semi-implicit Euler integration and discrete impulse response for axis-aligned boxes and circles. Enable it once with `game_physics_enable` before starting the session. Colliders without a rigid body are treated as static; sensor colliders do not receive physical response. Large frame deltas are capped at 0.25 seconds for integration.
 
 The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
 
