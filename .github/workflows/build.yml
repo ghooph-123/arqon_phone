@@ -393,6 +393,23 @@ jobs:
             }
           }
 
+          const gameRuntimeProgram = [
+            "lib game",
+            'call game_runtime_scene("main")',
+            "call game_runtime_start()",
+            'let player = call game_runtime_entity("player")',
+            "call game_runtime_entity_set_position(player, 10, 20, 0)",
+            "let position = call game_runtime_entity_position(player)",
+            "say(position)",
+            "call game_runtime_step(0.016, [], [], [], [])",
+            "let frame = call game_runtime_frame()",
+            "say(frame)"
+          ].join("\n");
+          const gameRuntimeOutput = run_arqon(gameRuntimeProgram);
+          if (gameRuntimeOutput !== "[10, 20, 0]\n1\n") {
+            throw new Error("Arqon Game runtime WASM regression: " + JSON.stringify(gameRuntimeOutput));
+          }
+
           const expectedListOutput = "3\nOptiFine\nFabric, OptiFine, Sodium, Iris\n";
           if (listOutput !== expectedListOutput) {
             throw new Error("WASM list regression: " + JSON.stringify(listOutput));
