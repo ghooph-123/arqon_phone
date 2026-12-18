@@ -58,6 +58,8 @@ jobs:
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Run native Windows Engine tests
         shell: pwsh
@@ -106,3 +108,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             exit $LASTEXITCODE
           }
+
+      - name: Run Clippy on Windows crates
+        shell: pwsh
+        run: |
+          cargo clippy --manifest-path "$env:ENGINE_MANIFEST" --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --manifest-path "arqon_game/Cargo.toml" --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --manifest-path "arqon_studio/Cargo.toml" --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
