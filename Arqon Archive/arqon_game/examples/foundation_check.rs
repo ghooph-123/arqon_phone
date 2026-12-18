@@ -23,7 +23,7 @@ fn main() -> Result<(), String> {
             }
             let id = world.entities().next().map(|entity| entity.id)
                 .ok_or_else(|| "Expected example entity".to_string())?;
-            let entity = world.entity_mut(id).unwrap();
+            let entity = world.entity_mut(id).ok_or_else(|| "Example entity disappeared".to_string())?;
             let ticks: u64 = entity.component("component-a")?.unwrap_or(0);
             entity.set_component("component-a", &(ticks + 1))?;
             events.publish(RuntimeEvent::new(
@@ -36,7 +36,8 @@ fn main() -> Result<(), String> {
 
     let mut game = GameSession::new();
     let scene = game.create_scene("scene-a")?;
-    game.scenes.active_world_mut().unwrap().spawn(Entity::new(EntityId(0), "entity-a"))?;
+    game.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?
+        .spawn(Entity::new(EntityId(0), "entity-a"))?;
     let mut controls = InputContext::new("context-a", 0)?;
     controls.bind_button("source-a", "action-a")?;
     game.input_map.register_context(controls)?;
@@ -49,8 +50,9 @@ fn main() -> Result<(), String> {
         ..InputFrame::default()
     };
     assert!(game.advance(1.0 / 60.0, &input)?);
-    let entity = game.scenes.active_world().unwrap().entities().next().unwrap();
-    let ticks: u64 = entity.component("component-a")?.unwrap();
+    let world = game.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+    let entity = world.entities().next().ok_or_else(|| "Expected example entity after the frame".to_string())?;
+    let ticks: u64 = entity.component("component-a")?.ok_or_else(|| "Expected component-a after the frame".to_string())?;
     assert_eq!(ticks, 1);
     assert_eq!(game.events.len(), 1);
 
@@ -65,7 +67,8 @@ fn main() -> Result<(), String> {
     use arqon_game::physics::{Collider, ColliderGeometry, CollisionDetectionSystem, COLLIDER_COMPONENT};
     let mut collision_game = GameSession::new();
     collision_game.create_scene("scene-b")?;
-    let collision_world = collision_game.scenes.active_world_mut().unwrap();
+    let collision_world = collision_game.scenes.active_world_mut()
+        .ok_or_else(|| "Collision game has no active scene".to_string())?;
     let mut first = Entity::new(EntityId(0), "entity-b");
     first.set_component(COLLIDER_COMPONENT, &Collider {
         geometry: ColliderGeometry::Circle2 { radius: 4.0 },
@@ -102,7 +105,8 @@ fn main() -> Result<(), String> {
             width: 800.0, height: 600.0, color: "#202020".into(),
         },
     })?;
-    render_game.scenes.active_world_mut().unwrap().spawn(background)?;
+    render_game.scenes.active_world_mut().ok_or_else(|| "Render game has no active scene".to_string())?
+        .spawn(background)?;
     let mut label = Entity::new(EntityId(0), "entity-e");
     label.transform.position = [24.0, 32.0, 0.0];
     label.set_component(RENDERABLE_2D_COMPONENT, &Renderable2D::new(
@@ -110,7 +114,8 @@ fn main() -> Result<(), String> {
             value: "Text".into(), size: 28.0, color: "#ffffff".into(),
         },
     ))?;
-    render_game.scenes.active_world_mut().unwrap().spawn(label)?;
+    render_game.scenes.active_world_mut().ok_or_else(|| "Render game has no active scene".to_string())?
+        .spawn(label)?;
     let render_frame = render_game.render_frame_2d()?;
     assert_eq!(render_frame.scene_name, "scene-c");
     assert_eq!(render_frame.items.len(), 2);
