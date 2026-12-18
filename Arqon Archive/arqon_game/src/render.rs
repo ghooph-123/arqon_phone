@@ -25,6 +25,15 @@ pub enum RenderPrimitive2D {
         width: f64,
         height: f64,
     },
+    AnimatedSprite {
+        url: String,
+        frame_width: f64,
+        frame_height: f64,
+        frame_count: u32,
+        fps: f64,
+        width: f64,
+        height: f64,
+    },
 }
 
 /// Opt-in visual component for an entity. Entities without this component are
@@ -89,6 +98,21 @@ impl Renderable2D {
                 positive(*source_height, "sprite source height")?;
                 positive(*width, "sprite width")?;
                 positive(*height, "sprite height")?;
+            }
+            RenderPrimitive2D::AnimatedSprite {
+                url, frame_width, frame_height, frame_count, fps, width, height,
+            } => {
+                validate_asset_url(url)?;
+                positive(*frame_width, "animation frame width")?;
+                positive(*frame_height, "animation frame height")?;
+                if *frame_count == 0 || *frame_count > 65_536 {
+                    return Err("Animation frame count must be between 1 and 65,536".into());
+                }
+                if !fps.is_finite() || !(1.0..=60.0).contains(fps) {
+                    return Err("Animation FPS must be between 1 and 60".into());
+                }
+                positive(*width, "animated sprite width")?;
+                positive(*height, "animated sprite height")?;
             }
         }
         Ok(())
@@ -393,6 +417,30 @@ mod tests {
             width: 16.0, height: 16.0,
         });
         assert!(invalid_source.validate().is_err());
+    }
+
+    #[test]
+    fn animated_sprite_renderables_validate_frame_timing_and_dimensions() {
+        let valid = Renderable2D::new(RenderPrimitive2D::AnimatedSprite {
+            url: "./assets/walk-cycle.svg".into(),
+            frame_width: 16.0, frame_height: 16.0, frame_count: 4, fps: 8.0,
+            width: 64.0, height: 64.0,
+        });
+        assert!(valid.validate().is_ok());
+
+        let invalid_fps = Renderable2D::new(RenderPrimitive2D::AnimatedSprite {
+            url: "./assets/walk-cycle.svg".into(),
+            frame_width: 16.0, frame_height: 16.0, frame_count: 4, fps: 120.0,
+            width: 64.0, height: 64.0,
+        });
+        assert!(invalid_fps.validate().is_err());
+
+        let invalid_count = Renderable2D::new(RenderPrimitive2D::AnimatedSprite {
+            url: "./assets/walk-cycle.svg".into(),
+            frame_width: 16.0, frame_height: 16.0, frame_count: 0, fps: 8.0,
+            width: 64.0, height: 64.0,
+        });
+        assert!(invalid_count.validate().is_err());
     }
 
     #[test]
