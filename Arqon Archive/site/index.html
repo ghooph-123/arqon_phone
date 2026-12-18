@@ -431,6 +431,7 @@
       return new Promise(resolve => {
         const field = document.createElement("input");
         field.type = "text";
+        field.maxLength = 1_000_000;
         field.className = "terminal-input";
         field.autocomplete = "off";
         field.spellcheck = false;
