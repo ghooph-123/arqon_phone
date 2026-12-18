@@ -655,6 +655,19 @@ fn game_runtime_scene(name): {
     ret call native_game_runtime_scene(name)
 }
 
+fn game_runtime_scene_activate(scene_id): {
+    ret call native_game_runtime_scene_activate(scene_id)
+}
+fn game_runtime_scene_remove(scene_id): {
+    ret call native_game_runtime_scene_remove(scene_id)
+}
+fn game_runtime_scene_count(): {
+    ret call native_game_runtime_scene_count()
+}
+fn game_runtime_scene_active(): {
+    ret call native_game_runtime_scene_active()
+}
+
 fn game_runtime_start(): {
     ret call native_game_runtime_start()
 }
@@ -697,6 +710,13 @@ fn game_runtime_entity_set_position(entity_id, x, y, z): {
 
 fn game_runtime_entity_position(entity_id): {
     ret call native_game_runtime_entity_position(entity_id)
+}
+
+fn game_runtime_entity_set_transform(entity_id, x, y, z, qx, qy, qz, qw, sx, sy, sz): {
+    ret call native_game_runtime_entity_set_transform(entity_id, x, y, z, qx, qy, qz, qw, sx, sy, sz)
+}
+fn game_runtime_entity_transform(entity_id): {
+    ret call native_game_runtime_entity_transform(entity_id)
 }
 
 fn game_runtime_entity_count(): {
