@@ -49,6 +49,25 @@ The browser bridge is an explicit frame-stepping API, not an autonomous continuo
 
 The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
 
+
+## Events and object interactions
+
+The Arqon-authored event layer uses plain list values and a bounded FIFO queue:
+
+- game_event_new(name, source_id, target_id, payload, timestamp) creates a validated event: [name, source_id, target_id, payload, timestamp].
+- game_event_queue_new() creates an empty queue.
+- game_event_queue_push(queue, event) returns [True, updated_queue, ""] or [False, original_queue, error].
+- game_event_queue_take(queue, name) removes the first matching event and returns [True, event, remaining_queue]; a miss returns [False, [], original_queue].
+- Queues are capped at 1024 events. Event payloads may be numbers, text, booleans, or lists.
+
+Interactions use explicit request state:
+
+- game_interaction_request_new(id, source_id, target_id, action, payload) creates a pending request.
+- game_interaction_request_transition(request, status) allows one transition from pending to accepted, rejected, or cancelled.
+- game_interaction_request_event(request, timestamp) converts an accepted request into an event named interaction:<action>. Unaccepted or invalid requests return an empty list.
+
+These helpers are deterministic data operations. They do not silently execute game-specific actions; the game decides whether to accept a request and what to do when its event is consumed.
+
 ## Architecture
 
 Game's public API and reusable behavior are being authored in Arqon. Graphics performs drawing. A future internal Host backend will provide platform services such as native windows, input events, and GPU/device access. Developers should not need to write Rust to use Game.
