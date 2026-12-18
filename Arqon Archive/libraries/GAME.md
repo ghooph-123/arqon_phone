@@ -2,9 +2,12 @@
 
 ## Current library entry point
 
-Connect the library with:
+Use `lib game` to load the Game API. Game simulation, scenes, entities, input, events, inventory, and snapshots do not require Graphics.
+
+The 2D drawing facade delegates to the Graphics library. Import Graphics before Game when using drawing functions:
 
 ```arq
+lib graphics
 lib game
 ```
 
