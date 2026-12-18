@@ -179,7 +179,12 @@ impl RuntimeWorld {
         if self.name.trim().is_empty() || self.name.len() > 1024 || self.entities.len() > Self::MAX_ENTITIES {
             return Err("World metadata or entity count is invalid".into());
         }
+        let max_id = self.entities.keys().map(|id| id.0).max().unwrap_or(0);
+        if self.next_entity_id == 0 || self.next_entity_id <= max_id {
+            return Err("Entity ID allocator is not ahead of existing entities".into());
+        }
         for (id, entity) in &self.entities {
+            if id.0 == 0 { return Err("Entity ID zero is reserved".into()); }
             if *id != entity.id { return Err("Entity map key does not match entity ID".into()); }
             entity.validate()?;
         }
@@ -201,7 +206,13 @@ pub struct InputFrame {
 
 impl InputFrame {
     pub fn validate(&self) -> Result<(), String> {
-        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || !value.is_finite()) {
+        if self.axes.len() > 4096 || self.buttons_down.len() > 4096
+            || self.buttons_pressed.len() > 4096 || self.buttons_released.len() > 4096 {
+            return Err("Input frame exceeds the 4096-entry safety limit".into());
+        }
+        if self.axes.iter().any(|(name, value)| name.trim().is_empty() || name.len() > 128 || !value.is_finite())
+            || self.buttons_down.iter().chain(self.buttons_pressed.iter()).chain(self.buttons_released.iter())
+                .any(|name| name.trim().is_empty() || name.len() > 128) {
             return Err("Input axes must have names and finite values".into());
         }
         if self.pointer_position.is_some_and(|p| !p.iter().all(|v| v.is_finite()))
