@@ -316,7 +316,9 @@ impl GameSystem for PhysicsSystem2D {
                 .ok_or_else(|| "Rigid body component disappeared during query".to_string())?;
             body.validate().map_err(|error| format!("Entity {}: {error}", entity.id.0))?;
             let mut state = BodyState2D { id: entity.id, transform: entity.transform, body };
-            if !body.is_static {
+            if body.is_static {
+                state.body.velocity = [0.0; 2];
+            } else {
                 state.body.velocity[0] += (body.acceleration[0] + self.gravity[0] * body.gravity_scale) * delta;
                 state.body.velocity[1] += (body.acceleration[1] + self.gravity[1] * body.gravity_scale) * delta;
                 state.transform.position[0] += state.body.velocity[0] * delta;
@@ -333,7 +335,7 @@ impl GameSystem for PhysicsSystem2D {
         }
 
         let mut colliders = Vec::<PhysicsCollider2D>::new();
-        for entity in world.entities().filter(|entity| entity.active && entity.has_component(&self_component_key())) {
+        for entity in world.entities().filter(|entity| entity.active && entity.has_component(COLLIDER_COMPONENT)) {
             let collider: Collider = entity.component(COLLIDER_COMPONENT)?
                 .ok_or_else(|| "Collider component disappeared during physics query".to_string())?;
             if !matches!(collider.geometry, ColliderGeometry::Aabb2 { .. } | ColliderGeometry::Circle2 { .. }) {
@@ -451,8 +453,6 @@ impl GameSystem for PhysicsSystem2D {
         Ok(())
     }
 }
-
-fn self_component_key() -> &'static str { COLLIDER_COMPONENT }
 
 #[cfg(test)]
 mod tests {
