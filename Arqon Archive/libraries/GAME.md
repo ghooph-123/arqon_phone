@@ -58,9 +58,16 @@ The Rust Game runtime provides generic session, storage, scheduling, and host-br
 
 ## Generic items and inventory
 
-The generic item and inventory data structures store only developer-defined identifiers, metadata, stack limits, and action names with parameters. The Game core ships no sample items, categories, or predefined action meanings.
+The Arqon-authored item API supports both the original compact definition and an extended metadata definition.
 
-The Game core treats an action as a name plus structured parameters. It does not decide what actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device` mean. A game-specific module interprets those names. The current Rust implementation is still temporary bootstrap code; the public Arqon-authored item API remains future work.
+- `game_item_definition_new(id, name, stackable, max_stack)` keeps the compact four-value format.
+- `game_item_definition_new_full(id, name, stackable, max_stack, tags, properties, actions)` creates an extended definition.
+- Tags are a list of strings. `game_item_definition_has_tag(definition, tag)` checks them case-insensitively.
+- Properties are `[key, scalar_value]` pairs. Values may be numbers, text or booleans. `game_item_definition_find_property(definition, key)` returns `[True, value]` or `[False, []]`.
+- Actions are `[name, parameter_pairs]` entries. `game_item_definition_find_action(definition, name)` returns `[True, action]` or `[False, []]`.
+- Property and action parameter keys must be non-empty text; metadata collections have explicit size limits.
+
+Inventories accept both compact and extended item definitions. The Game core stores and validates action names and parameters but does not assign them built-in meanings. A game-specific module interprets actions such as `restore_health`, `open_gate`, `place_tile` or `activate_device`.
 
 
 ## Arqon-authored collision API (0.3.0)
