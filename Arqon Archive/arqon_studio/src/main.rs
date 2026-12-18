@@ -538,7 +538,7 @@ mod graphics_protocol_tests {
 
     #[test]
     fn graphics_geometry_commands_preserve_every_argument_in_order() {
-        let cases: [(&str, &[&str]); 11] = [
+        let cases: [(&str, &[&str]); 12] = [
             ("@ARQON_GFX|rect|10|20|30|40|#123456", &["10", "20", "30", "40", "#123456"]),
             ("@ARQON_GFX|rect_outline|10|20|30|40|2|#123456", &["10", "20", "30", "40", "2", "#123456"]),
             ("@ARQON_GFX|round_rect|10|20|30|40|6|#123456", &["10", "20", "30", "40", "6", "#123456"]),
@@ -588,7 +588,7 @@ mod graphics_protocol_tests {
 
     #[test]
     fn graphics_transform_and_state_commands_preserve_arguments() {
-        let cases: [(&str, &[&str]); 7] = [
+        let cases: [(&str, &[&str]); 10] = [
             ("@ARQON_GFX|translate|12.5|-8", &["12.5", "-8"]),
             ("@ARQON_GFX|rotate|45", &["45"]),
             ("@ARQON_GFX|scale|2|0.5", &["2", "0.5"]),
