@@ -109,12 +109,17 @@ pub struct InputActionMap {
 
 impl InputActionMap {
     pub const MAX_CONTEXTS: usize = 4096;
+    pub const MAX_TOTAL_BINDINGS: usize = 65_536;
 
     pub fn new() -> Self { Self::default() }
 
     pub fn register_context(&mut self, context: InputContext) -> Result<(), String> {
         if self.contexts.len() >= Self::MAX_CONTEXTS {
             return Err("Input action map exceeds 4096 contexts".into());
+        }
+        let existing_bindings = self.contexts.values().map(|entry| entry.bindings.len()).sum::<usize>();
+        if existing_bindings.saturating_add(context.bindings.len()) > Self::MAX_TOTAL_BINDINGS {
+            return Err("Input action map exceeds 65,536 total bindings".into());
         }
         context.validate()?;
         if self.contexts.contains_key(&context.name) {
@@ -202,6 +207,9 @@ impl InputActionMap {
     pub fn validate(&self) -> Result<(), String> {
         if self.contexts.len() > Self::MAX_CONTEXTS {
             return Err("Input action map exceeds 4096 contexts".into());
+        }
+        if self.contexts.values().map(|context| context.bindings.len()).sum::<usize>() > Self::MAX_TOTAL_BINDINGS {
+            return Err("Input action map exceeds 65,536 total bindings".into());
         }
         for (name, context) in &self.contexts {
             if name != &context.name { return Err("Input context map key does not match its name".into()); }
