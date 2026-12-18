@@ -56,6 +56,33 @@ jobs:
           }
           "ENGINE_MANIFEST=$($manifest.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: Validate bundled Studio library resources
+        shell: pwsh
+        run: |
+          $config = Get-Content "arqon_studio/tauri.conf.json" -Raw | ConvertFrom-Json
+          $manifest = Get-Content "libraries/manifest.json" -Raw | ConvertFrom-Json
+          foreach ($resource in $config.bundle.resources.PSObject.Properties) {
+            $sourcePath = Join-Path "arqon_studio" $resource.Name
+            if (!(Test-Path $sourcePath -PathType Leaf)) {
+              throw "Tauri resource source is missing: $sourcePath"
+            }
+            if (!$resource.Value.StartsWith("libraries/")) {
+              throw "Tauri library resource has an unexpected destination: $($resource.Value)"
+            }
+          }
+          if (!$config.bundle.resources.PSObject.Properties.Name.Contains("../libraries/manifest.json")) {
+            throw "The library manifest is not bundled"
+          }
+          foreach ($library in $manifest.libraries) {
+            if ($library.targets -contains "desktop") {
+              $source = "../libraries/$($library.entry)"
+              $resource = $config.bundle.resources.PSObject.Properties | Where-Object { $_.Name -eq $source }
+              if (!$resource -or $resource.Value -ne "libraries/$($library.entry)") {
+                throw "Desktop library is not bundled: $($library.name)"
+              }
+            }
+          }
+
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
         with:
