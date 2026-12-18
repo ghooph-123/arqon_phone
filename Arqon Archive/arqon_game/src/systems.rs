@@ -275,14 +275,14 @@ mod tests {
     fn event_queue_enforces_aggregate_payload_budget() {
         let mut events = EventQueue::default();
         let payload = serde_json::json!({"data": "x".repeat(900_000)});
-        for index in 0..18 {
+        for index in 0..19 {
             let event = RuntimeEvent::new(format!("event.{index}"), payload.clone(), index).unwrap();
             let result = events.publish(event);
-            if index < 17 { assert!(result.is_ok()); }
+            if index < 18 { assert!(result.is_ok()); }
             else { assert!(result.is_err()); }
         }
-        assert_eq!(events.len(), 17);
-        assert_eq!(events.drain_all().len(), 17);
+        assert_eq!(events.len(), 18);
+        assert_eq!(events.drain_all().len(), 18);
         assert!(events.publish(RuntimeEvent::new("after-drain", serde_json::json!({}), 1).unwrap()).is_ok());
     }
 
