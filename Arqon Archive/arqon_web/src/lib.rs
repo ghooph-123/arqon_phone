@@ -643,7 +643,7 @@ say(frame_number)
     #[test]
     fn game_host_manages_scene_entities_and_session_clock() {
         let mut host = BrowserGameHost::new();
-        assert_eq!(host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Bool(true));
+        assert_eq!(host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap(), Value::Number(1.0));
         assert_eq!(host.call("native_game_runtime_start", vec![]).unwrap().unwrap(), Value::Bool(true));
         let id = host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
         assert_eq!(id, Value::Number(1.0));
