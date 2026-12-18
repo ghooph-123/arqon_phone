@@ -122,6 +122,7 @@ impl GameSession {
     /// Extracts the active scene's renderer-neutral 2D draw list. The host is
     /// responsible for translating this frame into Graphics commands.
     pub fn render_frame_2d(&self) -> Result<crate::render::RenderFrame2D, String> {
+        self.scenes.validate()?;
         let scene = self.scenes.active_scene()
             .ok_or_else(|| "Game session has no active scene".to_string())?;
         crate::render::RenderFrame2D::from_scene(scene)
