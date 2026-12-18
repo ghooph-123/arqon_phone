@@ -1013,6 +1013,88 @@ call game_runtime_render()
     }
 
     #[test]
+    fn arqon_inventory_api_manages_items_and_survives_snapshot_restore() {
+        let source = r##"
+lib game
+call game_item_register(1, "wood", True, 64)
+call game_runtime_scene("inventory")
+let player = call game_runtime_entity("player")
+call game_runtime_entity_inventory_create(player, 2)
+call game_runtime_entity_inventory_insert(player, 1, 70)
+let before = call game_runtime_entity_inventory_count(player, 1)
+let saved = call game_runtime_snapshot()
+call game_runtime_entity_inventory_remove(player, 1, 65)
+let after_remove = call game_runtime_entity_inventory_count(player, 1)
+call game_runtime_restore(saved)
+let after_restore = call game_runtime_entity_inventory_count(player, 1)
+say(before)
+say(after_remove)
+say(after_restore)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "70\n5\n70\n");
+    }
+
+    #[test]
+    fn runtime_inventory_insert_is_atomic_and_exposes_slot_layout() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_item_register", vec![
+            Value::Number(1.0), Value::Text("wood".into()), Value::Bool(true), Value::Number(64.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_scene", vec![Value::Text("inventory".into())]).unwrap().unwrap();
+        let entity = host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_inventory_create", vec![
+            entity.clone(), Value::Number(2.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_inventory_insert", vec![
+            entity.clone(), Value::Number(1.0), Value::Number(70.0),
+        ]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_entity_inventory_insert", vec![
+            entity.clone(), Value::Number(1.0), Value::Number(100.0),
+        ]).unwrap().is_err());
+        let count = host.call("native_game_runtime_entity_inventory_count", vec![
+            entity.clone(), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        assert_eq!(count, Value::Number(70.0));
+        let slots = host.call("native_game_runtime_entity_inventory_slots", vec![entity]).unwrap().unwrap();
+        assert_eq!(slots, Value::List(vec![
+            Value::List(vec![Value::Number(1.0), Value::Number(64.0)]),
+            Value::List(vec![Value::Number(1.0), Value::Number(6.0)]),
+        ]));
+    }
+
+    #[test]
+    fn arqon_interaction_api_emits_accepted_and_rejected_events() {
+        let source = r##"
+lib game
+call game_runtime_scene("interactions")
+let actor = call game_runtime_entity("actor")
+let door = call game_runtime_entity("door")
+call game_runtime_entity_interactable(door, ["open"])
+call game_interactions_enable()
+call game_runtime_interact("request-1", actor, door, "open", "{\"key\":\"brass\"}")
+call game_runtime_interact("request-2", actor, door, "hack", "null")
+call game_runtime_start()
+call game_runtime_step(0.016, [], [], [], [])
+let events = call game_runtime_events()
+say(events)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("game.interaction.accepted"));
+        assert!(output.contains("game.interaction.rejected"));
+        assert!(output.contains("brass"));
+        assert!(output.contains("does not allow"));
+    }
+
+    #[test]
     fn arqon_collision_event_wrappers_execute_in_user_program() {
         let source = r##"
 lib game
