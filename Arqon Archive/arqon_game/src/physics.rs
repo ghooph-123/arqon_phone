@@ -150,6 +150,7 @@ impl GameSystem for CollisionDetectionSystem {
             ));
         }
 
+        let mut pending_events = events.clone();
         let mut emitted = 0usize;
         for left in 0..colliders.len() {
             for right in (left + 1)..colliders.len() {
@@ -160,7 +161,7 @@ impl GameSystem for CollisionDetectionSystem {
                     if emitted > self.max_pairs_per_frame {
                         return Err("Collision pair limit exceeded for this frame".into());
                     }
-                    events.publish(RuntimeEvent::new(
+                    pending_events.publish(RuntimeEvent::new(
                         "game.collision.overlap",
                         json!({
                             "a": left_id.0,
@@ -172,6 +173,7 @@ impl GameSystem for CollisionDetectionSystem {
                 }
             }
         }
+        *events = pending_events;
         Ok(())
     }
 }
