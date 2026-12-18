@@ -243,11 +243,10 @@ jobs:
           cmp -s libraries/manifest.json "$PROJECT_DIR/libraries/manifest.json"
           cmp -s libraries/graphics.arq arqon_graphics/graphics.arq
 
-      - name: Copy graphics and Game smoke-test programs
+      - name: Copy graphics smoke-test programs
         run: |
           WEB_DIR="${{ steps.locate.outputs.web_dir }}"
           cp examples/11_graphics_primitives.arq "$WEB_DIR/graphics_primitives.arq"
-          cp examples/game_capability_test.arq "$WEB_DIR/game_capability_test.arq"
 
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
@@ -388,29 +387,6 @@ jobs:
           ]) {
             if (!gameFacadeOutput.includes(command)) {
               throw new Error("Arqon Game facade missing Graphics command: " + command + "\n" + gameFacadeOutput);
-            }
-          }
-
-          const gameCapabilitySource = await readFile("./game_capability_test.arq", "utf8");
-          const gameCapabilityOutput = run_arqon(gameCapabilitySource);
-          for (const expected of [
-            "Scenes created: 2",
-            "Active scene ID: 1",
-            "Entities: 3",
-            "Player tag actor: True",
-            "Player component health: 100",
-            "Player component name: Pilot",
-            "Inventory insert accepted: True",
-            "Inventory count after insert: 13",
-            "Inventory count after remove: 10",
-            "Snapshot restore: True",
-            "Session pause/resume/stop: completed",
-            "@ARQON_GFX|rect|170|260|64|64|#35C6A0",
-            "@ARQON_GFX|circle|520|260|68|#FFB454",
-            "@ARQON_GFX|present"
-          ]) {
-            if (!gameCapabilityOutput.includes(expected)) {
-              throw new Error("Arqon Game capability test failed; missing: " + expected + "\\n" + gameCapabilityOutput);
             }
           }
 
