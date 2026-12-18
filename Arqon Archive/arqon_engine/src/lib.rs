@@ -3017,7 +3017,7 @@ say(echoed)"#,
                 }
             },
         ).unwrap();
-        assert_eq!(outcome.output, "Arqon\\n");
+        assert_eq!(outcome.output, "Arqon\n");
         assert!(outcome.prompt.is_none());
     }
 
