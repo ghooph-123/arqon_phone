@@ -63,7 +63,7 @@ jobs:
           cargo test --manifest-path "$ENGINE_MANIFEST"
 
       - name: Run the Game runtime unit tests
-        run: cargo test --manifest-path "Arqon Archive/arqon_game/Cargo.toml" --all-targets
+        run: cargo test --manifest-path "arqon_game/Cargo.toml" --all-targets
 
       - name: Test full user program against Rust Engine
         run: |
