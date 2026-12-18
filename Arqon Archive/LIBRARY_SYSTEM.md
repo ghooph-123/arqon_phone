@@ -139,7 +139,7 @@ Important limits enforced by the current implementation include:
 | Input bindings across contexts | 65,536 |
 | Runtime events | 65,536 events and 16 MiB aggregate payload |
 | One runtime event payload | 1 MiB |
-| Encoded Game snapshot | 64 MiB |
+| Encoded Game snapshot | 16 MiB |
 | Collision candidate pairs per frame | 1,000,000 |
 | Rendered Graphics command stream | 16 MiB |
 
