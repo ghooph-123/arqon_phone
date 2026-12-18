@@ -1,4 +1,5 @@
-lib graphics
+// Arqon Game library.
+// Import `graphics` separately when rendering is required.
 
 // Arqon Game 2D rendering facade.
 // Scene simulation and entity management are being connected in later stages.
