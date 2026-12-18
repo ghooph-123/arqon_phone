@@ -25,6 +25,8 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 | `game_camera_world_to_screen(camera, x, y)` | Convert world coordinates to screen coordinates |
 | `game_camera_screen_to_world(camera, x, y)` | Convert screen coordinates to world coordinates |
 | `game_camera_visible_tile_bounds(camera, tile_size, margin)` | Calculate inclusive visible tile bounds |
+| `game_event_queue_count(queue)` / `game_event_queue_has(queue, name)` / `game_event_queue_find(queue, name)` | Inspect queued events without removing them; `find` returns `[found, event, index]` |
+| `game_interaction_request_accept/reject/cancel(request)` | Resolve a pending interaction request with the corresponding status |
 | `game_runtime_scene(name)` / `game_runtime_start()` | Create a scene and start its simulation session |
 | `game_runtime_step(delta, down, pressed, released, axes)` | Advance one frame with normalized host input |
 | `game_input_context`, `game_input_bind_button`, `game_input_bind_axis` | Map host-neutral controls to game-defined actions |
