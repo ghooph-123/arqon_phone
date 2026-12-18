@@ -383,6 +383,8 @@
     let graphicsCommandOverflow = false;
     const MAX_GRAPHICS_COMMANDS = 65536;
     const MAX_GRAPHICS_COMMAND_BYTES = 16 * 1024 * 1024;
+    const MAX_GRAPHICS_IMAGES = 16;
+    const MAX_GRAPHICS_IMAGE_PIXELS = 4_000_000;
     let graphicsImageLimitWarned = false;
     const rejectedGraphicsImage = {image:null,loaded:false,failed:true};
     let graphicsAnimationFrame = 0;
@@ -561,12 +563,12 @@
       const stack=[]; let hasAnimation=false,pendingAnimation=false;
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
-          if (graphicsImages.size >= 256) {
-            if (!graphicsImageLimitWarned) { console.warn("Arqon Graphics: image cache limit reached (256 unique URLs)"); graphicsImageLimitWarned = true; }
+          if (graphicsImages.size >= MAX_GRAPHICS_IMAGES) {
+            if (!graphicsImageLimitWarned) { console.warn("Arqon Graphics: image cache limit reached (16 unique URLs)"); graphicsImageLimitWarned = true; }
             return rejectedGraphicsImage;
           }
           const image = new Image(), entry={image,loaded:false};
-          image.onload=()=>{if(image.width*image.height>16000000){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleGraphicsRender()};
+          image.onload=()=>{if(image.width*image.height>MAX_GRAPHICS_IMAGE_PIXELS){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleGraphicsRender()};
           image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
           graphicsImages.set(url,entry); image.src=url;
         }
