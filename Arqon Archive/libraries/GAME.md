@@ -8,7 +8,7 @@ Connect the library with:
 lib game
 ```
 
-The public `.arq` surface currently contains a genre-neutral 2D rendering facade over Graphics and an Arqon-authored 2D camera utility:
+The public `.arq` surface contains a genre-neutral 2D rendering facade, camera and collision utilities, plus a browser-hosted generic scene/entity runtime:
 
 | Function | Purpose |
 |---|---|
@@ -25,14 +25,27 @@ The public `.arq` surface currently contains a genre-neutral 2D rendering facade
 | `game_camera_world_to_screen(camera, x, y)` | Convert world coordinates to screen coordinates |
 | `game_camera_screen_to_world(camera, x, y)` | Convert screen coordinates to world coordinates |
 | `game_camera_visible_tile_bounds(camera, tile_size, margin)` | Calculate inclusive visible tile bounds |
+| `game_runtime_scene(name)` / `game_runtime_start()` | Create a scene and start its simulation session |
+| `game_runtime_step(delta, down, pressed, released, axes)` | Advance one frame with normalized host input |
+| `game_input_context`, `game_input_bind_button`, `game_input_bind_axis` | Map host-neutral controls to game-defined actions |
+| `game_input_down`, `game_input_pressed`, `game_input_released`, `game_input_axis` | Read resolved actions for the most recent simulation frame |
+| `game_runtime_entity(name)` and entity helpers | Spawn, move, tag, activate, and remove generic entities |
+| `game_runtime_entity_component_set/get/remove` | Store and query game-owned JSON-compatible component values |
+| `game_runtime_entity_draw_rect/circle/line/text` | Attach renderer-neutral 2D primitives to entities |
+| `game_runtime_render_frame()` | Extract the active scene's sorted renderer-neutral draw list as JSON text |
+| `game_runtime_snapshot()` / `game_runtime_restore(snapshot)` | Save and restore scenes, entities, components, and simulation timing |
 
 Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
 
 The Arqon Engine integration test executes these functions from the actual `game.arq` library and checks their results.
 
-## Important current limitations
+## Runtime bridge (0.5.0)
 
-This is the first public Game-to-Graphics connection, not the completed Game runtime. It currently provides immediate 2D drawing only. It does not yet expose generic scene/entity/component authoring, a continuous game loop, normalized input, physics simulation, 3D rendering, or standalone Windows game windows. It ships no sample gameplay or genre templates.
+The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
+
+The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The host can serialize the frame for a rendering frontend without changing the Graphics API. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
+
+The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, built-in physics behavior, or genre templates. Physics and collision utilities remain separate and can be composed by game-authored logic.
 
 The library contains no prebuilt player, world, item, block, enemy, objective, or genre-specific action. It only exposes reusable drawing calls; each game defines its own content, rules, state, and behavior.
 
@@ -40,7 +53,7 @@ The library contains no prebuilt player, world, item, block, enemy, objective, o
 
 Game's public API and reusable behavior are being authored in Arqon. Graphics performs drawing. A future internal Host backend will provide platform services such as native windows, input events, and GPU/device access. Developers should not need to write Rust to use Game.
 
-The Rust Game runtime remains a temporary bootstrap implementation while the Arqon-authored API and host bridge are brought online.
+The Rust Game runtime provides generic session, storage, scheduling, and host-bridge machinery. Game-specific behavior and reusable public helpers remain authored in Arqon.
 
 
 ## Generic items and inventory
