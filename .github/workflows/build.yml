@@ -534,6 +534,16 @@ jobs:
           Path("/tmp/arqon-desktop-studio-check.mjs").write_text(scripts[0], encoding="utf-8")
           PY
           node --check /tmp/arqon-desktop-studio-check.mjs
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          html = Path("arqon_studio/ui/graphics.html").read_text(encoding="utf-8")
+          scripts = re.findall(r'<script(?:\\s[^>]*)?>(.*?)</script>', html, re.S | re.I)
+          if len(scripts) != 1:
+              raise SystemExit(f"Expected one graphics UI script, found {len(scripts)}")
+          Path("/tmp/arqon-graphics-ui-check.js").write_text(scripts[0], encoding="utf-8")
+          PY
+          node --check /tmp/arqon-graphics-ui-check.js
 
       - name: Add installable app support
         run: |
