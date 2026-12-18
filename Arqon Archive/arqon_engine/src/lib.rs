@@ -3681,7 +3681,7 @@ say(order)
         let mut libraries = HashMap::new();
         libraries.insert("large".to_string(), "x".repeat(MAX_SOURCE_BYTES + 1));
         assert!(resolve_library_source("lib large", &libraries).is_err());
-        let too_many_lines = "\n".repeat(MAX_SOURCE_LINES + 1);
+        let too_many_lines = "x\n".repeat(MAX_SOURCE_LINES + 1);
         assert!(resolve_library_source(&too_many_lines, &HashMap::new()).is_err());
     }
 
