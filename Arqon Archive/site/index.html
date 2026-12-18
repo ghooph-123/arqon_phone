@@ -485,7 +485,7 @@
       if (graphicsCommands.length >= MAX_GRAPHICS_COMMANDS || graphicsCommandBytes + line.length > MAX_GRAPHICS_COMMAND_BYTES) {
         if (!graphicsCommandOverflow) {
           const target = gameMode ? $("game-log") : output;
-          target.append(document.createTextNode("Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().\\n"));
+          target.append(document.createTextNode("Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().\n"));
           target.scrollTop = target.scrollHeight;
         }
         graphicsCommandOverflow = true;
@@ -726,7 +726,7 @@
       };
       $("touch-controls").classList.add("active");
       $("game-log").textContent = launch.output
-        ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
+        ? launch.output + "\nA/D или ←/→ — движение; Space или кнопка — прыжок."
         : "A/D или ←/→ — движение; Space или кнопка — прыжок.";
       $("output-panel").classList.add("graphics-active");
       switchView("output");
