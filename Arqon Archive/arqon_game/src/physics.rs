@@ -461,6 +461,136 @@ mod tests {
     use crate::runtime::{Entity, EntityId, InputFrame, Transform3D};
     use crate::systems::EventQueue;
 
+    fn physics_frame(delta_seconds: f64) -> (InputFrame, ActionFrame, FrameContext<'static>) {
+        let input = Box::leak(Box::new(InputFrame::default()));
+        let actions = Box::leak(Box::new(ActionFrame::default()));
+        let frame = FrameContext {
+            frame: 1,
+            delta_seconds,
+            elapsed_seconds: delta_seconds,
+            input,
+            actions,
+        };
+        (InputFrame::default(), ActionFrame::default(), frame)
+    }
+
+    #[test]
+    fn rigid_body_integrates_gravity_and_velocity_semi_implicitly() {
+        let mut world = RuntimeWorld::new("gravity").unwrap();
+        let mut entity = Entity::new(EntityId(0), "body");
+        entity.set_component(RIGID_BODY_2D_COMPONENT, &RigidBody2D::new(2.0).unwrap()).unwrap();
+        let id = world.spawn(entity).unwrap();
+
+        let mut system = PhysicsSystem2D::new([0.0, 10.0]).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.5, elapsed_seconds: 0.5,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &frame, &mut EventQueue::default()).unwrap();
+
+        let entity = world.entity(id).unwrap();
+        let body: RigidBody2D = entity.component(RIGID_BODY_2D_COMPONENT).unwrap().unwrap();
+        assert_eq!(body.velocity, [0.0, 5.0]);
+        assert_eq!(entity.transform.position[1], 2.5);
+    }
+
+    #[test]
+    fn rigid_body_resolves_velocity_and_penetration_against_static_floor() {
+        let mut world = RuntimeWorld::new("floor-contact").unwrap();
+        let mut dynamic = Entity::new(EntityId(0), "dynamic");
+        dynamic.set_component(COLLIDER_COMPONENT, &Collider::new(
+            ColliderGeometry::Aabb2 { half_extents: [1.0, 1.0] },
+        )).unwrap();
+        let mut body = RigidBody2D::new(1.0).unwrap();
+        body.velocity = [0.0, 10.0];
+        dynamic.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
+        let dynamic_id = world.spawn(dynamic).unwrap();
+
+        let mut floor = Entity::new(EntityId(0), "floor");
+        floor.transform.position = [0.0, 1.5, 0.0];
+        floor.set_component(COLLIDER_COMPONENT, &Collider::new(
+            ColliderGeometry::Aabb2 { half_extents: [5.0, 1.0] },
+        )).unwrap();
+        world.spawn(floor).unwrap();
+
+        let mut system = PhysicsSystem2D::new([0.0, 0.0]).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.1, elapsed_seconds: 0.1,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &frame, &mut EventQueue::default()).unwrap();
+
+        let dynamic = world.entity(dynamic_id).unwrap();
+        let body: RigidBody2D = dynamic.component(RIGID_BODY_2D_COMPONENT).unwrap().unwrap();
+        assert!(dynamic.transform.position[1] < 0.0);
+        assert!(body.velocity[1].abs() < 1e-10);
+    }
+
+    #[test]
+    fn sensor_colliders_report_no_physical_response() {
+        let mut world = RuntimeWorld::new("sensor-contact").unwrap();
+        let mut dynamic = Entity::new(EntityId(0), "dynamic");
+        dynamic.set_component(COLLIDER_COMPONENT, &Collider {
+            geometry: ColliderGeometry::Circle2 { radius: 1.0 },
+            offset: [0.0; 3],
+            sensor: true,
+        }).unwrap();
+        let mut body = RigidBody2D::new(1.0).unwrap();
+        body.velocity = [0.0, 5.0];
+        dynamic.set_component(RIGID_BODY_2D_COMPONENT, &body).unwrap();
+        let id = world.spawn(dynamic).unwrap();
+
+        let mut obstacle = Entity::new(EntityId(0), "obstacle");
+        obstacle.transform.position = [0.0, 0.5, 0.0];
+        obstacle.set_component(COLLIDER_COMPONENT, &Collider::new(
+            ColliderGeometry::Circle2 { radius: 1.0 },
+        )).unwrap();
+        world.spawn(obstacle).unwrap();
+
+        let mut system = PhysicsSystem2D::new([0.0, 0.0]).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.1, elapsed_seconds: 0.1,
+            input: &input, actions: &actions,
+        };
+        system.update(&mut world, &frame, &mut EventQueue::default()).unwrap();
+        let dynamic = world.entity(id).unwrap();
+        let body: RigidBody2D = dynamic.component(RIGID_BODY_2D_COMPONENT).unwrap().unwrap();
+        assert_eq!(dynamic.transform.position[1], 0.5);
+        assert_eq!(body.velocity[1], 5.0);
+    }
+
+    #[test]
+    fn invalid_body_aborts_frame_without_partially_integrating_other_entities() {
+        let mut world = RuntimeWorld::new("atomic-physics").unwrap();
+        let mut valid = Entity::new(EntityId(0), "valid");
+        valid.set_component(RIGID_BODY_2D_COMPONENT, &RigidBody2D::new(1.0).unwrap()).unwrap();
+        let valid_id = world.spawn(valid).unwrap();
+
+        let mut invalid = Entity::new(EntityId(0), "invalid");
+        invalid.components.insert(RIGID_BODY_2D_COMPONENT.into(), serde_json::json!({
+            "velocity": [0.0, 0.0], "acceleration": [0.0, 0.0],
+            "mass": -1.0, "restitution": 0.0, "friction": 0.5,
+            "gravity_scale": 1.0, "is_static": false
+        }));
+        world.spawn(invalid).unwrap();
+
+        let mut system = PhysicsSystem2D::new([0.0, 10.0]).unwrap();
+        let input = InputFrame::default();
+        let actions = ActionFrame::default();
+        let frame = FrameContext {
+            frame: 1, delta_seconds: 0.1, elapsed_seconds: 0.1,
+            input: &input, actions: &actions,
+        };
+        assert!(system.update(&mut world, &frame, &mut EventQueue::default()).is_err());
+        assert_eq!(world.entity(valid_id).unwrap().transform.position, [0.0; 3]);
+    }
+
     #[test]
     fn collision_detection_bounds_non_overlapping_pair_checks() {
         let mut world = RuntimeWorld::new("pair-budget").unwrap();
