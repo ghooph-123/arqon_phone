@@ -1,0 +1,45 @@
+// Arqon Audio — browser-targeted sound playback API.
+
+fn audio_unlock(): {
+    say("@ARQON_AUDIO|unlock")
+}
+
+fn audio_preload(url): {
+    say("@ARQON_AUDIO|preload|{url}")
+}
+
+fn audio_play(id, url, volume): {
+    say("@ARQON_AUDIO|play|{id}|{url}|{volume}|False")
+}
+
+fn audio_play_loop(id, url, volume): {
+    say("@ARQON_AUDIO|play|{id}|{url}|{volume}|True")
+}
+
+fn audio_music(url, volume): {
+    say("@ARQON_AUDIO|music|{url}|{volume}")
+}
+
+fn audio_stop(id): {
+    say("@ARQON_AUDIO|stop|{id}")
+}
+
+fn audio_stop_music(): {
+    say("@ARQON_AUDIO|stop_music")
+}
+
+fn audio_set_volume(id, volume): {
+    say("@ARQON_AUDIO|volume|{id}|{volume}")
+}
+
+fn audio_set_music_volume(volume): {
+    say("@ARQON_AUDIO|music_volume|{volume}")
+}
+
+fn audio_stop_all(): {
+    say("@ARQON_AUDIO|stop_all")
+}
+
+fn audio_clear_cache(): {
+    say("@ARQON_AUDIO|clear_cache")
+}
