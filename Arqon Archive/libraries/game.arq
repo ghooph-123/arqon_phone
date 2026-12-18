@@ -963,6 +963,17 @@ fn game_runtime_render(): {
     say(commands)
 }
 
+ // Render the active scene through a camera value returned by
+ // game_camera_new/game_camera_follow. Camera layout: [x,y,width,height,smoothing].
+fn game_runtime_render_camera(camera): {
+    if type(camera) != "List" or len(camera) != 5: { ret False }
+    let commands = call native_game_runtime_render_commands_camera(
+        camera nm 0, camera nm 1, camera nm 2, camera nm 3, camera nm 4
+    )
+    say(commands)
+    ret True
+}
+
 
 // Input contexts translate host controls into game-defined actions.
 fn game_input_context(name, priority): {
