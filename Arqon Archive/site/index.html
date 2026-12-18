@@ -69,6 +69,20 @@
     .graphics-active .fullscreen-game { display:inline-flex; }
     .game-stage:fullscreen { display:flex; width:100vw; height:100dvh; min-height:0; padding:0; border:0; border-radius:0; background:#171717; }
     .game-stage:fullscreen #game-canvas { width:100%; height:100%; max-width:100vw; max-height:100dvh; }
+    .game-stage:fullscreen .touch-controls { padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left)); }
+    @media (orientation:landscape) and (max-width:900px) { .game-stage:fullscreen .touch-joystick { width:104px; height:104px; flex-basis:104px; } .game-stage:fullscreen .touch-stick { left:25px; top:25px; } }
+    #game-log { flex:0 0 42px; overflow:auto; margin:0 10px 10px; padding:8px 11px; border:1px solid #383838; border-radius:9px; background:#141a1d; color:#d5e0dc; white-space:pre-wrap; overflow-wrap:anywhere; font:12px/1.35 ui-monospace,monospace; }
+    .touch-controls { position:absolute; inset:0; z-index:4; display:none; align-items:flex-end; justify-content:space-between; padding:18px 18px 20px; pointer-events:none; }
+    .touch-joystick { width:122px; height:122px; flex:0 0 122px; border:2px solid rgba(230,240,230,.28); border-radius:50%; background:rgba(12,24,18,.48); box-shadow:inset 0 0 22px rgba(0,0,0,.24); position:relative; pointer-events:auto; touch-action:none; }
+    .touch-joystick::after { content:""; position:absolute; inset:31px; border:1px solid rgba(230,240,230,.16); border-radius:50%; }
+    .touch-stick { position:absolute; width:52px; height:52px; left:33px; top:33px; border:2px solid rgba(255,255,255,.55); border-radius:50%; background:rgba(205,225,205,.42); box-shadow:0 3px 12px rgba(0,0,0,.35); transform:translate(0,0); }
+    .touch-dash { width:78px; height:78px; border:2px solid rgba(255,255,255,.5); border-radius:50%; background:rgba(60,125,85,.78); color:#fff; font-weight:800; letter-spacing:.04em; pointer-events:auto; touch-action:none; box-shadow:0 4px 16px rgba(0,0,0,.3); }
+    .touch-dash:active { transform:scale(.94); }
+    @media (max-width:700px) { .touch-controls.active { display:flex; } }
+    /* Fullscreen mobile gameplay must keep touch controls visible in both orientations. */
+    .game-stage:fullscreen .touch-controls.active { display:flex; }
+    .game-stage:fullscreen .touch-controls { pointer-events:none; }
+    .game-stage:fullscreen .touch-controls > * { pointer-events:auto; }
     .screen-heading { width:100%; min-width:0; height:48px; flex:0 0 48px; display:flex; align-items:center; justify-content:space-between; padding:0 15px; border-bottom:0; color:#bdbdbd; font-size:14px; font-weight:650; }
     .editor { display:flex; width:100%; height:auto; min-height:0; flex:1 1 auto; border:0; border-radius:0; overflow:hidden; background:#171717; }
     .gutter { flex:0 0 50px; padding:13px 9px 20px 0; overflow:hidden; text-align:right; color:#686868; background:#141414; border-right:1px solid #303030; font:18px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace; user-select:none; white-space:pre; }
@@ -159,6 +173,135 @@
     @media (max-height:650px) and (max-width:700px) {
       .workspace { height:clamp(250px, calc(100dvh - 262px), 820px); min-height:250px; }
     }
+    /* Responsive workspace and unobtrusive fullscreen control */
+    html { min-height:100%; }
+    body { min-height:100dvh; }
+    .workspace { min-width:0; }
+    .workspace-track,.workspace-screen,.panel,.game-stage { min-width:0; min-height:0; }
+    .game-stage { isolation:isolate; }
+    #game-canvas {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      max-width:100%;
+      max-height:100%;
+      margin:auto;
+      object-fit:contain;
+    }
+    .fullscreen-game {
+      display:none;
+      position:absolute;
+      top:max(12px,env(safe-area-inset-top));
+      right:max(12px,env(safe-area-inset-right));
+      z-index:20;
+      width:48px;
+      height:48px;
+      min-width:48px;
+      min-height:48px;
+      padding:9px;
+      border:1px solid rgba(255,255,255,.24);
+      border-radius:14px;
+      background:rgba(18,18,18,.86);
+      color:#fff;
+      box-shadow:0 5px 18px rgba(0,0,0,.32);
+      backdrop-filter:blur(12px);
+      -webkit-backdrop-filter:blur(12px);
+      display:none;
+      align-items:center;
+      justify-content:center;
+    }
+    .graphics-active .fullscreen-game { display:inline-flex; }
+    .fullscreen-icon {
+      display:none;
+      width:27px;
+      height:27px;
+      fill:none;
+      stroke:currentColor;
+      stroke-width:1.7;
+      stroke-linecap:round;
+      stroke-linejoin:round;
+      pointer-events:none;
+    }
+    .fullscreen-icon-expand { display:block; }
+    .fullscreen-game[aria-pressed="true"] .fullscreen-icon-expand { display:none; }
+    .fullscreen-game[aria-pressed="true"] .fullscreen-icon-contract { display:block; }
+    .fullscreen-game:active { transform:scale(.93); }
+    .game-stage:fullscreen {
+      position:fixed;
+      inset:0;
+      width:100vw;
+      height:100dvh;
+      min-width:0;
+      min-height:0;
+      padding:0;
+      margin:0;
+      border:0;
+      border-radius:0;
+      overflow:hidden;
+      background:#171717;
+    }
+    .game-stage:fullscreen #game-canvas {
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      max-width:100%;
+      max-height:100%;
+      object-fit:contain;
+    }
+    .game-stage:fullscreen .fullscreen-game {
+      top:max(14px,env(safe-area-inset-top));
+      right:max(14px,env(safe-area-inset-right));
+      z-index:30;
+    }
+    @media (max-width:700px) {
+      body {
+        display:flex;
+        flex-direction:column;
+        min-height:100dvh;
+        padding-top:max(12px,env(safe-area-inset-top));
+        padding-bottom:max(14px,env(safe-area-inset-bottom));
+      }
+      .toolbar { flex:0 0 auto; }
+      .workspace {
+        flex:0 0 clamp(280px,calc(100dvh - 300px),820px);
+        height:clamp(280px,calc(100dvh - 300px),820px);
+        min-height:280px;
+        max-height:calc(100dvh - 210px);
+        width:100%;
+      }
+      .workspace-screen { flex:0 0 50%; }
+      .screen-heading { flex:0 0 42px; }
+      .panel { flex:1 1 0; overflow:hidden; }
+      .game-stage { flex:1 1 0; width:100%; height:auto; }
+      #game-log { flex:0 0 auto; max-height:22%; }
+      .fullscreen-game {
+        width:46px;
+        height:46px;
+        min-width:46px;
+        min-height:46px;
+        padding:8px;
+        border-radius:13px;
+      }
+    }
+    @media (max-width:360px) {
+      .workspace {
+        flex-basis:clamp(260px,calc(100dvh - 285px),820px);
+        height:clamp(260px,calc(100dvh - 285px),820px);
+        min-height:260px;
+      }
+      .fullscreen-game { width:42px;height:42px;min-width:42px;min-height:42px; }
+      .fullscreen-icon { width:25px;height:25px; }
+    }
+    @media (max-height:650px) and (max-width:700px) {
+      body { padding-top:max(8px,env(safe-area-inset-top)); }
+      .workspace {
+        flex-basis:clamp(230px,calc(100dvh - 235px),820px);
+        height:clamp(230px,calc(100dvh - 235px),820px);
+        min-height:230px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -201,7 +344,18 @@
           <pre id="output" aria-live="polite"></pre>
           <div class="game-stage" id="game-stage">
             <canvas id="game-canvas" width="800" height="600" aria-label="Графическая сцена"></canvas>
-            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="На весь экран">На весь экран</button>
+            <button class="fullscreen-game" id="fullscreen-game" type="button" aria-label="Развернуть на весь экран" aria-pressed="false">
+              <svg class="fullscreen-icon fullscreen-icon-expand" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 4h7v7 M20 4l-9 9 M11 20H4v-7 M4 20l9-9"/>
+              </svg>
+              <svg class="fullscreen-icon fullscreen-icon-contract" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 4l7 7 M5 11h6V5 M20 20l-7-7 M19 13h-6v6"/>
+              </svg>
+            </button>
+            <div class="touch-controls" id="touch-controls" aria-label="Игровое управление">
+              <div class="touch-joystick" id="touch-joystick" aria-label="Джойстик движения"><div class="touch-stick" id="touch-stick"></div></div>
+              <button class="touch-dash" id="touch-dash" type="button">РЫВОК</button>
+            </div>
           </div>
           <pre id="game-log" aria-live="polite"></pre>
         </section>
@@ -217,10 +371,18 @@
     const invoke = desktop ? window.__TAURI__.core.invoke : null;
     const escapeHtml = s => s.replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;");
     let wasmStep = null;
+    let wasmGameStep = null;
+    let wasmPlatformerLaunch = null;
+    let wasmPlatformerStep = null;
     let browserInputResolve = null;
     let gameContext = null;
     let graphicsBuffer = null;
     let graphicsBufferContext = null;
+    let graphicsCommands = [];
+    let graphicsAnimationFrame = 0;
+    let graphicsPixelRatio = 1;
+    const graphicsImages = new Map();
+    const graphicsBlurCanvas = document.createElement("canvas");
 
     function paint() {
       const code = source.value;
@@ -284,36 +446,154 @@
     }
 
     function graphicsCommand(line) {
-      const parts = line.split("|");
-      const kind = parts[1];
-      const n = value => Number(value);
-      const canvas = $("game-canvas");
+      const prefix = "@ARQON_GFX|";
+      if (!line.startsWith(prefix)) return;
+      const payload = line.slice(prefix.length);
+      const kind = payload.split("|", 1)[0];
+      let args = [];
       if (kind === "window") {
-        canvas.width = Math.max(320, Math.min(1600, n(parts[3]) || 800));
-        canvas.height = Math.max(240, Math.min(1200, n(parts[4]) || 600));
+        const tail = payload.slice("window|".length);
+        const last = tail.lastIndexOf("|");
+        const previous = tail.lastIndexOf("|", last - 1);
+        if (last < 0 || previous < 0) return;
+        args = [tail.slice(0, previous), tail.slice(previous + 1, last), tail.slice(last + 1)];
+      } else {
+        const counts = {
+          clear:1, rect:5, rect_outline:6, round_rect:6, round_rect_outline:7, circle:4, circle_outline:5,
+          ellipse:5, ellipse_outline:6, triangle:7, arc:7, line:6, text:5,
+          text_align:1, font:2, alpha:1, shadow:4, translate:2, rotate:1, scale:2,
+          reset_transform:0, camera:3, clip_rect:4, clip_round_rect:5, backdrop_blur:6, glass_panel:10, push_state:0, pop_state:0,
+          image:5, sprite:9, animated_sprite:9, gradient_rect:6, quadratic:8, bezier:10, present:0
+        };
+        if (!Object.prototype.hasOwnProperty.call(counts, kind)) return;
+        const fields = payload.split("|"), count = counts[kind];
+        if (fields.length < count + 1) return;
+        args = fields.slice(1, count + 1);
+        if (count > 0 && fields.length > count + 1) args[count - 1] += "|" + fields.slice(count + 1).join("|");
+      }
+      if (kind === "window") {
+        const width = Math.max(320, Math.min(3840, Number(args[1]) || 800));
+        const height = Math.max(240, Math.min(2160, Number(args[2]) || 600));
+        const canvas = $("game-canvas");
+        graphicsPixelRatio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(16000000 / (width * height)));
+        graphicsPixelRatio = Math.max(1, graphicsPixelRatio);
+        canvas.width = Math.round(width * graphicsPixelRatio); canvas.height = Math.round(height * graphicsPixelRatio);
         graphicsBuffer = document.createElement("canvas");
-        graphicsBuffer.width = canvas.width;
-        graphicsBuffer.height = canvas.height;
+        graphicsBuffer.width = canvas.width; graphicsBuffer.height = canvas.height;
         graphicsBufferContext = graphicsBuffer.getContext("2d");
         gameContext = canvas.getContext("2d");
-        if (graphicsBufferContext) graphicsBufferContext.imageSmoothingEnabled = true;
-        if (gameContext) gameContext.imageSmoothingEnabled = true;
-        return;
-      }
-      if (kind === "present") {
-        if (gameContext && graphicsBuffer) {
-          gameContext.clearRect(0,0,canvas.width,canvas.height);
-          gameContext.drawImage(graphicsBuffer,0,0);
-        }
-        return;
+        graphicsCommands = [];
       }
       if (!graphicsBufferContext) return;
-      const ctx = graphicsBufferContext;
-      if (kind === "clear") { ctx.fillStyle=parts[2]||"#000"; ctx.fillRect(0,0,graphicsBuffer.width,graphicsBuffer.height); }
-      else if (kind === "rect") { ctx.fillStyle=parts[6]||"#fff"; ctx.fillRect(n(parts[2]),n(parts[3]),n(parts[4]),n(parts[5])); }
-      else if (kind === "circle") { ctx.beginPath(); ctx.arc(n(parts[2]),n(parts[3]),n(parts[4]),0,Math.PI*2); ctx.fillStyle=parts[5]||"#fff"; ctx.fill(); }
-      else if (kind === "text") { ctx.fillStyle=parts[5]||"#fff"; ctx.font=(n(parts[4])||16)+"px system-ui"; ctx.fillText(parts.slice(6).join("|"),n(parts[2]),n(parts[3])); }
-      else if (kind === "line") { ctx.beginPath(); ctx.moveTo(n(parts[2]),n(parts[3])); ctx.lineTo(n(parts[4]),n(parts[5])); ctx.lineWidth=n(parts[6])||1; ctx.strokeStyle=parts[7]||"#fff"; ctx.stroke(); }
+      graphicsCommands.push({kind,args});
+      scheduleGraphicsRender();
+    }
+
+    function scheduleGraphicsRender() {
+      if(graphicsAnimationFrame) return;
+      graphicsAnimationFrame=requestAnimationFrame(()=>{
+        graphicsAnimationFrame=0;
+        renderGraphicsCommands();
+      });
+    }
+
+    function renderGraphicsCommands() {
+      if (!graphicsBufferContext || !graphicsBuffer || !gameContext) return;
+      const ctx = graphicsBufferContext, canvas = $("game-canvas");
+      const number = (value, fallback=0) => Number.isFinite(Number(value)) ? Number(value) : fallback;
+      const clamp = (value,min,max) => Math.min(max,Math.max(min,value));
+      const roundedPath = (target,x,y,w,h,radius) => {
+        const r=clamp(radius,0,Math.min(Math.abs(w),Math.abs(h))/2);
+        target.beginPath();target.roundRect(x,y,w,h,r);
+      };
+      const drawBackdropBlur = (target,source,ratio,x,y,w,h,radius,blur) => {
+        if(w<=0||h<=0)return;
+        const amount=clamp(blur,0,48),pad=Math.ceil(amount*2+2);
+        const left=Math.max(0,Math.floor((x-pad)*ratio)),top=Math.max(0,Math.floor((y-pad)*ratio));
+        const right=Math.min(source.width,Math.ceil((x+w+pad)*ratio)),bottom=Math.min(source.height,Math.ceil((y+h+pad)*ratio));
+        const sw=right-left,sh=bottom-top;if(sw<=0||sh<=0)return;
+        graphicsBlurCanvas.width=sw;graphicsBlurCanvas.height=sh;
+        const blurCtx=graphicsBlurCanvas.getContext("2d");
+        blurCtx.save();blurCtx.clearRect(0,0,sw,sh);blurCtx.filter=amount>0?"blur("+amount*ratio+"px)":"none";
+        blurCtx.drawImage(source,left,top,sw,sh,0,0,sw,sh);blurCtx.restore();
+        target.save();target.setTransform(ratio,0,0,ratio,0,0);target.shadowColor="transparent";target.shadowBlur=0;target.shadowOffsetX=0;target.shadowOffsetY=0;
+        roundedPath(target,x,y,w,h,radius);target.clip();target.drawImage(graphicsBlurCanvas,left/ratio,top/ratio,sw/ratio,sh/ratio);target.restore();
+      };
+      const cssFontFamily = value => String(value||"sans-serif").split(",").map(part => {
+        const family=part.trim();
+        if(!family) return "sans-serif";
+        if(/^(serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|emoji|math|fangsong)$/i.test(family)) return family;
+        if((family.startsWith('"')&&family.endsWith('"'))||(family.startsWith("'")&&family.endsWith("'"))) return family;
+        return '"'+family.replace(/\\/g,"\\\\").replace(/"/g,'\\"')+'"';
+      }).join(", ");
+      const cssFontWeight = value => {
+        const weight=String(value||"normal").trim().toLowerCase();
+        return /^(normal|bold|bolder|lighter|[1-9]00)$/.test(weight) ? weight : "normal";
+      };
+      const reset = () => {
+        ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0); ctx.globalAlpha=1; ctx.globalCompositeOperation="source-over";
+        ctx.lineWidth=1; ctx.lineCap="butt"; ctx.lineJoin="miter"; ctx.textAlign="left"; ctx.textBaseline="alphabetic";
+        ctx.font="16px sans-serif"; ctx.shadowColor="transparent"; ctx.shadowBlur=0; ctx.shadowOffsetX=0; ctx.shadowOffsetY=0;
+        ctx.__fontFamily="sans-serif"; ctx.__fontWeight="normal";
+      };
+      reset(); ctx.clearRect(0,0,graphicsBuffer.width,graphicsBuffer.height);
+      const stack=[]; let hasAnimation=false,pendingAnimation=false;
+      const imageFor = url => {
+        if (!graphicsImages.has(url)) {
+          const image = new Image(), entry={image,loaded:false};
+          image.onload=()=>{entry.loaded=true;scheduleGraphicsRender()};
+          image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
+          graphicsImages.set(url,entry); image.src=url;
+        }
+        return graphicsImages.get(url);
+      };
+      for (const command of graphicsCommands) {
+        const a=command.args;
+        switch(command.kind) {
+          case "window": break;
+          case "clear": pendingAnimation=false;hasAnimation=false;reset();ctx.clearRect(0,0,graphicsBuffer.width,graphicsBuffer.height);ctx.fillStyle=a[0]||"#171717";ctx.fillRect(0,0,graphicsBuffer.width,graphicsBuffer.height);break;
+          case "rect":ctx.fillStyle=a[4]||"#fff";ctx.fillRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break;
+          case "rect_outline":ctx.strokeStyle=a[5]||"#fff";ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.strokeRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break;
+          case "round_rect":{const x=number(a[0]),y=number(a[1]),w=number(a[2]),h=number(a[3]),r=clamp(number(a[4]),0,Math.min(Math.abs(w),Math.abs(h))/2);ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=a[5]||"#fff";ctx.fill();break}
+          case "round_rect_outline":{roundedPath(ctx,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]));ctx.lineWidth=Math.max(.1,number(a[5],1));ctx.strokeStyle=a[6]||"#fff";ctx.stroke();break}
+          case "clip_round_rect":roundedPath(ctx,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]));ctx.clip();break;
+          case "backdrop_blur":drawBackdropBlur(ctx,graphicsBuffer,graphicsPixelRatio,number(a[0]),number(a[1]),number(a[2]),number(a[3]),number(a[4]),number(a[5]));break;
+          case "glass_panel":{
+            const x=number(a[0]),y=number(a[1]),w=number(a[2]),h=number(a[3]),r=number(a[4]),blur=number(a[5]),opacity=clamp(number(a[7],.28),0,1);
+            drawBackdropBlur(ctx,graphicsBuffer,graphicsPixelRatio,x,y,w,h,r,blur);
+            ctx.save();ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0);roundedPath(ctx,x,y,w,h,r);
+            const previousAlpha=ctx.globalAlpha;ctx.globalAlpha=previousAlpha*opacity;ctx.fillStyle=a[6]||"rgba(255,255,255,0.12)";ctx.fill();
+            ctx.globalAlpha=previousAlpha;ctx.lineWidth=Math.max(0,number(a[9],1));ctx.strokeStyle=a[8]||"rgba(255,255,255,0.35)";if(ctx.lineWidth>0)ctx.stroke();ctx.restore();break;
+          }
+          case "circle":case "circle_outline":ctx.beginPath();ctx.arc(number(a[0]),number(a[1]),Math.max(0,number(a[2])),0,Math.PI*2);if(command.kind==="circle"){ctx.fillStyle=a[3]||"#fff";ctx.fill()}else{ctx.strokeStyle=a[4]||"#fff";ctx.lineWidth=Math.max(.1,number(a[3],1));ctx.stroke()}break;
+          case "ellipse":case "ellipse_outline":ctx.beginPath();ctx.ellipse(number(a[0]),number(a[1]),Math.max(0,number(a[2])),Math.max(0,number(a[3])),0,0,Math.PI*2);if(command.kind==="ellipse"){ctx.fillStyle=a[4]||"#fff";ctx.fill()}else{ctx.strokeStyle=a[5]||"#fff";ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.stroke()}break;
+          case "triangle":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.lineTo(number(a[2]),number(a[3]));ctx.lineTo(number(a[4]),number(a[5]));ctx.closePath();ctx.fillStyle=a[6]||"#fff";ctx.fill();break;
+          case "arc":ctx.beginPath();ctx.arc(number(a[0]),number(a[1]),Math.max(0,number(a[2])),number(a[3])*Math.PI/180,number(a[4])*Math.PI/180);ctx.strokeStyle=a[6]||"#fff";ctx.lineWidth=Math.max(.1,number(a[5],1));ctx.stroke();break;
+          case "line":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.lineTo(number(a[2]),number(a[3]));ctx.lineWidth=Math.max(.1,number(a[4],1));ctx.strokeStyle=a[5]||"#fff";ctx.stroke();break;
+          case "text":ctx.fillStyle=a[3]||"#fff";ctx.font=cssFontWeight(ctx.__fontWeight)+" "+Math.max(1,number(a[2],16))+"px "+cssFontFamily(ctx.__fontFamily);ctx.fillText(a[4]||"",number(a[0]),number(a[1]));break;
+          case "text_align":ctx.textAlign=["left","center","right","start","end"].includes(a[0])?a[0]:"left";break;
+          case "font":ctx.__fontFamily=String(a[0]||"sans-serif");ctx.__fontWeight=cssFontWeight(a[1]);break;
+          case "alpha":ctx.globalAlpha=clamp(number(a[0],1),0,1);break;
+          case "shadow":ctx.shadowColor=a[0]||"transparent";ctx.shadowBlur=Math.max(0,number(a[1]));ctx.shadowOffsetX=number(a[2]);ctx.shadowOffsetY=number(a[3]);break;
+          case "translate":ctx.translate(number(a[0]),number(a[1]));break;
+          case "rotate":ctx.rotate(number(a[0])*Math.PI/180);break;
+          case "scale":ctx.scale(number(a[0],1),number(a[1],1));break;
+          case "reset_transform":ctx.setTransform(graphicsPixelRatio,0,0,graphicsPixelRatio,0,0);break;
+          case "camera":{const zoom=clamp(number(a[2],1),.05,20);ctx.translate(canvas.width/(2*graphicsPixelRatio)-number(a[0])*zoom,canvas.height/(2*graphicsPixelRatio)-number(a[1])*zoom);ctx.scale(zoom,zoom);break}
+          case "clip_rect":ctx.beginPath();ctx.rect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));ctx.clip();break;
+          case "push_state":ctx.save();stack.push(true);break;
+          case "pop_state":if(stack.length){ctx.restore();stack.pop()}break;
+          case "image":{const entry=imageFor(a[4]);if(entry.loaded)ctx.drawImage(entry.image,number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
+          case "sprite":{const entry=imageFor(a[8]),sx=number(a[0]),sy=number(a[1]),sw=number(a[2]),sh=number(a[3]);if(entry.loaded&&sw>0&&sh>0)ctx.drawImage(entry.image,sx,sy,sw,sh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));break}
+          case "animated_sprite":{const entry=imageFor(a[8]),fw=Math.max(1,number(a[0],1)),fh=Math.max(1,number(a[1],1)),fps=clamp(number(a[3],8),1,60);if(entry.loaded&&fw<=entry.image.width&&fh<=entry.image.height){const columns=Math.floor(entry.image.width/fw),rows=Math.floor(entry.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(number(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;ctx.drawImage(entry.image,sx,sy,fw,fh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));pendingAnimation=pendingAnimation||count>1}break}
+          case "gradient_rect":{const gradient=ctx.createLinearGradient(number(a[0]),number(a[1]),number(a[0]),number(a[1])+number(a[3]));gradient.addColorStop(0,a[4]||"#fff");gradient.addColorStop(1,a[5]||"#000");ctx.fillStyle=gradient;ctx.fillRect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
+          case "quadratic":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.quadraticCurveTo(number(a[2]),number(a[3]),number(a[4]),number(a[5]));ctx.lineWidth=Math.max(.1,number(a[6],1));ctx.strokeStyle=a[7]||"#fff";ctx.stroke();break;
+          case "bezier":ctx.beginPath();ctx.moveTo(number(a[0]),number(a[1]));ctx.bezierCurveTo(number(a[2]),number(a[3]),number(a[4]),number(a[5]),number(a[6]),number(a[7]));ctx.lineWidth=Math.max(.1,number(a[8],1));ctx.strokeStyle=a[9]||"#fff";ctx.stroke();break;
+          case "present":gameContext.clearRect(0,0,canvas.width,canvas.height);gameContext.drawImage(graphicsBuffer,0,0);hasAnimation=pendingAnimation;break;
+        }
+      }
+      while(stack.length){ctx.restore();stack.pop()}
+      if(hasAnimation) scheduleGraphicsRender();
     }
 
     function consumeOutput(chunk, gameMode) {
@@ -325,7 +605,22 @@
       target.scrollTop=target.scrollHeight;
     }
 
+    let touchGame = null;
+    let touchFrame = 0;
+    let touchDashHeld = false;
+    const touchKeys = new Set();
+
+    function stopTouchGame() {
+      if (touchFrame) cancelAnimationFrame(touchFrame);
+      touchFrame = 0;
+      touchGame = null;
+      touchDashHeld = false;
+      $("touch-controls").classList.remove("active");
+      $("touch-stick").style.transform = "translate(0px,0px)";
+    }
+
     function clearRenderedOutput() {
+      stopTouchGame();
       if (browserInputResolve) {
         const resume = browserInputResolve;
         browserInputResolve = null;
@@ -342,7 +637,203 @@
       gameContext = null;
       graphicsBuffer = null;
       graphicsBufferContext = null;
+      if(graphicsAnimationFrame){cancelAnimationFrame(graphicsAnimationFrame);graphicsAnimationFrame=0;}
     }
+
+    function startTouchGame(protocolOutput) {
+      stopTouchGame();
+      const game = { title:"Игра", width:800, height:600, goal:0, player:{x:60,y:300,r:15}, walls:[], crystals:[], exit:{x:740,y:540}, collected:0, won:false, message:"Собери все кристаллы и доберись до выхода.", input:{x:0,y:0}, last:0 };
+      for (const line of protocolOutput.split("\n")) {
+        if (!line.startsWith("@ARQON_TOUCH|")) continue;
+        const p=line.split("|"), num=i=>Number(p[i]);
+        if (p[1]==="world") { game.title=p[2]; game.width=num(3); game.height=num(4); game.goal=num(5); }
+        else if (p[1]==="player") { game.player.x=num(2); game.player.y=num(3); }
+        else if (p[1]==="wall") game.walls.push({x:num(2),y:num(3),w:num(4),h:num(5)});
+        else if (p[1]==="crystal") game.crystals.push({x:num(2),y:num(3),active:true});
+        else if (p[1]==="exit") game.exit={x:num(2),y:num(3)};
+      }
+      if (!game.goal || game.crystals.length!==game.goal) throw new Error("Игровой мир задан некорректно: число кристаллов не совпадает с целью.");
+      const canvas=$("game-canvas");
+      canvas.width=game.width; canvas.height=game.height;
+      game.ctx=canvas.getContext("2d");
+      if (!game.ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
+      game.world = {
+        title:game.title, width:game.width, height:game.height,
+        player:{x:game.player.x,y:game.player.y,radius:game.player.r,speed:175,dash_speed:275},
+        walls:game.walls.map(w=>({x:w.x,y:w.y,width:w.w,height:w.h})),
+        crystals:game.crystals.map(c=>({x:c.x,y:c.y,active:c.active})),
+        exit:{x:game.exit.x,y:game.exit.y}, collected:0, won:false
+      };
+      if (typeof wasmGameStep !== "function") throw new Error("Rust Game Runtime не загружен.");
+      touchGame=game;
+      $("touch-dash").textContent = "РЫВОК";
+      $("touch-controls").classList.add("active");
+      $("game-log").textContent=game.message;
+      $("output-panel").classList.add("graphics-active");
+      switchView("output");
+      drawTouchGame(game, 0);
+      touchFrame=requestAnimationFrame(touchGameLoop);
+    }
+
+    function startPlatformerGame(launch) {
+      stopTouchGame();
+      if (!launch || !launch.session || typeof launch.title !== "string") {
+        throw new Error("Rust Game Runtime returned an invalid platformer session.");
+      }
+      if (typeof wasmPlatformerStep !== "function") {
+        throw new Error("Rust Platformer Runtime is not loaded.");
+      }
+      const canvas = $("game-canvas");
+      canvas.width = 960;
+      canvas.height = 540;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Браузер не смог создать Canvas 2D-контекст.");
+      $("touch-dash").textContent = "ПРЫЖОК";
+      touchGame = {
+        platformer:true,
+        title:launch.title,
+        session:launch.session,
+        ctx,
+        width:canvas.width,
+        height:canvas.height,
+        input:{x:0,y:0},
+        last:0
+      };
+      $("touch-controls").classList.add("active");
+      $("game-log").textContent = launch.output
+        ? launch.output + "\\nA/D или ←/→ — движение; Space или кнопка — прыжок."
+        : "A/D или ←/→ — движение; Space или кнопка — прыжок.";
+      $("output-panel").classList.add("graphics-active");
+      switchView("output");
+      drawPlatformer(touchGame, []);
+      touchFrame = requestAnimationFrame(platformerLoop);
+    }
+
+    function platformerLoop(time) {
+      const g = touchGame;
+      if (!g || !g.platformer) return;
+      try {
+        const dt = g.last ? Math.min(.05, (time - g.last) / 1000) : 0;
+        g.last = time;
+        let axis = g.input.x;
+        if (touchKeys.has("arrowleft") || touchKeys.has("a")) axis -= 1;
+        if (touchKeys.has("arrowright") || touchKeys.has("d")) axis += 1;
+        const jump = touchDashHeld || touchKeys.has(" ") || touchKeys.has("w") || touchKeys.has("arrowup");
+        const frame = JSON.parse(wasmPlatformerStep(JSON.stringify(g.session), Math.max(-1, Math.min(1, axis)), jump, dt, g.width, g.height));
+        g.session = frame.session;
+        drawPlatformer(g, frame.tiles, time);
+        $("game-log").textContent = g.title + " · X: " + Math.round(g.session.player.x) + " · Чанков: " + Object.keys(g.session.world.chunks).length;
+        touchFrame = requestAnimationFrame(platformerLoop);
+      } catch (error) {
+        stopTouchGame();
+        $("output-panel").classList.remove("graphics-active");
+        output.textContent = "Ошибка Platformer Runtime: " + String(error);
+        output.classList.add("error");
+        switchView("output");
+      }
+    }
+
+    function drawPlatformer(g, tiles, time=0) {
+      const c = g.ctx, camera = g.session.camera, player = g.session.player, size = g.session.world.tile_size;
+      c.clearRect(0, 0, g.width, g.height);
+      const sky = c.createLinearGradient(0, 0, 0, g.height);
+      sky.addColorStop(0, "#7ca9c8"); sky.addColorStop(1, "#c7d7c4");
+      c.fillStyle = sky; c.fillRect(0, 0, g.width, g.height);
+      c.fillStyle = "rgba(255,255,255,.28)";
+      for (let i=0;i<5;i++) { const x=((i*251-camera.x*.18)%(g.width+180)+g.width+180)%(g.width+180)-90; const y=65+(i%3)*52; c.beginPath(); c.ellipse(x,y,45,13,0,0,Math.PI*2); c.ellipse(x+25,y-7,30,17,0,0,Math.PI*2); c.fill(); }
+      for (const tile of tiles) {
+        const x = tile.x*size-camera.x, y = tile.y*size-camera.y;
+        if (tile.id===1) { c.fillStyle="#4f9b50"; c.fillRect(x,y,size,size); c.fillStyle="#83c65c"; c.fillRect(x,y,size,5); }
+        else if (tile.id===2) { c.fillStyle="#8a603e"; c.fillRect(x,y,size,size); c.fillStyle="rgba(45,25,12,.14)"; c.fillRect(x+3,y+5,4,3); }
+        else { c.fillStyle="#68717a"; c.fillRect(x,y,size,size); c.fillStyle="#89939b"; c.fillRect(x+4,y+4,8,3); }
+        c.strokeStyle="rgba(25,35,25,.15)"; c.strokeRect(x+.5,y+.5,size-1,size-1);
+      }
+      const px=player.x-camera.x, py=player.y-camera.y;
+      c.fillStyle="rgba(0,0,0,.2)"; c.fillRect(px-10,py+10,20,5);
+      c.fillStyle="#293f68"; c.fillRect(px-8,py-2,16,15);
+      c.fillStyle="#e9c69a"; c.fillRect(px-7,py-14,14,13);
+      c.fillStyle="#49372d"; c.fillRect(px-8,py-16,16,5);
+      c.fillStyle="#fff"; c.fillRect(px+2,py-9,3,3);
+      c.fillStyle="rgba(20,30,35,.65)"; c.fillRect(14,14,260,40);
+      c.fillStyle="#fff"; c.font="bold 17px system-ui"; c.fillText(g.title,25,39);
+    }
+
+    function touchGameLoop(time) {
+      const g=touchGame;
+      if (!g) return;
+      try {
+        const dt=g.last?Math.min(.045,(time-g.last)/1000):0;
+        g.last=time;
+        if (!g.world.won) {
+          let ix=g.input.x, iy=g.input.y;
+          if (touchKeys.has("arrowleft")||touchKeys.has("a")) ix-=1;
+          if (touchKeys.has("arrowright")||touchKeys.has("d")) ix+=1;
+          if (touchKeys.has("arrowup")||touchKeys.has("w")) iy-=1;
+          if (touchKeys.has("arrowdown")||touchKeys.has("s")) iy+=1;
+          const update=JSON.parse(wasmGameStep(JSON.stringify(g.world),ix,iy,touchDashHeld||touchKeys.has("shift"),dt));
+          g.world=update.world;
+          g.player.x=g.world.player.x;
+          g.player.y=g.world.player.y;
+          g.crystals=g.world.crystals.map(c=>({x:c.x,y:c.y,active:c.active}));
+          g.collected=g.world.collected;
+          g.won=g.world.won;
+          const collectedEvent=update.events.find(event=>event.Collected);
+          if(collectedEvent){
+            g.message="Кристалл найден: "+collectedEvent.Collected.total+" / "+g.goal;
+            $("game-log").textContent=g.message;
+          }
+          if(update.events.includes("Victory")){
+            g.message="Ты нашёл все кристаллы и открыл выход. Победа!";
+            $("game-log").textContent=g.message;
+          }
+        }
+        drawTouchGame(g,time);
+        touchFrame=requestAnimationFrame(touchGameLoop);
+      } catch (error) {
+        stopTouchGame();
+        $("output-panel").classList.remove("graphics-active");
+        output.textContent="Ошибка графики: "+String(error);
+        output.classList.add("error");
+        switchView("output");
+      }
+    }
+
+    function drawTouchGame(g,time) {
+      const c=g.ctx,w=g.width,h=g.height;
+      c.clearRect(0,0,w,h);
+      c.fillStyle="#183b2c";c.fillRect(0,0,w,h);
+      c.strokeStyle="rgba(190,225,185,.07)";c.lineWidth=1;
+      for(let x=0;x<w;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,h);c.stroke();}
+      for(let y=0;y<h;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+      for(let i=0;i<42;i++){const x=(i*173+37)%w,y=(i*97+21)%h;c.fillStyle="rgba(150,195,125,.09)";c.beginPath();c.arc(x,y,3+(i%4),0,Math.PI*2);c.fill();}
+      for(const wall of g.walls){c.fillStyle="#315b3c";c.fillRect(wall.x,wall.y,wall.w,wall.h);c.fillStyle="#527b4d";c.fillRect(wall.x+4,wall.y+4,wall.w-8,5);c.strokeStyle="#789064";c.strokeRect(wall.x+.5,wall.y+.5,wall.w-1,wall.h-1);}
+      c.save();c.translate(g.exit.x,g.exit.y);c.strokeStyle=g.collected===g.goal?"#d8f6a0":"#718b75";c.lineWidth=7;c.beginPath();c.arc(0,0,24,0,Math.PI*2);c.stroke();c.fillStyle=g.collected===g.goal?"rgba(183,242,137,.35)":"rgba(110,140,120,.2)";c.beginPath();c.arc(0,0,18,0,Math.PI*2);c.fill();c.restore();
+      for(const crystal of g.crystals)if(crystal.active){const pulse=1+Math.sin(time/180+crystal.x)*.12;c.save();c.translate(crystal.x,crystal.y);c.rotate(Math.PI/4);c.fillStyle="#8be7ee";c.shadowColor="#8be7ee";c.shadowBlur=16;c.fillRect(-7*pulse,-7*pulse,14*pulse,14*pulse);c.restore();}
+      c.fillStyle="rgba(0,0,0,.32)";c.fillRect(16,14,280,48);c.fillStyle="#f1f5df";c.font="bold 23px system-ui";c.fillText(g.title,29,43);c.font="15px system-ui";c.fillStyle="#c6dfbd";c.fillText("Кристаллы: "+g.collected+" / "+g.goal,29,62);
+      c.save();c.translate(g.player.x,g.player.y);c.fillStyle="rgba(0,0,0,.3)";c.beginPath();c.ellipse(2,12,16,7,0,0,Math.PI*2);c.fill();c.fillStyle="#e8c98b";c.beginPath();c.arc(0,0,g.player.r,0,Math.PI*2);c.fill();c.fillStyle="#395b83";c.beginPath();c.arc(0,3,10,0,Math.PI*2);c.fill();c.fillStyle="#fff0c8";c.beginPath();c.arc(5,-5,3,0,Math.PI*2);c.fill();c.restore();
+      if(g.won){c.fillStyle="rgba(8,20,13,.78)";c.fillRect(0,0,w,h);c.textAlign="center";c.fillStyle="#eaffd0";c.font="bold 42px system-ui";c.fillText("ПОБЕДА!",w/2,h/2-8);c.font="20px system-ui";c.fillText("Все кристаллы собраны",w/2,h/2+30);c.textAlign="left";}
+    }
+
+    function setJoystick(event) {
+      if(!touchGame)return;
+      const base=$("touch-joystick").getBoundingClientRect(),cx=base.left+base.width/2,cy=base.top+base.height/2;
+      let dx=event.clientX-cx,dy=event.clientY-cy;const max=38,dist=Math.hypot(dx,dy);
+      if(dist>max){dx=dx/dist*max;dy=dy/dist*max;}
+      touchGame.input.x=dx/max;touchGame.input.y=dy/max;
+      $("touch-stick").style.transform="translate("+dx+"px,"+dy+"px)";
+    }
+    const joystick=$("touch-joystick");
+    joystick.addEventListener("pointerdown",event=>{event.preventDefault();joystick.setPointerCapture(event.pointerId);setJoystick(event);});
+    joystick.addEventListener("pointermove",event=>{if(joystick.hasPointerCapture(event.pointerId))setJoystick(event);});
+    const releaseJoystick=event=>{if(joystick.hasPointerCapture(event.pointerId))joystick.releasePointerCapture(event.pointerId);if(touchGame)touchGame.input={x:0,y:0};$("touch-stick").style.transform="translate(0px,0px)";};
+    joystick.addEventListener("pointerup",releaseJoystick);joystick.addEventListener("pointercancel",releaseJoystick);
+    const dash=$("touch-dash");
+    dash.addEventListener("pointerdown",event=>{event.preventDefault();touchDashHeld=true;dash.setPointerCapture(event.pointerId);});
+    const releaseDash=event=>{touchDashHeld=false;if(dash.hasPointerCapture(event.pointerId))dash.releasePointerCapture(event.pointerId);};
+    dash.addEventListener("pointerup",releaseDash);dash.addEventListener("pointercancel",releaseDash);dash.addEventListener("lostpointercapture",()=>touchDashHeld=false);
+    window.addEventListener("keydown",event=>{const key=event.key.toLowerCase();if(["arrowup","arrowdown","arrowleft","arrowright","w","a","s","d","shift"," "].includes(key)&&touchGame){touchKeys.add(key);event.preventDefault();}});
+    window.addEventListener("keyup",event=>touchKeys.delete(event.key.toLowerCase()));
+    window.addEventListener("blur",()=>{touchKeys.clear();touchDashHeld=false;if(touchGame)touchGame.input={x:0,y:0};});
 
     let embeddedLibraries = [];
     function closeLibraryCatalog() { $("library-modal").hidden = true; }
@@ -373,13 +864,33 @@
     });
 
     async function runBrowserProgram(program) {
+      const platformerMode = /^\s*\/\/ @arqon:platformer/m.test(program);
+      const touchMode = /^\s*\/\/ @arqon:touchgame/m.test(program);
       const libraryGraphics = /^\s*lib\s+(?:graphics|game)\s*$/m.test(program);
-      const gameMode = libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const gameMode = platformerMode || touchMode || libraryGraphics || /^\s*\/\/ @arqon:graphics/m.test(program);
+      const executable = program;
       const inputs = [];
       const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+      if (platformerMode) {
+        const canvas = $("game-canvas");
+        canvas.width = 960;
+        canvas.height = 540;
+        if (typeof wasmPlatformerLaunch !== "function") {
+          throw new Error("Native Arqon Game API is not loaded.");
+        }
+        const launch = JSON.parse(wasmPlatformerLaunch(executable, canvas.width, canvas.height));
+        startPlatformerGame(launch);
+        return launch.output || "";
+      }
+      if (touchMode) {
+        const state=wasmStep(executable,inputs,seed);
+        if(!state.done) throw new Error("В этой игре нельзя использовать inp(): управление обрабатывается игровым циклом.");
+        startTouchGame(state.output);
+        return state.output;
+      }
       let shownOutputLength = 0;
       while (true) {
-        const state = wasmStep(program, inputs, seed);
+        const state = wasmStep(executable, inputs, seed);
         const freshOutput = state.output.slice(shownOutputLength);
         if (freshOutput) consumeOutput(freshOutput, gameMode);
         shownOutputLength = state.output.length;
@@ -390,6 +901,7 @@
         inputs.push(await requestBrowserInput(state.prompt, gameMode));
       }
     }
+
     const workspaceTrack = $("workspace-track");
     function switchView(view) {
       workspaceTrack.classList.toggle("show-output", view === "output");
@@ -420,8 +932,8 @@
     fullscreenButton.addEventListener("click", toggleGameFullscreen);
     document.addEventListener("fullscreenchange", () => {
       const active = document.fullscreenElement === gameStage;
-      fullscreenButton.textContent = active ? "Выйти" : "На весь экран";
-      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полного экрана" : "На весь экран");
+      fullscreenButton.setAttribute("aria-pressed", String(active));
+      fullscreenButton.setAttribute("aria-label", active ? "Выйти из полноэкранного режима" : "Развернуть на весь экран");
       if (!active && screen.orientation?.unlock) {
         try { screen.orientation.unlock(); } catch (_) {}
       }
@@ -480,6 +992,9 @@
 
     button.addEventListener("click", async () => {
       button.disabled = true;
+      stopTouchGame();
+      graphicsCommands = [];
+      graphicsImages.clear();
       $("output-panel").classList.remove("graphics-active");
       switchView("output");
       output.classList.remove("error");
@@ -495,12 +1010,13 @@
           const result = await invoke("run_arqon", { source: source.value });
           output.textContent = result || "Программа выполнена без вывода.";
         } else {
-          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value);
+          const gameMode = /^\s*lib\s+(?:graphics|game)\s*$/m.test(source.value) || /^\s*\/\/ @arqon:graphics/m.test(source.value) || /^\s*\/\/ @arqon:touchgame/m.test(source.value);
           if (gameMode) $("output-panel").classList.add("graphics-active");
           await runBrowserProgram(source.value);
         }
       } catch (error) {
-          $("output-panel").classList.remove("graphics-active");
+        stopTouchGame();
+        $("output-panel").classList.remove("graphics-active");
         switchView("output");
         output.textContent = String(error); output.classList.add("error");
       } finally {
@@ -515,11 +1031,14 @@
           // Browser terminal input is implemented in the published web editor.
         });
       } else {
-        const module = await import("./pkg/arqon_web.js?v=30");
-        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=30", { cache: "no-store" });
+        const module = await import("./pkg/arqon_web.js?v=38");
+        const wasmResponse = await fetch("./pkg/arqon_web_bg.wasm?v=38", { cache: "no-store" });
         if (!wasmResponse.ok) throw new Error("Не удалось загрузить WASM движка: HTTP " + wasmResponse.status);
         await module.default({ module_or_path: await wasmResponse.arrayBuffer() });
         wasmStep = module.run_arqon_step;
+        wasmGameStep = module.step_game_world;
+        wasmPlatformerLaunch = module.run_platformer_program;
+        wasmPlatformerStep = module.step_platformer_session;
         embeddedLibraries = JSON.parse(module.list_arqon_libraries()).libraries || [];
       }
       button.disabled = false;
