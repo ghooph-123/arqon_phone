@@ -671,8 +671,8 @@ fn game_runtime_stop(): {
     ret call native_game_runtime_stop()
 }
 
-fn game_runtime_step(delta_seconds): {
-    ret call native_game_runtime_step(delta_seconds)
+fn game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes): {
+    ret call native_game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes)
 }
 
 fn game_runtime_frame(): {
@@ -701,4 +701,32 @@ fn game_runtime_entity_position(entity_id): {
 
 fn game_runtime_entity_count(): {
     ret call native_game_runtime_entity_count()
+}
+
+fn game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes): {
+    ret call native_game_runtime_step(delta_seconds, buttons_down, buttons_pressed, buttons_released, axes)
+}
+
+fn game_runtime_entity_set_active(entity_id, active): {
+    ret call native_game_runtime_entity_set_active(entity_id, active)
+}
+
+fn game_runtime_entity_tag_add(entity_id, tag): {
+    ret call native_game_runtime_entity_tag_add(entity_id, tag)
+}
+
+fn game_runtime_entity_has_tag(entity_id, tag): {
+    ret call native_game_runtime_entity_has_tag(entity_id, tag)
+}
+
+fn game_runtime_entity_draw_rect(entity_id, width, height, color, layer): {
+    ret call native_game_runtime_entity_draw_rect(entity_id, width, height, color, layer)
+}
+
+fn game_runtime_entity_draw_circle(entity_id, radius, color, layer): {
+    ret call native_game_runtime_entity_draw_circle(entity_id, radius, color, layer)
+}
+
+fn game_runtime_render_frame(): {
+    ret call native_game_runtime_render_frame()
 }
