@@ -51,15 +51,11 @@ impl GameObjectDefinition {
             }
         }
         validate_properties(&self.properties)?;
-        let mut metadata_bytes = self.name.len()
-            .saturating_add(self.tags.iter().map(String::len).sum::<usize>())
-            .saturating_add(property_map_size(&self.properties));
         for (component_name, fields) in &self.components {
             if component_name.trim().is_empty() || component_name.len() > 128 || fields.len() > 256 {
                 return Err("Component name or field count is invalid".into());
             }
             validate_properties(fields)?;
-            metadata_bytes = metadata_bytes.saturating_add(component_name.len()).saturating_add(property_map_size(fields));
         }
         if self.metadata_size() > 1_048_576 {
             return Err("Game object definition metadata exceeds 1 MiB".into());
@@ -252,13 +248,11 @@ impl GameObjectInstance {
         if !self.velocity_x.is_finite() || !self.velocity_y.is_finite() || self.components.len() > 128 {
             return Err("Object instance contains invalid motion or component data".into());
         }
-        let mut metadata_bytes = 0usize;
         for (name, fields) in &self.components {
             if name.trim().is_empty() || name.len() > 128 || fields.len() > 256 {
                 return Err("Object instance component metadata is invalid".into());
             }
             validate_properties(fields)?;
-            metadata_bytes = metadata_bytes.saturating_add(name.len()).saturating_add(property_map_size(fields));
         }
         if self.metadata_size() > 1_048_576 {
             return Err("Game object instance metadata exceeds 1 MiB".into());
