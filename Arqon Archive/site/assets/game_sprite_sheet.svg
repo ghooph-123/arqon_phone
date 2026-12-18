@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="16" viewBox="0 0 64 16" shape-rendering="crispEdges">
+  <rect width="64" height="16" fill="none"/>
+  <!-- 0..15: grass block -->
+  <rect x="0" y="0" width="16" height="16" fill="#79502f"/>
+  <rect x="0" y="0" width="16" height="4" fill="#4e9a43"/>
+  <rect x="0" y="4" width="16" height="2" fill="#36783a"/>
+  <rect x="2" y="8" width="3" height="2" fill="#93623a"/>
+  <rect x="10" y="11" width="4" height="2" fill="#5f3d28"/>
+  <rect x="6" y="6" width="2" height="2" fill="#b17b45"/>
+  <!-- 16..31: stone block -->
+  <rect x="16" y="0" width="16" height="16" fill="#707983"/>
+  <path d="M16 5h16M16 11h16M22 0v5M27 5v6M20 11v5" stroke="#4b535d" stroke-width="1"/>
+  <path d="M17 1h4M28 7h3M17 13h2" stroke="#aab2b8" stroke-width="1"/>
+  <!-- 32..47: simple player -->
+  <rect x="36" y="1" width="8" height="5" fill="#e0b58a"/>
+  <rect x="35" y="6" width="10" height="7" fill="#397ac2"/>
+  <rect x="36" y="13" width="3" height="3" fill="#34495e"/>
+  <rect x="42" y="13" width="3" height="3" fill="#34495e"/>
+  <rect x="38" y="3" width="1" height="1" fill="#202830"/>
+  <rect x="42" y="3" width="1" height="1" fill="#202830"/>
+  <!-- 48..63: coin -->
+  <rect x="53" y="0" width="6" height="1" fill="#8f6418"/>
+  <rect x="51" y="1" width="10" height="2" fill="#d79c28"/>
+  <rect x="50" y="3" width="12" height="10" fill="#f3c64e"/>
+  <rect x="51" y="13" width="10" height="2" fill="#d79c28"/>
+  <rect x="53" y="15" width="6" height="1" fill="#8f6418"/>
+  <rect x="54" y="4" width="4" height="8" fill="#ffe58a"/>
+</svg>
