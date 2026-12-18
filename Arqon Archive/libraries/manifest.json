@@ -32,10 +32,10 @@
     },
     {
       "name": "game",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "api_version": "1",
       "entry": "game.arq",
-      "description": "Genre-neutral game sessions, multi-scene lifecycle, 3D entity transforms, input actions, components, snapshots, collision queries, optional 2D rigid-body physics, and 2D Graphics integration.",
+      "description": "Genre-neutral game sessions, multi-scene lifecycle, input actions, components, snapshots, 2D rigid-body physics, collision events, entity inventories, generic interaction requests, and 2D Graphics integration.",
       "dependencies": [],
       "targets": [
         "web"
@@ -65,7 +65,11 @@
         "impulse-collision-response",
         "friction-2d",
         "collision-events",
-        "fixed-step-physics"
+        "fixed-step-physics",
+        "entity-inventory",
+        "item-registry-host",
+        "interaction-requests",
+        "interaction-validation"
       ]
     }
   ]

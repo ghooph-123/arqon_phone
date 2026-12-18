@@ -23,7 +23,7 @@
 - `interactions.rs`: generic interaction requests and acceptance/rejection events; game-authored systems define behavior.
 - `physics.rs` and `collision.rs`: generic 2D/3D collider geometry and discrete overlap detection.
 - `render.rs`: renderer-neutral extraction of generic 2D render components from the active scene, with deterministic layer/entity ordering.
-- `inventory.rs` and the item definitions: generic developer-defined item data and stack operations, without built-in item categories or action meanings.
+- `inventory.rs` and the item definitions: generic developer-defined item data and stack operations, without built-in item categories or action meanings. The browser host exposes item registration and entity inventory create/insert/remove/count/slot queries; inventory components are included in snapshots, while item definitions must be registered again in a fresh host before restore.
 - `objects.rs`: reusable generic object-definition and instance data structures.
 - `camera.rs`: validated 2D camera follow and world/screen/tile-bound helpers.
 
@@ -44,6 +44,7 @@ There are no built-in weapons, potions, blocks, enemies, collectibles, player ch
 - Scene rendering applies entity translation, quaternion-derived 2D rotation, scale, depth, and layer. Camera following remains explicitly controlled by game code; a full automatic Studio game loop remains future work.
 - The browser host registers `FixedStepPhysicsSystem2D` through `game_physics_enable`: a 1/60-second fixed step, at most 8 substeps per host frame, and a bounded 2-second accumulator. The solver integrates velocity, acceleration, and gravity, and resolves discrete AABB/circle contacts with restitution, friction, and positional correction. Continuous collision detection, constraints, angular dynamics, and rotated box colliders are not implemented.
 - `game_collision_enable()` registers overlap detection. `game_runtime_events()` drains queued events as `[kind, payload_json, frame]` tuples; overlap events use kind `game.collision.overlap`. Register physics before collision detection if events should reflect post-solver positions. Candidate-pair work is capped per frame, and collision coordinates/dimensions are bounded.
+- `game_interactions_enable()` registers the generic interaction validator. `game_runtime_entity_interactable(id, actions)` attaches an action allow-list, and `game_runtime_interact(request_id, source_id, target_id, action, payload_json)` queues a request. The next simulation step emits `game.interaction.accepted` or `game.interaction.rejected`; read and drain the results with `game_runtime_events()`.
 - Graphics remains a 2D renderer; generic 3D rendering is not implemented.
 
 ## Safety budgets

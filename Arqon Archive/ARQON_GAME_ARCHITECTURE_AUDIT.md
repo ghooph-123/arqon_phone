@@ -34,7 +34,7 @@ The library uses ordinary Arqon syntax. The Rust runtime and host bridge provide
 
 ### Browser host: `arqon_web`
 
-The browser host supplies the `native_game_runtime_*` and `native_game_input_*` operations to the Engine. It owns the browser-side GameSession and translates renderer-neutral scene data into the Graphics command protocol.
+The browser host supplies the `native_game_runtime_*`, `native_game_input_*`, item registry, inventory, and interaction operations to the Engine. It owns the browser-side GameSession and translates renderer-neutral scene data into the Graphics command protocol.
 
 ### Graphics integration
 

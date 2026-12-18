@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
 use arqon_game::{
+    ItemDefinition, ItemId, ItemRegistry,
     camera::Camera2D,
+    inventory::{Inventory, INVENTORY_COMPONENT},
+    interactions::{Interactable, InteractionRequest, InteractionSystem, INTERACTABLE_COMPONENT},
     runtime::{Entity, EntityId, InputFrame, Transform3D},
     scenes::SceneId,
     input::InputContext,
@@ -27,11 +30,12 @@ fn browser_libraries() -> HashMap<String, String> {
 
 struct BrowserGameHost {
     session: GameSession,
+    item_registry: ItemRegistry,
 }
 
 impl BrowserGameHost {
     fn new() -> Self {
-        Self { session: GameSession::new() }
+        Self { session: GameSession::new(), item_registry: ItemRegistry::new() }
     }
 
     fn number(args: &[Value], index: usize) -> Result<f64, String> {
@@ -184,6 +188,42 @@ impl BrowserGameHost {
                 self.session.register_system(CollisionDetectionSystem::default())?;
                 Ok(Value::Bool(true))
             })(),
+            "native_game_interactions_enable" => (|| {
+                if !args.is_empty() { return Err("game_interactions_enable expects no arguments".into()); }
+                self.session.register_system(InteractionSystem)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_item_register" => (|| {
+                if args.len() != 4 { return Err("game_item_register expects ID, name, stackable, and max stack".into()); }
+                let id = ItemId(Self::entity_id(&args, 0)?.0);
+                let name = Self::text(&args, 1)?;
+                let stackable = Self::boolean(&args, 2)?;
+                let max_stack_value = Self::number(&args, 3)?;
+                if max_stack_value < 1.0 || max_stack_value.fract() != 0.0 || max_stack_value > u32::MAX as f64 {
+                    return Err("Item max stack must be a positive 32-bit integer".into());
+                }
+                let mut definition = ItemDefinition::new(id, name);
+                definition.stackable = stackable;
+                definition.max_stack = max_stack_value as u32;
+                self.item_registry.register(definition)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_interact" => (|| {
+                if args.len() != 5 { return Err("game_runtime_interact expects request ID, source ID, target ID, action, and JSON payload".into()); }
+                let request_id = Self::text(&args, 0)?;
+                let source = Self::entity_id(&args, 1)?;
+                let target = Self::entity_id(&args, 2)?;
+                let action = Self::text(&args, 3)?;
+                let payload_text = Self::text(&args, 4)?;
+                if payload_text.len() > 65_536 { return Err("Interaction payload exceeds 64 KiB".into()); }
+                let data = serde_json::from_str(&payload_text)
+                    .map_err(|error| format!("Interaction payload must be valid JSON: {error}"))?;
+                let request = InteractionRequest { request_id, source, target, action, data };
+                let frame = self.session.frame();
+                let event = request.into_event(frame)?;
+                self.session.publish_event(event)?;
+                Ok(Value::Bool(true))
+            })(),
             "native_game_runtime_events" => {
                 if !args.is_empty() { Err("game_runtime_events expects no arguments".into()) }
                 else {
@@ -236,6 +276,95 @@ impl BrowserGameHost {
                 let world = self.session.scenes.active_world_mut()
                     .ok_or_else(|| "Game session has no active scene".to_string())?;
                 world.despawn(id)?;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_inventory_create" => (|| {
+                if args.len() != 2 { return Err("entity_inventory_create expects entity ID and capacity".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let capacity_value = Self::number(&args, 1)?;
+                if capacity_value < 1.0 || capacity_value.fract() != 0.0 || capacity_value > Inventory::MAX_SLOTS as f64 {
+                    return Err("Inventory capacity must be an integer between 1 and 256".into());
+                }
+                let inventory = Inventory::new(capacity_value as usize)?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let mut entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?.clone();
+                entity.set_component(INVENTORY_COMPONENT, &inventory)?;
+                *world.entity_mut(id).ok_or_else(|| "Entity disappeared during inventory commit".to_string())? = entity;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_inventory_insert" => (|| {
+                if args.len() != 3 { return Err("entity_inventory_insert expects entity ID, item ID, and amount".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let item = ItemId(Self::entity_id(&args, 1)?.0);
+                let amount_value = Self::number(&args, 2)?;
+                if amount_value < 1.0 || amount_value.fract() != 0.0 || amount_value > u32::MAX as f64 {
+                    return Err("Inventory amount must be a positive 32-bit integer".into());
+                }
+                let registry = self.item_registry.clone();
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let mut entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?.clone();
+                let mut inventory: Inventory = entity.component(INVENTORY_COMPONENT)?
+                    .ok_or_else(|| "Entity has no inventory component".to_string())?;
+                inventory.insert(item, amount_value as u32, &registry)?;
+                entity.set_component(INVENTORY_COMPONENT, &inventory)?;
+                *world.entity_mut(id).ok_or_else(|| "Entity disappeared during inventory commit".to_string())? = entity;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_inventory_remove" => (|| {
+                if args.len() != 3 { return Err("entity_inventory_remove expects entity ID, item ID, and amount".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let item = ItemId(Self::entity_id(&args, 1)?.0);
+                let amount_value = Self::number(&args, 2)?;
+                if amount_value < 1.0 || amount_value.fract() != 0.0 || amount_value > u32::MAX as f64 {
+                    return Err("Inventory amount must be a positive 32-bit integer".into());
+                }
+                let registry = self.item_registry.clone();
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let mut entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?.clone();
+                let mut inventory: Inventory = entity.component(INVENTORY_COMPONENT)?
+                    .ok_or_else(|| "Entity has no inventory component".to_string())?;
+                inventory.remove(item, amount_value as u32, &registry)?;
+                entity.set_component(INVENTORY_COMPONENT, &inventory)?;
+                *world.entity_mut(id).ok_or_else(|| "Entity disappeared during inventory commit".to_string())? = entity;
+                Ok(Value::Bool(true))
+            })(),
+            "native_game_runtime_entity_inventory_count" => (|| {
+                if args.len() != 2 { return Err("entity_inventory_count expects entity ID and item ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let item = ItemId(Self::entity_id(&args, 1)?.0);
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                let inventory: Inventory = entity.component(INVENTORY_COMPONENT)?
+                    .ok_or_else(|| "Entity has no inventory component".to_string())?;
+                inventory.validate(&self.item_registry)?;
+                Ok(Value::Number(inventory.count(item) as f64))
+            })(),
+            "native_game_runtime_entity_inventory_slots" => (|| {
+                if args.len() != 1 { return Err("entity_inventory_slots expects entity ID".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let world = self.session.scenes.active_world().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?;
+                let inventory: Inventory = entity.component(INVENTORY_COMPONENT)?
+                    .ok_or_else(|| "Entity has no inventory component".to_string())?;
+                inventory.validate(&self.item_registry)?;
+                let slots = inventory.slots.iter().map(|slot| match slot {
+                    Some(stack) => Value::List(vec![
+                        Value::Number(stack.item.0 as f64),
+                        Value::Number(stack.count as f64),
+                    ]),
+                    None => Value::List(Vec::new()),
+                }).collect();
+                Ok(Value::List(slots))
+            })(),
+            "native_game_runtime_entity_interactable" => (|| {
+                if args.len() != 2 { return Err("entity_interactable expects entity ID and action list".into()); }
+                let id = Self::entity_id(&args, 0)?;
+                let actions = Self::string_list(&args[1], "Interaction actions")?;
+                let interactable = Interactable::new(actions)?;
+                let world = self.session.scenes.active_world_mut().ok_or_else(|| "Game session has no active scene".to_string())?;
+                let mut entity = world.entity(id).ok_or_else(|| "Entity does not exist".to_string())?.clone();
+                entity.set_component(INTERACTABLE_COMPONENT, &interactable)?;
+                *world.entity_mut(id).ok_or_else(|| "Entity disappeared during interaction commit".to_string())? = entity;
                 Ok(Value::Bool(true))
             })(),
             "native_game_runtime_entity_collider_aabb" => (|| {
@@ -883,6 +1012,100 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|line|0|0|800|0|4|#a8b8c8"));
         assert!(output.contains("game.collision.overlap"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn documented_inventory_interaction_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_inventory_interaction_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("game.interaction.accepted"));
+        assert!(output.contains("door-unlock-1"));
+    }
+
+    #[test]
+    fn arqon_inventory_api_manages_items_and_survives_snapshot_restore() {
+        let source = r##"
+lib game
+call game_item_register(1, "wood", True, 64)
+call game_runtime_scene("inventory")
+let player = call game_runtime_entity("player")
+call game_runtime_entity_inventory_create(player, 2)
+call game_runtime_entity_inventory_insert(player, 1, 70)
+let before = call game_runtime_entity_inventory_count(player, 1)
+let saved = call game_runtime_snapshot()
+call game_runtime_entity_inventory_remove(player, 1, 65)
+let after_remove = call game_runtime_entity_inventory_count(player, 1)
+call game_runtime_restore(saved)
+let after_restore = call game_runtime_entity_inventory_count(player, 1)
+say(before)
+say(after_remove)
+say(after_restore)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "70\n5\n70\n");
+    }
+
+    #[test]
+    fn runtime_inventory_insert_is_atomic_and_exposes_slot_layout() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_item_register", vec![
+            Value::Number(1.0), Value::Text("wood".into()), Value::Bool(true), Value::Number(64.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_scene", vec![Value::Text("inventory".into())]).unwrap().unwrap();
+        let entity = host.call("native_game_runtime_entity", vec![Value::Text("player".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_inventory_create", vec![
+            entity.clone(), Value::Number(2.0),
+        ]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_inventory_insert", vec![
+            entity.clone(), Value::Number(1.0), Value::Number(70.0),
+        ]).unwrap().unwrap();
+        assert!(host.call("native_game_runtime_entity_inventory_insert", vec![
+            entity.clone(), Value::Number(1.0), Value::Number(100.0),
+        ]).unwrap().is_err());
+        let count = host.call("native_game_runtime_entity_inventory_count", vec![
+            entity.clone(), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        assert_eq!(count, Value::Number(70.0));
+        let slots = host.call("native_game_runtime_entity_inventory_slots", vec![entity]).unwrap().unwrap();
+        assert_eq!(slots, Value::List(vec![
+            Value::List(vec![Value::Number(1.0), Value::Number(64.0)]),
+            Value::List(vec![Value::Number(1.0), Value::Number(6.0)]),
+        ]));
+    }
+
+    #[test]
+    fn arqon_interaction_api_emits_accepted_and_rejected_events() {
+        let source = r##"
+lib game
+call game_runtime_scene("interactions")
+let actor = call game_runtime_entity("actor")
+let door = call game_runtime_entity("door")
+call game_runtime_entity_interactable(door, ["open"])
+call game_interactions_enable()
+call game_runtime_interact("request-1", actor, door, "open", "{\"key\":\"brass\"}")
+call game_runtime_interact("request-2", actor, door, "hack", "null")
+call game_runtime_start()
+call game_runtime_step(0.016, [], [], [], [])
+let events = call game_runtime_events()
+say(events)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("game.interaction.accepted"));
+        assert!(output.contains("game.interaction.rejected"));
+        assert!(output.contains("brass"));
+        assert!(output.contains("does not allow"));
     }
 
     #[test]

@@ -1,0 +1,26 @@
+// Register a key, store it on a player, and request a door interaction.
+lib game
+
+call game_item_register(1, "iron_key", False, 1)
+call game_runtime_scene("inventory-interaction-demo")
+
+let player = call game_runtime_entity("player")
+let door = call game_runtime_entity("door")
+
+call game_runtime_entity_inventory_create(player, 8)
+call game_runtime_entity_inventory_insert(player, 1, 1)
+call game_runtime_entity_interactable(door, ["unlock"])
+call game_interactions_enable()
+
+let key_count = call game_runtime_entity_inventory_count(player, 1)
+if key_count > 0: {
+    call game_runtime_interact("door-unlock-1", player, door, "unlock", "{\"item_id\":1}")
+}
+
+call game_runtime_start()
+call game_runtime_step(0.016, [], [], [], [])
+
+let events = call game_runtime_events()
+let slots = call game_runtime_entity_inventory_slots(player)
+say(events)
+say(slots)

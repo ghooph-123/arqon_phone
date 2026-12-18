@@ -1,6 +1,9 @@
 use crate::{ItemId, ItemRegistry};
 use serde::{Deserialize, Serialize};
 
+/// Component key for a runtime entity inventory.
+pub const INVENTORY_COMPONENT: &str = "arqon.inventory";
+
 /// One stack of a registered item.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
 pub struct ItemStack {
