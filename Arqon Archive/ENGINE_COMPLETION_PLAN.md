@@ -197,7 +197,8 @@ The audit branch `audit/runtime-integrity` closes the findings discovered during
 
 ### Verified CI for audit commit
 
-Commit: `89406d2a7c069f83ef4020ad123b683331756da4`
+Audit code commit: `89406d2a7c069f83ef4020ad123b683331756da4`  
+Merged into `main` by PR #6 at commit: `88c855f56ab8d5794dc252816ef4540725055ed7`
 
 | Check | Result |
 |---|---:|
@@ -214,7 +215,7 @@ Commit: `89406d2a7c069f83ef4020ad123b683331756da4`
 | Desktop Studio integration — Windows | Passed |
 | Website preparation and JavaScript syntax checks | Passed |
 
-Workflow runs: Linux/WASM `50278128168`; Windows `50278128192`. The deploy job is intentionally skipped on the audit branch; publication is restricted to `main`.
+Workflow runs: audit Linux/WASM `50278128168`; audit Windows `50278128192`; main Linux/WASM `50278799135`; main Windows `50278799315`. All completed successfully. Main deploy job `155080230728` completed successfully and published `https://ghooph-123.github.io/arqon_project/`.
 
 ### Remaining declared limitations
 
