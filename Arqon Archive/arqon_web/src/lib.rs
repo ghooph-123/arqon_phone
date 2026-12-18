@@ -19,12 +19,14 @@ use arqon_game::{
 
 const GRAPHICS_LIBRARY: &str = include_str!("../../libraries/graphics.arq");
 const GAME_LIBRARY: &str = include_str!("../../libraries/game.arq");
+const AUDIO_LIBRARY: &str = include_str!("../../libraries/audio.arq");
 const LIBRARY_MANIFEST: &str = include_str!("../../libraries/manifest.json");
 
 fn browser_libraries() -> HashMap<String, String> {
     HashMap::from([
         (String::from("graphics"), GRAPHICS_LIBRARY.to_string()),
         (String::from("game"), GAME_LIBRARY.to_string()),
+        (String::from("audio"), AUDIO_LIBRARY.to_string()),
     ])
 }
 
@@ -1203,6 +1205,19 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|sprite|0|0|16|16|0|64|32|32|./assets/game_sprite_sheet.svg"));
         assert!(output.contains("@ARQON_GFX|sprite|16|0|16|16|32|96|32|32|./assets/game_sprite_sheet.svg"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn documented_audio_example_emits_preload_unlock_and_play_commands() {
+        let source = include_str!("../../libraries/audio_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_AUDIO|unlock"));
+        assert!(output.contains("@ARQON_AUDIO|preload|data:audio/wav;base64,"));
+        assert!(output.contains("@ARQON_AUDIO|play|confirm|data:audio/wav;base64,"));
     }
 
     #[test]
