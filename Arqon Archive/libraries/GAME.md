@@ -41,6 +41,7 @@ The public `.arq` surface contains a genre-neutral 2D rendering facade, camera a
 | `game_runtime_entity_component_set/get/remove` | Store and query game-owned JSON-compatible component values |
 | `game_runtime_entity_draw_rect/circle/line/text` | Attach renderer-neutral 2D primitives to entities |
 | `game_runtime_render_frame()` | Extract the active scene's sorted renderer-neutral draw list as JSON text |
+| `game_runtime_render_camera(camera)` | Render the active scene through a camera state returned by `game_camera_new` / `game_camera_follow` |
 | `game_runtime_snapshot()` / `game_runtime_restore(snapshot)` | Save and restore scenes, entities, components, and simulation timing |
 
 Camera state is a five-value Arqon list: `[x, y, viewport_width, viewport_height, smoothing]`. Camera functions return a new state rather than mutating the input list. Invalid camera parameters or invalid operations return an empty list; validate inputs with `game_camera_valid` before using a state. Smoothing uses the same exponential follow behavior as the bootstrap camera implementation.
@@ -51,7 +52,7 @@ The Arqon Engine integration test executes these functions from the actual `game
 
 The browser host now connects Arqon-authored scene and entity calls to `GameSession`. The host supplies normalized button and axis frames; Arqon code defines input contexts and action names. Action state is available after each successful simulation step. Generic components accept numbers, text, booleans, and nested lists; objects read back as JSON text. Missing components return an empty list.
 
-The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The host can serialize the frame for a rendering frontend without changing the Graphics API. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
+The renderer-neutral frame contains active entities with visible rectangle, circle, line, or text components, sorted by layer and stable entity ID. The browser bridge applies entity translation, quaternion-derived 2D rotation, and scale as a scoped Graphics transform. `game_runtime_render_camera(camera)` additionally projects world positions into viewport coordinates; pass the five-value camera state returned by `game_camera_new` or `game_camera_follow`. The camera viewport dimensions and smoothing are validated by the host. Snapshot data is versioned and validated before restore; systems and input-device state are intentionally not serialized.
 
 The browser bridge is an explicit frame-stepping API, not an autonomous continuous loop. It does not yet provide native Windows game windows, a GPU backend, a 3D renderer, a complete rigid-body solver, or genre templates. Collision overlap detection is available in the Rust runtime and Arqon-authored collision helpers; it does not resolve motion or forces.
 

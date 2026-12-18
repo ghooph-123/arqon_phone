@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use arqon_engine::Value;
 use arqon_game::{
+    camera::Camera2D,
     runtime::{Entity, EntityId, InputFrame, Transform3D},
     scenes::SceneId,
     input::InputContext,
@@ -452,6 +453,20 @@ impl BrowserGameHost {
                 let frame = self.session.render_frame_2d()?;
                 Self::render_commands(&frame).map(Value::Text)
             })(),
+            "native_game_runtime_render_commands_camera" => (|| {
+                if args.len() != 5 {
+                    return Err("game_runtime_render_commands_camera expects camera x, y, viewport width, viewport height, and smoothing".into());
+                }
+                let camera = Camera2D {
+                    x: Self::number(&args, 0)? as f32,
+                    y: Self::number(&args, 1)? as f32,
+                    viewport_width: Self::number(&args, 2)? as f32,
+                    viewport_height: Self::number(&args, 3)? as f32,
+                    smoothing: Self::number(&args, 4)? as f32,
+                };
+                let frame = self.session.render_frame_2d_with_camera(camera)?;
+                Self::render_commands(&frame).map(Value::Text)
+            })(),
             "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
                 else {
@@ -772,6 +787,38 @@ call game_runtime_render()
         assert!(output.contains("@ARQON_GFX|push_state"));
         assert!(output.contains("@ARQON_GFX|pop_state"));
         assert!(output.contains("@ARQON_GFX|present"));
+    }
+
+    #[test]
+    fn camera_render_bridge_projects_world_positions_into_viewport_space() {
+        let source = r##"
+lib game
+call game_runtime_scene("main")
+let entity = call game_runtime_entity("camera-target")
+call game_runtime_entity_set_position(entity, 250, 180, 0)
+call game_runtime_entity_draw_rect(entity, 20, 30, "#ffffff", 0)
+let camera = call game_camera_new(800, 600, 0)
+ch camera = call game_camera_follow(camera, 200, 100, 1)
+call game_runtime_render_camera(camera)
+"##;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("@ARQON_GFX|translate|450|380"));
+        assert!(output.contains("@ARQON_GFX|rect|0|0|20|30|#ffffff"));
+    }
+
+    #[test]
+    fn render_bridge_rejects_invalid_camera_arguments() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let result = host.call("native_game_runtime_render_commands_camera", vec![
+            Value::Number(0.0), Value::Number(0.0), Value::Number(0.0),
+            Value::Number(600.0), Value::Number(0.0),
+        ]).unwrap();
+        assert!(result.is_err());
     }
 
     #[test]

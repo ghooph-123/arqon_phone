@@ -1,3 +1,4 @@
+use crate::camera::Camera2D;
 use crate::runtime::{EntityId, Transform3D};
 use crate::scenes::{Scene, SceneId};
 use serde::{Deserialize, Serialize};
@@ -181,6 +182,28 @@ impl RenderFrame2D {
             items,
         })
     }
+
+    /// Extracts the active scene and projects world positions into viewport
+    /// coordinates using the supplied camera. Entity rotation, scale, depth,
+    /// layer, and stable ordering are preserved for the rendering host.
+    pub fn from_scene_with_camera(scene: &Scene, camera: Camera2D) -> Result<Self, String> {
+        camera.validate()?;
+        let mut frame = Self::from_scene(scene)?;
+        for item in &mut frame.items {
+            let (screen_x, screen_y) = camera.world_to_screen(
+                item.transform.position[0] as f32,
+                item.transform.position[1] as f32,
+            );
+            if !screen_x.is_finite() || !screen_y.is_finite() {
+                return Err(format!(
+                    "Camera projection exceeded finite coordinates for entity {}",
+                    item.entity_id.0
+                ));
+            }
+            item.transform.position = [screen_x as f64, screen_y as f64];
+        }
+        Ok(frame)
+    }
 }
 
 #[cfg(test)]
@@ -256,6 +279,43 @@ mod tests {
         assert_eq!(projected.depth, 9.0);
         assert!((projected.rotation_radians - std::f64::consts::FRAC_PI_2).abs() < 1e-10);
         assert_eq!(projected.scale, [2.0, 3.0]);
+    }
+
+    #[test]
+    fn camera_projection_offsets_render_items_without_changing_world_order_or_shape() {
+        let mut scene = scene();
+        let first = add_renderable(&mut scene, "first", 0, RenderPrimitive2D::Rect {
+            width: 10.0, height: 20.0, color: "#fff".into(),
+        });
+        let second = add_renderable(&mut scene, "second", 1, RenderPrimitive2D::Circle {
+            radius: 5.0, color: "#fff".into(),
+        });
+        scene.world.entity_mut(first).unwrap().transform.position = [150.0, 90.0, 3.0];
+        scene.world.entity_mut(second).unwrap().transform.position = [220.0, 140.0, 4.0];
+        let camera = Camera2D {
+            x: 100.0, y: 50.0, viewport_width: 800.0, viewport_height: 600.0,
+            smoothing: 0.0,
+        };
+
+        let frame = RenderFrame2D::from_scene_with_camera(&scene, camera).unwrap();
+        assert_eq!(frame.items.len(), 2);
+        assert_eq!(frame.items[0].entity_id, first);
+        assert_eq!(frame.items[0].transform.position, [50.0, 40.0]);
+        assert_eq!(frame.items[0].transform.depth, 3.0);
+        assert_eq!(frame.items[0].primitive, RenderPrimitive2D::Rect {
+            width: 10.0, height: 20.0, color: "#fff".into(),
+        });
+        assert_eq!(frame.items[1].transform.position, [120.0, 90.0]);
+    }
+
+    #[test]
+    fn camera_projection_rejects_invalid_camera_state() {
+        let scene = scene();
+        let camera = Camera2D {
+            x: 0.0, y: 0.0, viewport_width: 0.0, viewport_height: 100.0,
+            smoothing: 0.0,
+        };
+        assert!(RenderFrame2D::from_scene_with_camera(&scene, camera).is_err());
     }
 
     #[test]
