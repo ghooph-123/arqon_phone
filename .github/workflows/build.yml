@@ -1,4 +1,4 @@
-# Trigger rebuild for graphics API sync (feature commits be1be28, 7300c99, b27835b).
+# Trigger rebuild for game inventory ID normalization (feature commit c532f34).
 # Trigger a Pages deployment from main using the latest feature runtime source.
 name: Build Arqon for browser
 
