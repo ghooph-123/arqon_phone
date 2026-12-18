@@ -472,7 +472,7 @@
           ellipse:5, ellipse_outline:6, triangle:7, arc:7, line:6, text:5,
           text_align:1, font:2, alpha:1, shadow:4, translate:2, rotate:1, scale:2,
           reset_transform:0, camera:3, clip_rect:4, clip_round_rect:5, backdrop_blur:6, glass_panel:10, push_state:0, pop_state:0,
-          image:5, sprite:9, animated_sprite:9, gradient_rect:6, quadratic:8, bezier:10, present:0
+          image:5, sprite:9, animated_sprite:9, preload_image:1, retry_image:1, clear_image_cache:0, gradient_rect:6, quadratic:8, bezier:10, present:0
         };
         if (!Object.prototype.hasOwnProperty.call(counts, kind)) return;
         const fields = payload.split("|"), count = counts[kind];
@@ -562,15 +562,30 @@
       };
       reset(); ctx.clearRect(0,0,graphicsBuffer.width,graphicsBuffer.height);
       const stack=[]; let ignoredPushes=0,hasAnimation=false,pendingAnimation=false;
+      const reportGraphicsImageFailure = url => {
+        const target = $("output-panel").classList.contains("graphics-active") ? $("game-log") : output;
+        target.append(document.createTextNode("Graphics image failed to load: " + url + "\n"));
+        target.scrollTop = target.scrollHeight;
+        console.warn("Arqon Graphics: image could not be loaded:",url);
+      };
       const imageFor = url => {
+        if (typeof url !== "string" || !url.trim() || url.length > 2048) {
+          reportGraphicsImageFailure(String(url || "(empty URL)"));
+          return rejectedGraphicsImage;
+        }
         if (!graphicsImages.has(url)) {
           if (graphicsImages.size >= MAX_GRAPHICS_IMAGES) {
             if (!graphicsImageLimitWarned) { console.warn("Arqon Graphics: image cache limit reached (16 unique URLs)"); graphicsImageLimitWarned = true; }
             return rejectedGraphicsImage;
           }
-          const image = new Image(), entry={image,loaded:false};
-          image.onload=()=>{if(image.width*image.height>MAX_GRAPHICS_IMAGE_PIXELS){entry.failed=true;image.src="";return;}entry.loaded=true;scheduleGraphicsRender()};
-          image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
+          const image = new Image(), entry={image,loaded:false,failed:false};
+          image.onload=()=>{
+            if(image.width*image.height>MAX_GRAPHICS_IMAGE_PIXELS){
+              entry.failed=true;image.src="";reportGraphicsImageFailure(url+" (image exceeds pixel limit)");return;
+            }
+            entry.loaded=true;scheduleGraphicsRender();
+          };
+          image.onerror=()=>{entry.failed=true;reportGraphicsImageFailure(url)};
           graphicsImages.set(url,entry); image.src=url;
         }
         return graphicsImages.get(url);
@@ -611,6 +626,20 @@
           case "clip_rect":ctx.beginPath();ctx.rect(number(a[0]),number(a[1]),number(a[2]),number(a[3]));ctx.clip();break;
           case "push_state":if(stack.length<256){ctx.save();stack.push(true)}else{ignoredPushes++}break;
           case "pop_state":if(ignoredPushes>0)ignoredPushes--;else if(stack.length){ctx.restore();stack.pop()}break;
+          case "preload_image":imageFor(a[0]);break;
+          case "retry_image":{
+            const previous=graphicsImages.get(a[0]);
+            if(previous?.image) previous.image.src="";
+            graphicsImages.delete(a[0]);
+            imageFor(a[0]);
+            break;
+          }
+          case "clear_image_cache":{
+            for(const entry of graphicsImages.values()) if(entry.image) entry.image.src="";
+            graphicsImages.clear();
+            graphicsImageLimitWarned=false;
+            break;
+          }
           case "image":{const entry=imageFor(a[4]);if(entry.loaded)ctx.drawImage(entry.image,number(a[0]),number(a[1]),number(a[2]),number(a[3]));break}
           case "sprite":{const entry=imageFor(a[8]),sx=number(a[0]),sy=number(a[1]),sw=number(a[2]),sh=number(a[3]);if(entry.loaded&&sw>0&&sh>0)ctx.drawImage(entry.image,sx,sy,sw,sh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));break}
           case "animated_sprite":{const entry=imageFor(a[8]),fw=Math.max(1,number(a[0],1)),fh=Math.max(1,number(a[1],1)),fps=clamp(number(a[3],8),1,60);if(entry.loaded&&fw<=entry.image.width&&fh<=entry.image.height){const columns=Math.floor(entry.image.width/fw),rows=Math.floor(entry.image.height/fh),available=columns*rows,count=Math.min(available,Math.max(1,Math.floor(number(a[2],1)))),frame=Math.floor(performance.now()/1000*fps)%count,sx=(frame%columns)*fw,sy=Math.floor(frame/columns)*fh;ctx.drawImage(entry.image,sx,sy,fw,fh,number(a[4]),number(a[5]),number(a[6]),number(a[7]));pendingAnimation=pendingAnimation||count>1}break}
