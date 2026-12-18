@@ -379,6 +379,12 @@
     let graphicsBuffer = null;
     let graphicsBufferContext = null;
     let graphicsCommands = [];
+    let graphicsCommandBytes = 0;
+    let graphicsCommandOverflow = false;
+    const MAX_GRAPHICS_COMMANDS = 65536;
+    const MAX_GRAPHICS_COMMAND_BYTES = 16 * 1024 * 1024;
+    let graphicsImageLimitWarned = false;
+    const rejectedGraphicsImage = {image:null,loaded:false,failed:true};
     let graphicsAnimationFrame = 0;
     let graphicsPixelRatio = 1;
     const graphicsImages = new Map();
@@ -445,7 +451,7 @@
       });
     }
 
-    function graphicsCommand(line) {
+    function graphicsCommand(line, gameMode = false) {
       const prefix = "@ARQON_GFX|";
       if (!line.startsWith(prefix)) return;
       const payload = line.slice(prefix.length);
@@ -471,6 +477,21 @@
         args = fields.slice(1, count + 1);
         if (count > 0 && fields.length > count + 1) args[count - 1] += "|" + fields.slice(count + 1).join("|");
       }
+      if (kind === "window" || kind === "clear") {
+        graphicsCommands = [];
+        graphicsCommandBytes = 0;
+        graphicsCommandOverflow = false;
+      }
+      if (graphicsCommands.length >= MAX_GRAPHICS_COMMANDS || graphicsCommandBytes + line.length > MAX_GRAPHICS_COMMAND_BYTES) {
+        if (!graphicsCommandOverflow) {
+          const target = gameMode ? $("game-log") : output;
+          target.append(document.createTextNode("Graphics command buffer limit reached (65,536 commands / 16 MiB). Start a new frame with g_clear().\\n"));
+          target.scrollTop = target.scrollHeight;
+        }
+        graphicsCommandOverflow = true;
+        return;
+      }
+      graphicsCommandBytes += line.length;
       if (kind === "window") {
         const width = Math.max(320, Math.min(3840, Number(args[1]) || 800));
         const height = Math.max(240, Math.min(2160, Number(args[2]) || 600));
@@ -540,6 +561,10 @@
       const stack=[]; let hasAnimation=false,pendingAnimation=false;
       const imageFor = url => {
         if (!graphicsImages.has(url)) {
+          if (graphicsImages.size >= 256) {
+            if (!graphicsImageLimitWarned) { console.warn("Arqon Graphics: image cache limit reached (256 unique URLs)"); graphicsImageLimitWarned = true; }
+            return rejectedGraphicsImage;
+          }
           const image = new Image(), entry={image,loaded:false};
           image.onload=()=>{entry.loaded=true;scheduleGraphicsRender()};
           image.onerror=()=>{entry.failed=true;console.warn("Arqon Graphics: image could not be loaded:",url)};
@@ -598,7 +623,7 @@
 
     function consumeOutput(chunk, gameMode) {
       for (const line of chunk.split("\n")) {
-        if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line);
+        if (line.startsWith("@ARQON_GFX|")) graphicsCommand(line, gameMode);
         else if (line) (gameMode ? $("game-log") : output).append(document.createTextNode(line+"\n"));
       }
       const target = gameMode ? $("game-log") : output;
