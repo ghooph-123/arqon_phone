@@ -773,7 +773,7 @@ impl BrowserGameHost {
             "native_game_runtime_render_commands" => (|| {
                 if !args.is_empty() { return Err("game_runtime_render_commands expects no arguments".into()); }
                 let frame = self.session.render_frame_2d()?;
-                Self::render_commands(&frame).map(Value::Text)
+                Self::render_commands(&frame, None).map(Value::Text)
             })(),
             "native_game_runtime_render_commands_camera" => (|| {
                 if args.len() != 5 {
@@ -787,7 +787,7 @@ impl BrowserGameHost {
                     smoothing: Self::number(&args, 4)? as f32,
                 };
                 let frame = self.session.render_frame_2d_with_camera(camera)?;
-                Self::render_commands(&frame).map(Value::Text)
+                Self::render_commands(&frame, Some(camera)).map(Value::Text)
             })(),
             "native_game_runtime_entity_count" => {
                 if !args.is_empty() { Err("game_runtime_entity_count expects no arguments".into()) }
@@ -803,7 +803,10 @@ impl BrowserGameHost {
 
     const MAX_RENDER_COMMAND_BYTES: usize = 16 * 1024 * 1024;
 
-    fn render_commands(frame: &arqon_game::render::RenderFrame2D) -> Result<String, String> {
+    fn render_commands(
+        frame: &arqon_game::render::RenderFrame2D,
+        camera: Option<Camera2D>,
+    ) -> Result<String, String> {
         use arqon_game::render::RenderPrimitive2D;
 
         let mut commands = String::new();
@@ -851,15 +854,37 @@ impl BrowserGameHost {
                 RenderPrimitive2D::Tilemap {
                     url, columns, rows, tile_size, atlas_tile_size, atlas_columns, tiles,
                 } => {
+                    let (sin, cos) = transform.rotation_radians.sin_cos();
                     for (index, tile) in tiles.iter().copied().enumerate() {
                         if tile == 0 { continue; }
-                        let atlas_index = (tile - 1) as u64;
-                        let source_x = (atlas_index % *atlas_columns as u64) * *atlas_tile_size as u64;
-                        let source_y = (atlas_index / *atlas_columns as u64) * *atlas_tile_size as u64;
                         let column = index as u64 % *columns as u64;
                         let row = index as u64 / *columns as u64;
                         let x = column as f64 * *tile_size;
                         let y = row as f64 * *tile_size;
+
+                        if let Some(camera) = camera {
+                            let camera_x = camera.x as f64;
+                            let camera_y = camera.y as f64;
+                            let center_local_x = (column as f64 + 0.5) * *tile_size * sx;
+                            let center_local_y = (row as f64 + 0.5) * *tile_size * sy;
+                            let center_world_x = x + camera_x + center_local_x * cos - center_local_y * sin;
+                            let center_world_y = y + camera_y + center_local_x * sin + center_local_y * cos;
+                            let half_width = (*tile_size * sx.abs()) * 0.5;
+                            let half_height = (*tile_size * sy.abs()) * 0.5;
+                            let extent_x = cos.abs() * half_width + sin.abs() * half_height;
+                            let extent_y = sin.abs() * half_width + cos.abs() * half_height;
+                            let camera_right = camera_x + camera.viewport_width as f64;
+                            let camera_bottom = camera_y + camera.viewport_height as f64;
+                            let visible = center_world_x + extent_x >= camera_x
+                                && center_world_x - extent_x <= camera_right
+                                && center_world_y + extent_y >= camera_y
+                                && center_world_y - extent_y <= camera_bottom;
+                            if !visible { continue; }
+                        }
+
+                        let atlas_index = (tile - 1) as u64;
+                        let source_x = (atlas_index % *atlas_columns as u64) * *atlas_tile_size as u64;
+                        let source_y = (atlas_index / *atlas_columns as u64) * *atlas_tile_size as u64;
                         commands.push_str(&format!(
                             "@ARQON_GFX|sprite|{source_x}|{source_y}|{atlas_tile_size}|{atlas_tile_size}|{x}|{y}|{tile_size}|{tile_size}|{url}\n"
                         ));
