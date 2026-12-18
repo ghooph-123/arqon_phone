@@ -147,10 +147,15 @@ impl RuntimeWorld {
             return Err("World entity safety limit reached".into());
         }
         let id = EntityId(self.next_entity_id);
-        self.next_entity_id = self.next_entity_id.checked_add(1)
+        if id.0 == 0 || self.entities.contains_key(&id)
+            || self.entities.keys().next_back().is_some_and(|last| last.0 >= id.0) {
+            return Err("Entity ID allocator would reuse an existing or reserved ID".into());
+        }
+        let next_id = self.next_entity_id.checked_add(1)
             .ok_or_else(|| "Entity ID space exhausted".to_string())?;
         entity.id = id;
         entity.validate()?;
+        self.next_entity_id = next_id;
         self.entities.insert(id, entity);
         Ok(id)
     }
@@ -327,6 +332,18 @@ mod tests {
         runtime.resume();
         assert!(runtime.advance(0.016, &InputFrame::default()).unwrap());
         assert_eq!(runtime.frame, 2);
+    }
+
+    #[test]
+    fn rejects_corrupted_entity_id_allocator_without_overwriting_entities() {
+        let mut world = RuntimeWorld::new("allocator").unwrap();
+        let first = world.spawn(Entity::new(EntityId(0), "first")).unwrap();
+        let mut encoded = serde_json::to_value(&world).unwrap();
+        encoded["next_entity_id"] = serde_json::json!(1);
+        let mut corrupted: RuntimeWorld = serde_json::from_value(encoded).unwrap();
+        assert!(corrupted.validate().is_err());
+        assert!(corrupted.spawn(Entity::new(EntityId(0), "second")).is_err());
+        assert_eq!(corrupted.entity(first).unwrap().name, "first");
     }
 
     #[test]
