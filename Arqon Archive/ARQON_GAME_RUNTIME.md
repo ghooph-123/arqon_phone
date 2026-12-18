@@ -1,53 +1,83 @@
-# Arqon Game Runtime
+# Arqon Game Runtime — architecture and current boundaries
 
-**Status:** generic runtime foundation under development; Rust remains temporary bootstrap code.
-**Core:** no Game-specific syntax is added to Arqon Core.
-**Public library:** `libraries/game.arq` exposes the generic session, scene/entity, input-action, component, snapshot, collision, camera, and scene-rendering APIs. Graphics remains the 2D presentation backend.
+**Current status — 18 December 2026**
 
-## Responsibility boundaries
+The generic Game runtime is integrated into Core 1.1 and exposed through the Arqon-authored `game` library (version 0.7.0). The library is experimental and currently supported by the WebAssembly host only.
 
-- **Core** parses and executes Arqon programs.
-- **Graphics** draws and presents visual output.
-- **Game** owns generic scenes, entities, components, simulation scheduling, normalized input, events, interactions, collision queries, snapshots, and renderer-neutral scene data.
-- **Network** will be a separate library for connections, servers, replication transport, and matchmaking.
-- Platform-specific window, input-device, and GPU operations belong behind a narrow host boundary.
+The old genre-specific platformer/tile-world implementation has been removed. The current architecture is a reusable runtime foundation rather than a prebuilt game genre.
 
-## Current generic runtime modules
+## Architecture
 
-- `runtime.rs`: entity identifiers, generic worlds, validated 3D position/quaternion/scale transforms, component data, and runtime lifecycle.
-- `scenes.rs`: multiple independently managed scenes, stable scene IDs, activation, removal, and active-scene selection.
-- `systems.rs`: deterministic system scheduling, update phases, and event queue.
-- `input.rs`: host-independent named action and axis mapping.
-- `session.rs`: integrated game loop, lifecycle controls, systems, scenes, and events.
-- `snapshot.rs`: versioned generic scene/world snapshot encoding and validation.
-- `interactions.rs`: generic interaction requests and acceptance/rejection events; game-authored systems define behavior.
-- `physics.rs` and `collision.rs`: generic 2D/3D collider geometry and discrete overlap detection.
-- `render.rs`: renderer-neutral extraction of generic 2D render components from the active scene.
-- `inventory.rs` and the item definitions: generic developer-defined item data and stack operations, without built-in item categories or action meanings.
-- `objects.rs`: reusable generic object-definition and instance data structures.
+| Layer | Responsibility |
+|---|---|
+| Arqon library | Public `.arq` functions and readable Game API |
+| Game Rust crate | Runtime state, scenes, entities, transforms, systems, input, snapshots, collision, inventory, interactions, and render data |
+| Web host | Registers native Game functions and bridges them to the runtime |
+| Graphics library | Optional 2D drawing command facade |
+| Browser renderer | Consumes the renderer-neutral Graphics command stream |
 
-## Explicitly removed
+The Game crate is deliberately separated from the Web host. The runtime can be tested natively; browser-specific behavior stays in `arqon_web`.
 
-The universal Game crate and browser API no longer contain the old top-down player/wall/collectible demo, tile/chunk world, platformer controller/session, preset terrain, preset blocks, or their host functions. The old sample game programs and their Game-specific smoke tests were removed as well.
+## Implemented runtime areas
 
-There are no built-in weapons, potions, blocks, enemies, collectibles, player characters, objectives, crafting recipes, or predefined actions such as attacking, healing, mining, or placing. Game stores generic data and dispatches generic events; each developer defines the actual game content and behavior.
+- **Sessions:** ready, running, paused, and stopped lifecycle; explicit frame stepping; elapsed-time and frame counters.
+- **Scenes:** scene creation, insertion, activation, removal, stable IDs, and active-scene access.
+- **Entities:** stable IDs, names, active state, tags, transforms, and JSON-backed components.
+- **Transforms:** validated 3D position, quaternion rotation, and scale; 2D projection for the current renderer.
+- **Systems:** ordered system registration, deterministic frame context, event access, and system reset hooks.
+- **Input:** bounded input frames, named contexts, button/axis bindings, priorities, and action aggregation.
+- **Events:** bounded event queue with per-event and total payload budgets.
+- **Snapshots:** validated scene/world snapshots with bounded JSON encoding and restoration.
+- **Collision:** validated 2D/3D overlap queries and a bounded discrete collision-detection system.
+- **Inventory:** item definitions, stack validation, insertion/removal, and counts.
+- **Interactions:** validated interaction requests and accepted/rejected result events.
+- **Rendering:** renderer-neutral 2D primitives and render-frame extraction; the Graphics library turns these into host commands.
 
-## Current limitations
+## Resource limits
 
-- The Rust runtime is still bootstrap code; the final developer-facing implementation must be authored in `.arq`.
-- Game session execution is currently driven by explicit `game_runtime_step(...)` calls; Studio does not yet own an autonomous fixed-step loop or device-input mapping UI.
-- Scene creation returns a stable scene ID; `game_runtime_scene_activate`, `game_runtime_scene_remove`, `game_runtime_scene_count`, and `game_runtime_scene_active` manage multiple scenes.
-- `game_runtime_entity_set_transform` and `game_runtime_entity_transform` expose validated 3D position, quaternion rotation, and scale.
-- `game_runtime_render()` extracts visible active-scene render components and emits Graphics commands for rectangles, circles, lines, and text. Call it after simulation steps; set up the Graphics canvas with `game_window(...)` first.
-- Scene rendering currently projects position and scale into 2D. Rotation-aware drawing, camera application, and a full automatic Studio game loop remain future integration work.
-- Collision detection is discrete overlap detection, not a complete physics solver.
-- Graphics remains a 2D renderer; generic 3D rendering is not implemented.
+The current implementation applies explicit limits, including:
+
+- 100,000 entities per world.
+- 4 MiB metadata per entity and 64 MiB total entity metadata per world.
+- 4,096 scenes and 128 MiB total scene/world metadata per session.
+- 1 MiB per component payload.
+- 16 MiB encoded Game snapshot.
+- 100,000 render items per frame.
+- 1,414 colliders in the discrete collision system.
+- 16,384 total input bindings.
+- 65,536 queued events, with bounded per-event and total payload sizes.
+
+Limits are enforced at the relevant mutation, validation, serialization, or execution boundaries. They are not performance guarantees; practical limits depend on the host device.
+
+## Explicit frame lifecycle
+
+The Game runtime does not create an autonomous loop. A host or Arqon program controls the lifecycle:
+
+1. Create or load scenes and entities.
+2. Configure input contexts and systems.
+3. Start the session.
+4. Supply an input frame and call the step function.
+5. Read events, render data, or a snapshot.
+6. Pause, resume, stop, reset, or restore as needed.
+
+A failed system update stops the session. The runtime does not promise transactional rollback of arbitrary custom-system mutations; custom systems should validate before mutating and implement the reset hook when they own transient state.
+
+## Collision and physics boundary
+
+The collision layer performs validated discrete overlap tests and emits collision events. It is not a complete rigid-body physics engine: there is no continuous collision detection, constraint solver, joints, material model, or full 3D physics simulation.
+
+## Rendering boundary
+
+The current renderer is 2D. Game transforms are projected into 2D render data. The runtime does not include a 3D renderer, scene graph editor, asset pipeline, animation system, or autonomous Studio game loop.
+
+Graphics is optional: a Game program that only uses logic, entities, input, and state does not need to import Graphics. Drawing programs import `graphics` before `game`.
+
+## Deliberately out of scope for this release
+
+Audio, networking, multiplayer transport, a general asset manager, scripting hot reload, and a full rigid-body solver are separate future systems. They are not silently implied by the current Game API.
 
 ## Verification
 
-`arqon_game` tests and `foundation_check` validate generic runtime behavior. Browser/WASM integration tests validate the Game host bridge, input actions, entity components, snapshot round-tripping, and conversion of scene render items into Graphics commands. No claim of a production-ready or fully self-hosted Game implementation should be made until the Arqon-authored API, host bridge, and supported-target CI are complete.
+The repository includes native Game Runtime tests, a foundation example, browser-host tests, and a WASM capability program that exercises scenes, components, simulation, collision, inventory, snapshot restoration, lifecycle transitions, and Graphics output. The active Linux/WASM and Windows workflows are in the repository-root `.github/workflows/` directory.
 
-
-## Arqon-authored collision layer
-
-The public `game` library now contains the collision-shape data contract, validation, 2D/3D overlap mathematics, and transform-aware collider geometry. The Rust collision/physics modules remain temporarily because the runtime scheduler and entity-component query system still execute there. They are retained as the reference and integration layer; no collision capability has been removed. The Arqon API is covered by Engine tests for boundary contact, corner separation, 2D/3D shape pairs, dimension mismatch, invalid geometry, transform scale, non-uniform circle scale, and rotated AABB rejection.
+The current Game layer is an experimental foundation, not a claim that a complete production game engine is finished.
