@@ -1015,6 +1015,19 @@ call game_runtime_render()
     }
 
     #[test]
+    fn documented_inventory_interaction_example_executes_through_browser_host() {
+        let source = include_str!("../../libraries/game_inventory_interaction_example.arq");
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert!(output.contains("game.interaction.accepted"));
+        assert!(output.contains("door-unlock-1"));
+        assert!(output.contains("[[1, 1]]"));
+    }
+
+    #[test]
     fn arqon_inventory_api_manages_items_and_survives_snapshot_restore() {
         let source = r##"
 lib game
