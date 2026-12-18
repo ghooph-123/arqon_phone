@@ -16,7 +16,7 @@ pub struct Inventory {
 
 impl Default for Inventory {
     fn default() -> Self {
-        Self::new(24).expect("the default inventory capacity is valid")
+        Self { slots: vec![None; 24] }
     }
 }
 
