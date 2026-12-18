@@ -136,6 +136,12 @@ jobs:
             exit $LASTEXITCODE
           }
 
+      - name: Test Arqon Studio command and manifest validation
+        shell: pwsh
+        run: |
+          cargo test --manifest-path "arqon_studio/Cargo.toml" --all-targets
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Run Clippy on Windows crates
         shell: pwsh
         run: |
