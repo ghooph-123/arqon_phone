@@ -431,7 +431,8 @@ jobs:
             'let pushed = call game_event_queue_push(queue, event)',
             'let taken = call game_event_queue_take(pushed nm 1, "door.opened")',
             'say(taken nm 0)',
-            'say(taken nm 1 nm 0)',
+            'let found_event = taken nm 1',
+            'say(found_event nm 0)',
             'say(len(taken nm 2))',
             'let request = call game_interaction_request_new(12, 4, 9, "open_door", ["key", 3])',
             'let accepted = call game_interaction_request_transition(request, "accepted")',
@@ -439,7 +440,8 @@ jobs:
             'say(interaction_event nm 0)',
             'say(interaction_event nm 1)',
             'say(interaction_event nm 2)',
-            'say(call game_interaction_request_transition(accepted nm 1, "rejected") nm 0)'
+            'let repeated = call game_interaction_request_transition(accepted nm 1, "rejected")',
+            'say(repeated nm 0)'
           ].join("\\n");
           const gameEventsOutput = run_arqon(gameEventsProgram);
           const expectedGameEventsOutput = [
