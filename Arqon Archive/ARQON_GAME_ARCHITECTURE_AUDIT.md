@@ -70,9 +70,13 @@ Game does not replace Graphics or own a Canvas/WebGL renderer.
 | Runtime events | 65,536 and 16 MiB aggregate |
 | One runtime event payload | 1 MiB |
 | Encoded snapshot | 16 MiB |
+| Collision colliders per frame | 1,414 |
 | Collision candidate-pair checks per frame | 1,000,000 |
 | Render items | 1,000,000 |
-| Graphics command stream | 16 MiB |
+| Graphics command stream | 16 MiB / 65,536 commands |
+| Desktop Graphics windows | 4 simultaneous |
+| Unique image URLs per Graphics window | 16 |
+| Decoded image pixels per image | 4,000,000 |
 | Game object instances | 100,000 |
 | Inventory slots | 256 |
 
