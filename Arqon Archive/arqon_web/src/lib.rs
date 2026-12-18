@@ -578,4 +578,76 @@ say(frame_number)
             Value::Number(1.0), Value::Number(f64::NAN), Value::Number(0.0), Value::Number(0.0),
         ]).unwrap().is_err());
     }
+
+    #[test]
+    fn arqon_game_input_contexts_resolve_actions_for_gameplay_code() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+call game_input_context("gameplay", 10)
+call game_input_bind_button("gameplay", "Space", "jump")
+call game_input_bind_axis("gameplay", "move_x", "move", 1, 0)
+call game_input_context_enable("gameplay", True)
+call game_runtime_start()
+call game_runtime_step(0.016, ["Space"], ["Space"], [], [["move_x", 0.75]])
+let down = call game_input_down("jump")
+let pressed = call game_input_pressed("jump")
+let movement = call game_input_axis("move")
+say(down)
+say(pressed)
+say(movement)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "True\\nTrue\\n0.75\\n");
+    }
+
+    #[test]
+    fn arqon_game_components_and_snapshots_round_trip_through_the_host() {
+        let source = r#"
+lib game
+call game_runtime_scene("main")
+let entity = call game_runtime_entity("player")
+call game_runtime_entity_component_set(entity, "custom.stats", [4, "ready", True])
+let before = call game_runtime_entity_component_get(entity, "custom.stats")
+let saved = call game_runtime_snapshot()
+call game_runtime_entity_component_set(entity, "custom.stats", [99])
+call game_runtime_restore(saved)
+let after = call game_runtime_entity_component_get(entity, "custom.stats")
+let removed = call game_runtime_entity_component_remove(entity, "custom.stats")
+say(before)
+say(after)
+say(removed)
+"#;
+        let mut host = BrowserGameHost::new();
+        let output = arqon_engine::run_with_libraries_and_native_functions(
+            source, &browser_libraries(), |_| Err("Unexpected input request".into()),
+            |_| {}, |name, args| host.call(name, args),
+        ).unwrap();
+        assert_eq!(output, "4, ready, True\\n4, ready, True\\nTrue\\n");
+    }
+
+    #[test]
+    fn game_render_bridge_supports_line_and_text_primitives() {
+        let mut host = BrowserGameHost::new();
+        host.call("native_game_runtime_scene", vec![Value::Text("main".into())]).unwrap().unwrap();
+        let line_id = host.call("native_game_runtime_entity", vec![Value::Text("line".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_line", vec![
+            line_id, Value::Number(30.0), Value::Number(40.0), Value::Number(2.0),
+            Value::Text("#ffffff".into()), Value::Number(1.0),
+        ]).unwrap().unwrap();
+        let text_id = host.call("native_game_runtime_entity", vec![Value::Text("label".into())]).unwrap().unwrap();
+        host.call("native_game_runtime_entity_draw_text", vec![
+            text_id, Value::Text("Hello".into()), Value::Number(24.0),
+            Value::Text("#ffffff".into()), Value::Number(2.0),
+        ]).unwrap().unwrap();
+        let frame = host.call("native_game_runtime_render_frame", vec![]).unwrap().unwrap();
+        let json = match frame { Value::Text(value) => value, _ => panic!("Expected render JSON") };
+        assert!(json.contains("\\"line\\""));
+        assert!(json.contains("\\"text\\""));
+    }
+
 }
