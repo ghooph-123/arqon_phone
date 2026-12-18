@@ -32,6 +32,8 @@ impl Default for SceneManager {
 }
 
 impl SceneManager {
+    pub const MAX_SCENES: usize = 4096;
+
     pub fn new() -> Self { Self::default() }
 
     pub fn create_scene(&mut self, name: impl Into<String>) -> Result<SceneId, String> {
@@ -40,6 +42,9 @@ impl SceneManager {
     }
 
     pub fn insert_scene(&mut self, world: RuntimeWorld) -> Result<SceneId, String> {
+        if self.scenes.len() >= Self::MAX_SCENES {
+            return Err("Scene manager exceeds 4096 scenes".into());
+        }
         world.validate()?;
         let id = SceneId(self.next_scene_id);
         self.next_scene_id = self.next_scene_id.checked_add(1)
@@ -91,6 +96,13 @@ impl SceneManager {
     pub fn is_empty(&self) -> bool { self.scenes.is_empty() }
 
     pub fn validate(&self) -> Result<(), String> {
+        if self.scenes.len() > Self::MAX_SCENES {
+            return Err("Scene manager exceeds 4096 scenes".into());
+        }
+        let max_id = self.scenes.keys().map(|id| id.0).max().unwrap_or(0);
+        if self.next_scene_id == 0 || self.next_scene_id <= max_id {
+            return Err("Scene ID allocator is not ahead of existing scenes".into());
+        }
         if self.active_scene.is_some_and(|id| !self.scenes.contains_key(&id)) {
             return Err("Active scene reference is invalid".into());
         }
@@ -107,6 +119,15 @@ impl SceneManager {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_scene_count_over_limit() {
+        let mut manager = SceneManager::new();
+        for index in 0..SceneManager::MAX_SCENES {
+            manager.create_scene(format!("scene-{index}")).unwrap();
+        }
+        assert!(manager.create_scene("overflow").is_err());
+    }
 
     #[test]
     fn creates_scenes_and_activates_first_scene_by_default() {
