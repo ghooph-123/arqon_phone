@@ -412,3 +412,30 @@ say(first_updated nm 2)
         "True\n15\nTrue\nTrue\n3\nFalse\nTrue\nTrue\nTrue\nTrue\n11\n19.5\nTrue\n10.4\n"
     );
 }
+
+
+#[test]
+fn game_inventory_normalizes_single_item_id_lists_for_insert_count_and_remove() {
+    use std::collections::HashMap;
+    let libraries = HashMap::from([
+        ("graphics".to_string(), include_str!("../../libraries/graphics.arq").to_string()),
+        ("game".to_string(), include_str!("../../libraries/game.arq").to_string()),
+    ]);
+    let source = r#"
+lib game
+let item = call game_item_definition_new(1, "Energy Cell", True, 10)
+let registry = [item]
+let inventory = call game_inventory_new(2)
+let initial = call game_inventory_insert_result(inventory, 1, 8, registry)
+let inserted = call game_inventory_insert_result(initial nm 1, [1], 5, registry)
+say(inserted nm 0)
+say(call game_inventory_count(inserted nm 1, [1]))
+say(call game_inventory_valid(inserted nm 1, registry))
+let removed = call game_inventory_remove_result(inserted nm 1, [1], 4, registry)
+say(removed nm 0)
+say(call game_inventory_count(removed nm 1, [1]))
+"#;
+    let output = run_with_libraries(source, &libraries, |_| Ok(String::new()), |_| {})
+        .expect("single-item list IDs should work throughout inventory operations");
+    assert_eq!(output, "True\\n13\\nTrue\\nTrue\\n9\\n");
+}
