@@ -75,7 +75,7 @@ function render(){
  if(!ready)return;
  reset();draw.clearRect(0,0,backbuffer.width,backbuffer.height);
  const stack=[];
- let hasAnimation=false,pendingAnimation=false;
+ let ignoredPushes=0,hasAnimation=false,pendingAnimation=false;
  for(const item of [...commands.values()].sort((a,b)=>a.sequence-b.sequence)){
   const a=item.args||[];
   switch(item.kind){
@@ -110,8 +110,8 @@ function render(){
    case "reset_transform":draw.setTransform(pixelRatio,0,0,pixelRatio,0,0);break;
    case "camera":{const z=clamp(num(a[2],1),.05,20);draw.translate(logicalWidth/2-num(a[0])*z,logicalHeight/2-num(a[1])*z);draw.scale(z,z);break}
    case "clip_rect":draw.beginPath();draw.rect(num(a[0]),num(a[1]),num(a[2]),num(a[3]));draw.clip();break;
-   case "push_state":draw.save();stack.push(1);break;
-   case "pop_state":if(stack.length){draw.restore();stack.pop()}break;
+   case "push_state":if(stack.length<256){draw.save();stack.push(1)}else{ignoredPushes++}break;
+   case "pop_state":if(ignoredPushes>0)ignoredPushes--;else if(stack.length){draw.restore();stack.pop()}break;
    case "image":{const e=imageFor(a[4]);if(e.loaded)draw.drawImage(e.image,num(a[0]),num(a[1]),num(a[2]),num(a[3]));break}
    case "sprite":{const e=imageFor(a[8]),sx=num(a[0]),sy=num(a[1]),sw=num(a[2]),sh=num(a[3]);if(e.loaded&&sw>0&&sh>0)draw.drawImage(e.image,sx,sy,sw,sh,num(a[4]),num(a[5]),num(a[6]),num(a[7]));break}
    case "animated_sprite":{
