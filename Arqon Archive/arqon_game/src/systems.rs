@@ -190,6 +190,7 @@ impl RuntimeScheduler {
         world.validate()?;
         let frame_number = self.tick.checked_add(1)
             .ok_or_else(|| "Scheduler frame counter exhausted".to_string())?;
+        let mut pending_events = events.clone();
         let frame = FrameContext {
             frame: frame_number,
             delta_seconds,
@@ -206,10 +207,11 @@ impl RuntimeScheduler {
 
         for index in order {
             let system_name = self.systems[index].system.name().to_string();
-            self.systems[index].system.update(world, &frame, events)
+            self.systems[index].system.update(world, &frame, &mut pending_events)
                 .map_err(|error| format!("System '{}': {}", system_name, error))?;
         }
         world.validate().map_err(|error| format!("Scheduler produced invalid world state: {}", error))?;
+        *events = pending_events;
         self.tick = frame_number;
         Ok(frame_number)
     }
@@ -304,6 +306,27 @@ mod tests {
         assert_eq!(events.len(), 1);
         assert_eq!(events.drain_all()[0].kind, "game.pause");
         assert!(events.is_empty());
+    }
+
+    #[test]
+    fn scheduler_does_not_commit_events_when_a_later_system_fails() {
+        struct PublishThenFail { fail: bool }
+        impl GameSystem for PublishThenFail {
+            fn name(&self) -> &str { if self.fail { "fail" } else { "publish" } }
+            fn priority(&self) -> i32 { if self.fail { 1 } else { 0 } }
+            fn update(&mut self, _world: &mut RuntimeWorld, frame: &FrameContext<'_>, events: &mut EventQueue) -> Result<(), String> {
+                if self.fail { return Err("expected test failure".into()); }
+                events.publish(RuntimeEvent::new("test.pending", json!({}), frame.frame)?)
+            }
+        }
+        let mut scheduler = RuntimeScheduler::new();
+        scheduler.register(PublishThenFail { fail: false }).unwrap();
+        scheduler.register(PublishThenFail { fail: true }).unwrap();
+        let mut world = RuntimeWorld::new("test").unwrap();
+        let mut events = EventQueue::default();
+        assert!(scheduler.run_frame(&mut world, 0.016, 0.016, &InputFrame::default(), &ActionFrame::default(), &mut events).is_err());
+        assert!(events.is_empty());
+        assert_eq!(scheduler.tick(), 0);
     }
 
     #[test]
